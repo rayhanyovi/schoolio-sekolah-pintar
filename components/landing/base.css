@@ -1,0 +1,189 @@
+/*
+ * Shared by the landing, sign-in and demo pages: colours, type, buttons and the
+ * characters. Everything is scoped under .lp, so nothing here reaches
+ * /onboarding or /dashboard.
+ *
+ * --u is the unit for sizes. It follows both width and height.
+ */
+.lp {
+  --ink: #35191d;
+  --pink: #f8bcb3;
+  --sun: #f9bd5b;
+  --sun2: #eaa53c;
+  --green: #72b08e;
+  --sky: #abcdea;
+  --batik: #456489;
+  --coral: #f6815d;
+  --rose: #e8626d;
+  --forest: #244d3d;
+  --paper: #fff6e9;
+  --cream: #fdeeda;
+  --mint: #b2d1b9;
+  --d: var(--font-gabarito), system-ui, sans-serif;
+  --out: cubic-bezier(.2,.9,.25,1);
+  --u: min(1vw,1.6svh);
+  --g: max(5vw,20px);
+  --t: max(14px,1.22*var(--u));
+}
+@media (max-aspect-ratio:1/1) {
+  .lp {
+    --u: min(2.5vw,1.28svh);
+    --t: max(14px,1.75*var(--u));
+  }
+}
+.lp * {
+  box-sizing: border-box;
+  margin: 0;
+  min-width: 0;
+}
+.lp {
+  font: 500 17px/1.5 var(--font-jakarta),system-ui,sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  overflow-x: clip;
+  color-scheme: light;
+  -webkit-font-smoothing: auto;
+}
+.lp img,
+.lp svg {
+  display: block;
+  max-width: 100%;
+}
+.lp img {
+  height: auto;
+}
+.lp button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.lp a {
+  color: inherit;
+  text-decoration: underline;
+}
+.lp ol,
+.lp ul {
+  list-style: none;
+  padding: 0;
+}
+.lp h1,
+.lp h2,
+.lp h3,
+.lp .d {
+  font-family: var(--d);
+  font-weight: 800;
+  letter-spacing: -.025em;
+  line-height: .96;
+  text-wrap: balance;
+}
+.lp h1,
+.lp h2 {
+  font-weight: 900;
+  letter-spacing: -.035em;
+  line-height: .9;
+}
+.lp h2 {
+  font-size: calc(var(--u)*6.8);
+}
+.lp .lead {
+  font-size: max(15px,1.4*var(--u));
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+.lp :focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+.lp .night :focus-visible {
+  outline-color: #fff;
+}
+.lp .skip {
+  position: absolute;
+  left: -999px;
+  z-index: 99;
+  background: #fff;
+  padding: 12px 18px;
+}
+.lp .skip:focus {
+  left: 12px;
+  top: 12px;
+}
+.lp .vh {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.lp .btn {
+  display: inline-flex;
+  align-items: center;
+  height: max(52px,4*var(--u));
+  padding: 0 1.6em;
+  border-radius: 99px;
+  background: var(--ink);
+  color: #fff;
+  font: 800 max(17px,1.35*var(--u))/1 var(--d);
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background .2s;
+}
+.lp .btn:hover {
+  background: #5b3036;
+}
+.lp .plain {
+  font-weight: 700;
+  text-underline-offset: .3em;
+  text-decoration-thickness: 2px;
+  padding: 10px 0;
+}
+.lp .go {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 22px;
+  align-items: center;
+}
+.lp .logo {
+  font: 900 27px/1 var(--d);
+  letter-spacing: -.04em;
+  text-decoration: none;
+}
+
+/* one person, several poses: same head, same place, only the pose changes */
+.lp .cast {
+  display: block;
+  position: relative;
+}
+.lp .cast img {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 100%;
+  max-width: none;
+  height: auto;
+  visibility: hidden;
+  transform-origin: 50% 100%;
+}
+.lp .cast img.on {
+  visibility: visible;
+}
+.lp .cast img.on.hop {
+  animation: lp-hop .42s cubic-bezier(.3,1.5,.5,1);
+}
+@keyframes lp-hop {
+  from {
+    transform: scale(1.05,.88);
+  }
+}
+
+@media (prefers-reduced-motion:reduce) {
+  .lp * {
+    transition: none !important;
+    animation: none !important;
+  }
+}

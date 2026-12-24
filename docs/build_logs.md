@@ -54,6 +54,373 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-25 01:03 +07:00 - Match the sign-in and demo pages to the new landing
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Restyle `/auth` and `/demo` in the look of the new landing (flat characters, colour panels, Gabarito headlines, plain dark buttons). API calls, redirects and invite links work as before.
+
+### Changes Made
+- `/auth`: a character stands beside the form and reacts to it (different person per mode, different pose on error and success). Errors and the reset-password results now appear on the page instead of in a toast. The show-password button has a label for screen readers, and the fields support password managers.
+- `/auth` is rendered per request, so the form is in the HTML. Before, the page stayed blank until the scripts had loaded.
+- `/demo`: four large role tiles with the characters. A failed start now shows a message; before, the error was never displayed. The commented-out credentials block is gone and the page no longer passes the demo password to the browser.
+- Shared colours, type, buttons and character styles moved from `landing.css` to `base.css`. `Cast` moved to its own file. The landing looks the same.
+
+### Files Changed
+- `components/landing/base.css`, `components/landing/entry.css`, `components/landing/Cast.tsx` — new
+- `components/landing/landing.css`, `components/landing/Landing.tsx` — shared parts moved out
+- `components/pages/Auth.tsx`, `components/pages/Demo.tsx` — new design
+- `app/auth/page.tsx`, `app/demo/page.tsx` — titles, per-request rendering, fewer props
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/auth/page.tsx app/demo/page.tsx components/pages/Auth.tsx components/pages/Demo.tsx components/landing docs/build_logs.md
+```
+
+(Needs the landing from the entry below: commit that one first or both together.)
+
+**Suggested commit message:**
+```
+feat: samakan halaman login dan demo dengan landing baru
+
+Pesan gagal kini tampil di halaman, termasuk saat demo tidak bisa dibuka.
+```
+
+### Verification
+- eslint on the changed files — clean. `tsc --noEmit` — no errors outside `tests/`.
+- `npx vitest run tests/unit` (with a placeholder `DATABASE_URL`) — 70 passed.
+- `next build` in isolated copies, demo mode on and off — passed.
+- Headless Chrome with simulated API replies: login, register, forgot (both reply types), reset, wrong password, forced password change, onboarding with `schoolCode`, demo opening and demo failure. Screenshots at 8 sizes from 360x740 to 1440x900, plus dark mode with reduced motion at 1440x900.
+- Landing compared with the prototype after the CSS split: same apart from the changed links and animations caught mid-way.
+- Not tested: real sign-in against a database, Safari, real phones.
+
+### Follow-ups
+- `/onboarding`, `/change-password` and `/dashboard` still have the original design.
+
+---
+
+## 2026-12-25 00:55 +07:00 - Serve the new illustrated landing at /
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Port the user-approved prototype (`prototypes/landing/index.html`) to the Next.js app and make it the main landing page. The v2 landing stays available at `/v2`.
+
+### Changes Made
+- `/` now renders `components/landing/Landing.tsx`: server-rendered markup, styles scoped under `.lp`, and one client module (`scenes.ts`) that plays the demos while scrolling and handles clicks.
+- With demo mode on, the page links only to `/demo` (because `/auth` redirects there). With it off, it links only to `/auth` (because `/demo` is a 404).
+- Gabarito (headlines) is self-hosted. `next/font/google` was tried first and broke `next dev` on Next 16.1.1.
+- The new landing has no waitlist form. The previous one at `/v2` still has it.
+
+### Files Changed
+- `app/page.tsx` — renders the new landing, new metadata
+- `components/landing/` — new: page, styles, copy, artwork, fonts, demos
+- `public/fonts/gabarito-latin.woff2`, `public/fonts/GABARITO-OFL.txt` — new font and its licence
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/page.tsx components/landing public/fonts docs/build_logs.md
+```
+
+(`prototypes/landing/` is the design source and is optional to commit. `app/v2`, `components/v2` and the deleted `components/pages/Index.tsx` belong to earlier entries.)
+
+**Suggested commit message:**
+```
+feat: landing page baru dengan ilustrasi dan demo interaktif
+
+Demo jadwal, absensi, PR, dan nilai berjalan mengikuti scroll dan tetap
+bisa diklik sendiri. Landing v2 tetap tersedia di /v2.
+```
+
+### Verification
+- `npx eslint app/page.tsx components/landing` — clean. `tsc --noEmit` — no errors outside `tests/`.
+- `npx vitest run tests/unit` (with a placeholder `DATABASE_URL`) — 70 passed.
+- `next build` in isolated copies, demo mode on and off — passed, `/` prerendered static.
+- Headless Chrome at 1440x900 and 390x664: screenshots match the prototype apart from the changed links; all demos work by scroll and by hand; opening `/demo` or `/auth` and going back works.
+- Not tested: Safari, real phones, a real database.
+
+### Follow-ups
+- Comments in `components/v2/pages/Index.tsx` and `landing-metadata.ts` still say the v2 landing is served at `/`.
+- `/auth`, `/demo` and `/dashboard` still have the original design.
+
+---
+
+## 2026-10-05 00:15 +07:00 - Serve the v2 landing at /
+
+**Agent:** Claude Opus 5.5 (Claude Code)
+**Goal:** Make the v2 landing the main landing page. Per the user's choice, only the landing is swapped: `/auth`, `/demo`, and `/dashboard` stay on the original screens, and `/v2/*` keeps working as before.
+
+### Changes Made
+- `/` now renders the v2 landing inside `.v2-root`, with `app/v2/v2.css` imported. The v2 theme is scoped to `.v2-root`, so it never restyles the original screens, including after client-side navigation from `/`.
+- The landing takes `basePath`. At `/` its links go to `/auth` or `/demo` and the wordmark to `/`. At `/v2` they go to `/v2/auth` or `/v2/demo` and `/v2`, as before.
+- Title and description are shared by both routes through `landing-metadata.ts`, a server module.
+- Removed the old landing component `components/pages/Index.tsx` (no longer referenced; it can be restored from git).
+- Docs: `DESIGN_V2.md` scope section; one stale line in `DESIGN_V3.md`.
+
+### Files Changed
+- `app/page.tsx` — renders the v2 landing
+- `app/v2/page.tsx` — passes `basePath="/v2"`, uses shared metadata
+- `components/v2/pages/Index.tsx` — `basePath` prop
+- `components/v2/pages/landing-metadata.ts` — new
+- `components/pages/Index.tsx` — deleted
+- `docs/DESIGN_V2.md`, `docs/DESIGN_V3.md`, `docs/build_logs.md`
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/page.tsx app/v2 components/v2 components/pages/Index.tsx docs/DESIGN_V2.md docs/DESIGN_V3.md docs/build_logs.md
+```
+
+(`git add` on the deleted `components/pages/Index.tsx` stages its removal. The rest of v2 and v3 is still untracked; see the earlier entries.)
+
+**Suggested commit message:**
+```
+feat: landing v2 menjadi halaman utama di /
+
+Halaman auth, demo, dan dashboard tetap versi lama. /v2 tetap tersedia
+sebagai pratinjau. Komponen landing lama dihapus.
+```
+
+### Verification
+- `npx eslint app/page.tsx app/v2 components/v2` — clean. `tsc --noEmit` — no errors outside `tests/`.
+- Playwright on the dev server (all passed):
+  - `/` has the v2 title, hero, and theme;
+  - its header entry and both CTAs point at `/auth` (demo off), and the wordmark at `/`;
+  - after clicking from `/` to `/auth`, `/auth` has its original theme and screen;
+  - `/v2` still links to `/v2/auth` and `/v2`;
+  - no console errors.
+- axe on `/` (1440 light, 390 dark) — 0 violations.
+- `next build` in an isolated copy with demo mode on — 98 pages, `/` prerendered static. Production `/` links only to `/demo` and `/`. `/auth` redirects to `/demo` and `/v2/auth` to `/v2/demo`, as before.
+
+### Follow-ups
+- `/auth`, `/demo`, `/dashboard`, onboarding, and change-password are still the original design. The v2 auth and demo screens are ready under `/v2` whenever you want to swap those too.
+
+---
+
+## 2026-10-04 23:50 +07:00 - v2 landing, second pass: "one school day, marked up"
+
+**Agent:** Claude Opus 5.5 (Claude Code)
+**Goal:** The user asked for a landing page that is "so much better" than the first finish pass. Rebuild `/v2` around a single narrative device, add sections that sell the product's real differentiators, and add purposeful motion, without breaking accessibility, no-JS rendering, or truthfulness.
+
+### Changes Made
+- **Narrative:** the page now follows one Monday at a made-up school. Each chapter opens with a big Fraunces timestamp (06:30 timetable, 07:15 attendance, 09:40 assignment, 19:45 parent view). The parent view now shows Dimas, the student marked absent at 07:15, on that same Monday.
+- **Sticky header + day-line:** the header is sticky. A 06–21 day-line hangs under it while the reader is in the day, steps aside while a big timestamp is near the top, and moves a marigold marker between moments.
+- **Hero ruler is navigation:** its four marigold dots link to the chapters (hover/focus shows the label). The hero has a load sequence (rise, marker swash draws, a red-pen "100" is circled, sparkles pop) in pure CSS.
+- **Red-pen mark-up:** hand-drawn circles, underlines, arrows and Fraunces-italic margin notes on the previews, drawn on scroll (`Ink.tsx`, `data-draw`).
+- **New "Who sees what":** one attendance record fans out on ink wires to four role columns. Each column has the role copy, a mini view of what that role sees of the record, and a "Sees" tag, aligned with subgrid. A dashed note says everyone else sees nothing.
+- **New contents:** the feature list becomes a table of contents with dotted leaders and role marks taken from the real per-role sidebar menus.
+- **New "Safe keeping" section:** cloud or own server, five verified security facts, and a rubber-stamp doodle.
+- **FAQ:** grows to eight answers in two columns with a sticky heading. The answers cover parents and answers, WhatsApp groups, the app's language, self-hosting, and e-Rapor.
+- **Closing and footer:** the closing gets the "together" illustration taped in like a photo. The footer gets a colophon and a large faint wordmark.
+- **Honesty fix:** the page no longer says absence alerts arrive "in the app". There is no notification inbox UI (the v1 bell is a placeholder). Alerts are emailed when the school has email configured. Audit and correction claims were also narrowed to what the code does.
+- **Bug fixes found while testing (both pre-existing):**
+  - The community illustration's container collapsed to 0 px on phones until the lazy image loaded, shifting the page by about 230 px and making anchor jumps land wrong. It now has a definite width.
+  - The mobile menu pushed content down. It now floats over the page.
+- `useReveal` arms only elements below the fold, does nothing under reduced motion, and leaves everything visible without JavaScript.
+
+### Files Changed
+- `components/v2/pages/Index.tsx`, `components/v2/pages/Index.module.css` — page structure, new sections, sticky header, motion, layout fixes
+- `components/v2/landing/Ink.tsx`, `Ink.module.css` — new: TimeRule, Note, InkCircle, InkUnderline, InkArrow
+- `components/v2/landing/DayLine.tsx`, `DayLine.module.css` — new: sticky day-line
+- `components/v2/landing/RecordViews.tsx`, `RecordViews.module.css` — new: one absence, four views
+- `components/v2/landing/Contents.tsx`, `Contents.module.css` — new: table of contents with role marks
+- `components/v2/landing/useReveal.ts` — new: scroll reveal
+- `components/v2/landing/DayRuler.tsx`, `ParentView.tsx`, `TimetableBoard.tsx`, `AssignmentTracker.tsx`, `Doodles.tsx`, `Visuals.module.css` — ruler links, Monday parent view, red-pen marks, stamp
+- `app/v2/v2.css` — reveal/draw utilities, landing scroll padding
+- `docs/DESIGN_V2.md`, `docs/V2_ASSET_PLAN.md`, `docs/build_logs.md`
+- `.claude/launch.json` — new, untracked: a `schoolio-dev` preview config (port 3100) used for checking; safe to delete
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/v2 components/v2 docs/DESIGN_V2.md docs/V2_ASSET_PLAN.md docs/build_logs.md
+```
+
+(Plus the files listed in the previous v2 entry if they are still uncommitted.)
+
+**Suggested commit message:**
+```
+feat: landing v2 mengikuti satu hari sekolah dengan coretan pena merah
+
+Setiap bab dibuka dengan jam besar dan garis hari yang menempel di header.
+Pratinjau ditandai pena merah, satu catatan absen ditelusuri ke empat peran,
+daftar modul menjadi daftar isi, dan ada bagian keamanan data serta FAQ baru.
+Klaim notifikasi diperbaiki: peringatan dikirim lewat email bila diaktifkan.
+```
+
+### Verification
+- `npx eslint components/v2 app/v2` — clean. `tsc --noEmit` — no errors outside `tests/` (existing `vi` global errors only).
+- `npx vitest run tests/unit/middleware-onboarding.unit.test.ts` — 13 passed.
+- `next build` in an isolated copy with demo mode on and a dummy `DATABASE_URL` — compiled, type-checked, 98 pages; `/v2` prerendered static.
+- axe-core (WCAG 2 A/AA, 2.1 AA, best-practice) after scrolling the full page — 0 violations at 1440 and 390, light and dark, on the dev server and on the production build.
+- Playwright on dev and production:
+  - all 13 in-page links have targets and land at the 136 px offset below the sticky header (116 px on mobile);
+  - no console or page errors;
+  - the mobile menu has 4 links and closes;
+  - no horizontal overflow or out-of-bounds elements at 320–1920 px (11 widths);
+  - the demo-mode waitlist renders.
+- No JavaScript and reduced motion: nothing in the page is left hidden or armed (once the CSS hero entrance finishes, about 1.5 s).
+- Screenshots reviewed at 390, 768, 1024, 1440 (light) and 1440 (dark), plus viewport captures of the day-line at several scroll positions.
+
+### Follow-ups
+- Consider an in-app notification inbox. Until one exists, keep landing copy to "emailed when set up".
+- Authenticated dashboard and module screens are still the originals (no database in this checkout).
+- Optional: generate the student illustration (A02) and place it in the 09:40 chapter.
+
+---
+
+## 2026-10-04 23:05 +07:00 - v2: finish the landing (grid, role colours, product previews) and align auth/demo
+
+**Agent:** Claude Sonnet 5.5 (Claude Code)
+**Goal:** Per user feedback ("v2 is the better direction but looks unfinished; keep v3's grid and colour"), finish the `/v2` landing: replace the three empty image placeholders with real in-code visuals, bring in v3's planner grid and role colours, and make `/v2/auth` and `/v2/demo` look like part of the same page.
+
+### Changes Made
+- **Placeholders replaced.** A01 (timetable) and A03 (parent view) are now in-code previews built from fictional data and labelled "static example with sample data". The student illustration (A02) is not on the page; the assignment section uses a new assignment tracker instead. The A02 brief stays in `docs/V2_ASSET_PLAN.md` for an image model.
+- **Grid from v3.** A bounded, faded 40px planner grid appears behind the hero art, on the timetable board (deep green, like v3's board), behind the attendance sheet, as the tinted field around the assignment and parent previews, in the feature and closing bands, and behind the illustration on auth/demo. A new hour ruler (06–21, marigold marker at 07:15) closes the hero.
+- **Colour from v3.** The four role colours (diamond, circle, triangle, arch) are now shared tokens in `app/v2/v2.css` with a tint and a text-safe ink per role. They colour the hero role chips, the four role cards (with a "Sees" scope tag), the attendance statuses, the assignment steps and states, the parent view, and the demo role picker. Marigold is the highlight (marker swash under "More school.", sparkles, clash note).
+- **Attendance sheet** now shows all four real statuses (present, sick, excused, absent) plus the in-app alert an absence sends to the student and linked parents (checked against `app/api/attendance/sessions/[id]/records/route.ts`).
+- **Responsive previews** use container queries instead of viewport breakpoints (timetable: full names, short names with room, short names only; cards tighten below 440px). Fixes text collisions at tablet widths.
+- **Auth and demo:** shared editorial `Wordmark`, Fraunces headlines, rust eyebrows, role chips and grid-framed artwork; the demo role rows use each role's colour and shape. Copy, forms, and behaviour are unchanged (still Indonesian).
+- Moved the Fraunces `@font-face` into `app/v2/v2.css` so all `/v2` routes share it. Removed the now-dead placeholder CSS.
+- Docs: `DESIGN_V2.md` rewritten to match; `V2_ASSET_PLAN.md` updated (A01/A03 shipped as previews, A02 optional with a placement note).
+
+### Files Changed
+- `components/v2/pages/Index.tsx`, `components/v2/pages/Index.module.css` — landing composition, role cards, attendance sheet, feature/closing bands, grid and token cleanup
+- `components/v2/landing/TimetableBoard.tsx`, `AssignmentTracker.tsx`, `ParentView.tsx`, `DayRuler.tsx`, `RoleShape.tsx`, `Doodles.tsx`, `Visuals.module.css` — new visuals and their styles
+- `components/v2/Wordmark.tsx`, `components/v2/Wordmark.module.css` — shared wordmark
+- `components/v2/pages/Auth.tsx`, `components/v2/pages/Demo.tsx` — presentation only
+- `app/v2/v2.css` — Fraunces font-face, role/marigold/grid tokens, `.v2-display`, `.v2-eyebrow`, `.v2-gridfield`
+- `docs/DESIGN_V2.md`, `docs/V2_ASSET_PLAN.md`, `docs/build_logs.md`
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/v2 components/v2 public/fonts public/illustrations docs/DESIGN_V2.md docs/V2_ASSET_PLAN.md docs/ILLUSTRATION_BRIEFS.md docs/illustrations docs/build_logs.md style.yaml style_v2.yaml
+```
+
+Note: the rest of v2 (from before this task) is still untracked, so `app/v2` and `components/v2` are staged whole. `proxy.ts` and `tests/unit/middleware-onboarding.unit.test.ts` hold uncommitted v2 and v3 changes; this task did not touch them.
+
+**Suggested commit message:**
+```
+feat: selesaikan landing v2 dengan grid, warna peran, dan pratinjau produk
+
+Tiga slot gambar kosong diganti pratinjau produk berbasis kode (jadwal,
+tugas, tampilan orang tua) dengan data contoh. Grid perencana dan warna
+peran dari v3 dibawa ke v2. Halaman auth dan demo disamakan tampilannya.
+```
+
+### Verification
+- `npx eslint app/v2 components/v2` — clean.
+- `tsc --noEmit` — no errors outside `tests/` (the `vi` global errors in tests were already there).
+- `npx vitest run tests/unit/middleware-onboarding.unit.test.ts` — 13 passed.
+- `next build` in an isolated copy with `NEXT_PUBLIC_DEMO_MODE_ENABLED=true` and a dummy `DATABASE_URL` — compiled, type-checked, 98 static pages generated.
+- axe-core (WCAG 2 A/AA, 2.1 AA, best-practice) on `/v2` (1440 and 390, light and dark), `/v2/auth` (1440 light, 390 dark), `/v2/demo` (1440 light, 390 dark) — 0 violations.
+- Playwright on the demo-mode production build: no console or page errors; one `h1`; entry links point at `/v2/demo`; all three nav anchors land at the 90px scroll offset; mobile menu opens and closes; waitlist form shows an honest error when the API fails (no database here); no horizontal overflow or out-of-bounds elements at 320, 360, 375, 414, 600, 768, 900, 1024, 1280, 1440, 1920px.
+- Screenshots reviewed at 390, 768, 1024, and 1440px in light mode and at 1440px in dark mode (landing); auth and demo at 1440 and 390px, plus dark.
+
+### Follow-ups
+- Not reviewed: the authenticated dashboard and module pages (they still re-export the original screens inside a recoloured shell) and the full demo sign-in flow. This checkout has no database.
+- The timetable and parent view are previews, not captures. Replace them with real screenshots once those screens are redesigned (see `docs/V2_ASSET_PLAN.md`).
+- Optional: generate the student illustration (A02 brief) and place it under the assignment steps.
+- Auth and demo still use Indonesian copy while the landing is English; align once the product's locale approach is decided.
+
+---
+
+## 2026-10-04 14:30 +07:00 - v3: green-yellow palette and new fonts
+
+**Agent:** Claude Opus 5.5 (Claude Code)
+**Goal:** Per user feedback, return v3 to the previous green and yellow scheme and try a different font, keeping the v3 layout and concept.
+
+### Changes Made
+- Palette: navy + orange replaced with forest green (`#155c45`, board `#0f3b2e`) + sunflower yellow (`#f8c537`) on cream (`#f6f3e9`). Added `--v3-primary` and `--v3-signal-line` tokens (yellow strokes on light surfaces). Siswa role colour is now coral so it doesn't clash with the signal. Light and dark themes both updated.
+- Fonts: Bricolage Grotesque + Instrument Sans replaced with **Fraunces** (soft serif, green italics for emphasis) + **Plus Jakarta Sans** (Tokotype, Indonesia). JetBrains Mono stays for times and labels. The two old font files are deleted.
+- Display letter-spacing and weights retuned for the serif; `font-stretch` removed (Fraunces has no width axis).
+- `docs/DESIGN_V3.md` §1–5 updated to match.
+
+### Files Changed
+- `app/v3/fonts.ts`, `app/v3/v3.css`, `app/v3/fonts/*` (Fraunces normal + italic added; Bricolage + Instrument Sans removed; OFL.txt updated)
+- `components/v3/landing/Landing.module.css`, `components/v3/landing/SchoolDayBoard.module.css` — colours and type
+- `docs/DESIGN_V3.md`, `docs/build_logs.md`
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/v3 components/v3 docs/DESIGN_V3.md docs/build_logs.md
+```
+
+**Suggested commit message:**
+```
+style: palet hijau-kuning dan font Fraunces + Plus Jakarta Sans untuk v3
+```
+
+### Verification
+- `npx eslint app/v3 components/v3` — clean.
+- Manual in the browser at 1440px and 390px, light/dark: hero, board, roles, modules, terms, CTA, footer. No horizontal overflow on mobile.
+
+### Follow-ups
+- Same as the previous entry (`/v3/demo`, `/v3/auth`, dashboard shell, OG image).
+
+---
+
+## 2026-10-04 13:55 +07:00 - Landing page v3 ("Sinyal") di /v3
+
+**Agent:** Claude Opus 5.5 (Claude Code)
+**Goal:** A from-scratch v3 design direction for Schoolio, starting with a new landing page at `/v3`. It shares nothing with v1/v2 styling and is meant to be rolled out to the rest of the product next.
+
+### Changes Made
+- New direction "Sinyal" with the headline "Catat sekali. Yang perlu tahu, langsung tahu.": navy + one signal orange, a colour and shape per role, Bricolage Grotesque / Instrument Sans / JetBrains Mono (self-hosted, OFL).
+- New `/v3` route with tokens scoped through `:root:has(.v3-root)` (the same pattern as v2), shadcn tokens remapped, dark mode.
+- Landing sections: hero with a notification stack, an interactive "Satu hari di SMA Al Hikmah Nusantara" board (6 moments × 4 roles, wires/signal animation, WAI-ARIA tabs, autoplay with pause rules, swipeable card row on phones), struck-through before/after list, role cards + "Siapa melihat apa" access matrix (cards on phones), module index by academic-year phase, Indonesian terms, cloud vs self-host + security list, FAQ, CTA (waitlist form in demo mode), footer with a giant wordmark.
+- All product claims checked against PRODUCT.md §6, TECHNICAL.md §6 and the notification routes (attendance/assignments/submissions). The board uses the public demo cast.
+- `proxy.ts`: added `/v3` to the matcher so the landing gets the CSRF cookie the waitlist form needs. New unit test.
+- `docs/DESIGN_V3.md`: principles, tokens, type, motion, components, and the rollout plan.
+
+### Files Changed
+- `app/v3/layout.tsx`, `app/v3/page.tsx`, `app/v3/fonts.ts`, `app/v3/v3.css` — new v3 route, fonts and theme
+- `app/v3/fonts/*` — 3 woff2 files + `OFL.txt`
+- `components/v3/Logo.tsx` — v3 wordmark
+- `components/v3/landing/*` — Landing, SiteHeader, SchoolDayBoard (+ data in `school-day.tsx`), Reveal, WaitlistForm, `content.ts`, CSS modules
+- `proxy.ts` — `/v3` added to the matcher
+- `tests/unit/middleware-onboarding.unit.test.ts` — test for the `/v3` matcher + CSRF cookie
+- `docs/DESIGN_V3.md` — new
+- `docs/build_logs.md` — this entry
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add app/v3 components/v3 docs/DESIGN_V3.md docs/build_logs.md proxy.ts tests/unit/middleware-onboarding.unit.test.ts
+```
+
+Note: `proxy.ts` and `tests/unit/middleware-onboarding.unit.test.ts` also contain uncommitted v2 changes from before this task. Commit v2 first, or use `git add -p` on those two files to take only the `/v3` lines.
+
+**Suggested commit message:**
+```
+feat: landing page v3 "Sinyal" di /v3
+
+Arah desain baru: biru dongker + satu warna sinyal, papan "satu hari di
+sekolah" interaktif, matriks akses per peran, dan font self-host.
+/v3 masuk matcher proxy agar cookie CSRF tersedia untuk form daftar tunggu.
+```
+
+### Verification
+- `npx eslint app/v3 components/v3 proxy.ts tests/unit/middleware-onboarding.unit.test.ts` — clean.
+- `npx tsc --noEmit` — no errors outside `tests/` (the `vi` global errors in tests were already there).
+- `npx vitest run` — 123 tests passed; 6 suites failed to load because this checkout has no `DATABASE_URL` (environment, unrelated).
+- `next build` in an isolated copy with `NEXT_PUBLIC_DEMO_MODE_ENABLED=true` — succeeded, `/v3` prerendered as static.
+- Manual in the browser: 1440px and 390px, light/dark, board autoplay/tabs/swipe, CSRF cookie issued on `/v3`, waitlist reaching the API (500 only because the isolated build had no database; the UI shows the Indonesian fallback message).
+
+### Follow-ups
+- Build `/v3/demo`, `/v3/auth`, and the v3 dashboard shell (see DESIGN_V3.md §7). Until then the landing CTAs point to `/demo` and `/auth`.
+- Open Graph image for `/v3`.
+
+---
+
 ## 2026-05-05 — Documentation restructuring
 
 **Agent:** Claude Opus 4.6

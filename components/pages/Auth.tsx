@@ -1,80 +1,153 @@
-'use client';
+"use client";
 
-import { useState } from "react";
+import { useState, useTransition, type CSSProperties } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BookOpen, Users, ClipboardCheck, BarChart3, Eye, EyeOff, ArrowRight, Mail, Lock } from "lucide-react";
-import { Logo } from "@/components/Logo";
-import { APP_DESCRIPTION } from "@/lib/constants";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Eye, EyeOff } from "lucide-react";
+import "@/components/landing/base.css";
+import "@/components/landing/entry.css";
+import { POSES, type Person, type Pose } from "@/components/landing/art";
+import { Cast } from "@/components/landing/Cast";
+import { landingFonts } from "@/components/landing/fonts";
 import { useToast } from "@/hooks/use-toast";
 import { setDebugAccess } from "@/lib/auth-session";
-import { forgotPassword, login, register, resetPassword } from "@/lib/handlers/auth";
+import {
+  forgotPassword,
+  login,
+  register,
+  resetPassword,
+} from "@/lib/handlers/auth";
+import type { ForgotPasswordResult } from "@/lib/schemas";
+
+type Mode = "login" | "register" | "forgot" | "reset";
+type Mood = "idle" | "error" | "done";
+
+const TEXT: Record<
+  Mode,
+  { title: string; lead: string; submit: string; failed: string }
+> = {
+  login: {
+    title: "Selamat datang lagi.",
+    lead: "Masuk untuk melihat kabar sekolah hari ini.",
+    submit: "Masuk",
+    failed: "Belum bisa masuk. Coba lagi sebentar.",
+  },
+  register: {
+    title: "Buat akun dulu.",
+    lead: "Daftar pakai email. Setelah itu, pilih peran dan sambungkan ke sekolah.",
+    submit: "Daftar",
+    failed: "Belum bisa mendaftar. Coba lagi sebentar.",
+  },
+  forgot: {
+    title: "Lupa kata sandi?",
+    lead: "Tulis email akunnya untuk mendapat petunjuk reset.",
+    submit: "Kirim petunjuk",
+    failed: "Permintaan belum terkirim. Coba lagi sebentar.",
+  },
+  reset: {
+    title: "Buat kata sandi baru.",
+    lead: "Tulis dua kali supaya tidak salah ketik.",
+    submit: "Simpan kata sandi",
+    failed: "Kata sandi belum tersimpan. Coba lagi sebentar.",
+  },
+};
+
+/* The four people beside the form. Only one is on stage at a time. */
+const PEOPLE: Record<Person, { color: string; poses: readonly Pose[] }> = {
+  admin: { color: "--pink", poses: [POSES.adminClash, POSES.adminSaved] },
+  student: {
+    color: "--green",
+    poses: [POSES.studentHandin, POSES.studentSigh, POSES.studentMarked],
+  },
+  teacher: { color: "--sun", poses: [POSES.teacherSick] },
+  parent: { color: "--sky", poses: [] },
+};
+
+/** Who stands there, in which pose (0 is the usual portrait), saying what. */
+type Scene = { who: Person; pose: number; says: string };
+
+const SCENES: Record<Mode, Record<Mood, Scene>> = {
+  login: {
+    idle: { who: "admin", pose: 0, says: "Halo lagi!" },
+    error: { who: "admin", pose: 1, says: "Waduh." },
+    done: { who: "admin", pose: 2, says: "Sip!" },
+  },
+  register: {
+    idle: { who: "student", pose: 1, says: "Kenalan dulu!" },
+    error: { who: "student", pose: 2, says: "Yah." },
+    done: { who: "student", pose: 3, says: "Hore!" },
+  },
+  forgot: {
+    idle: { who: "teacher", pose: 1, says: "Apa ya, tadi?" },
+    error: { who: "teacher", pose: 1, says: "Hmm." },
+    done: { who: "parent", pose: 0, says: "Cek email, ya." },
+  },
+  reset: {
+    idle: { who: "teacher", pose: 0, says: "Yang kuat, ya." },
+    error: { who: "teacher", pose: 1, says: "Hmm." },
+    done: { who: "teacher", pose: 0, says: "Sip!" },
+  },
+};
+const ASK_ADMIN: Scene = { who: "admin", pose: 0, says: "Lewat admin, ya." };
 
 export default function Auth() {
-  const [isLogin, setIsLogin] = useState(true);
-  const [isForgotPassword, setIsForgotPassword] = useState(false);
+  const [view, setView] = useState<Exclude<Mode, "reset">>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [isLeaving, startLeaving] = useTransition();
+  const [error, setError] = useState("");
+  const [sent, setSent] = useState<ForgotPasswordResult | null>(null);
+  const [wasReset, setWasReset] = useState(false);
   const router = useRouter();
   const searchParams = useSearchParams();
   const { toast } = useToast();
 
-  const isDemoEnvironment = process.env.NODE_ENV !== "production";
+  const isDevelopment = process.env.NODE_ENV !== "production";
   const inviteSchoolId = searchParams.get("schoolId")?.trim() ?? "";
   const inviteSchoolCode = searchParams.get("schoolCode")?.trim() ?? "";
   const resetToken = searchParams.get("resetToken")?.trim() ?? "";
-  const isResetPasswordMode = resetToken.length > 0;
 
-  const mode: "login" | "register" | "forgot" | "reset" = isResetPasswordMode
-    ? "reset"
-    : isForgotPassword
-    ? "forgot"
-    : isLogin
-    ? "login"
-    : "register";
+  const mode: Mode = resetToken ? "reset" : view;
+  const text = TEXT[mode];
+  const isBusy = isLoading || isLeaving;
+
+  const open = (next: Exclude<Mode, "reset">) => {
+    setView(next);
+    setError("");
+    setSent(null);
+    setWasReset(false);
+    if (resetToken) router.replace("/auth");
+  };
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isBusy) return;
     setIsLoading(true);
+    setError("");
+    setWasReset(false);
 
     try {
       if (mode === "forgot") {
-        const result = await forgotPassword(identifier.trim());
-        toast({
-          title: "Permintaan diproses",
-          description: result.message,
-        });
+        setSent(await forgotPassword(identifier.trim()));
         return;
       }
 
       if (mode === "reset") {
-        await resetPassword({
-          token: resetToken,
-          password,
-          confirmPassword,
-        });
-        toast({
-          title: "Password berhasil direset",
-          description: "Silakan login dengan password baru.",
-        });
-        router.replace("/auth");
+        await resetPassword({ token: resetToken, password, confirmPassword });
         setPassword("");
         setConfirmPassword("");
+        setView("login");
+        setWasReset(true);
+        router.replace("/auth");
         return;
       }
 
       const result =
         mode === "login"
-          ? await login({
-              identifier: identifier.trim(),
-              password,
-            })
+          ? await login({ identifier: identifier.trim(), password })
           : await register({
               email: identifier.trim(),
               password,
@@ -88,283 +161,208 @@ export default function Auth() {
           ? "Anda akan diarahkan ke dashboard."
           : "Lanjutkan setup awal akun Anda.",
       });
-      if (result.mustChangePassword) {
-        router.push("/change-password");
-        return;
-      }
-      const onboardingParams = new URLSearchParams();
-      if (inviteSchoolId) onboardingParams.set("schoolId", inviteSchoolId);
-      if (!inviteSchoolId && inviteSchoolCode) {
-        onboardingParams.set("schoolCode", inviteSchoolCode);
-      }
-      const onboardingUrl = onboardingParams.toString()
-        ? `/onboarding?${onboardingParams.toString()}`
-        : "/onboarding";
-      router.push(result.onboardingCompleted ? "/dashboard" : onboardingUrl);
-    } catch (error) {
-      setDebugAccess(false);
-      const message =
-        error instanceof Error
-          ? error.message
-          : "Terjadi kesalahan saat proses autentikasi.";
-      toast({
-        title:
-          mode === "login"
-            ? "Login gagal"
-            : mode === "register"
-            ? "Registrasi gagal"
-            : mode === "forgot"
-            ? "Permintaan gagal"
-            : "Reset password gagal",
-        description: message,
-        variant: "destructive",
-      });
+
+      const invite = new URLSearchParams();
+      if (inviteSchoolId) invite.set("schoolId", inviteSchoolId);
+      else if (inviteSchoolCode) invite.set("schoolCode", inviteSchoolCode);
+      const next = result.mustChangePassword
+        ? "/change-password"
+        : result.onboardingCompleted
+          ? "/dashboard"
+          : invite.size
+            ? `/onboarding?${invite}`
+            : "/onboarding";
+      startLeaving(() => router.push(next));
+    } catch (caught) {
+      if (mode === "login" || mode === "register") setDebugAccess(false);
+      setError(
+        caught instanceof Error && caught.message
+          ? caught.message
+          : text.failed,
+      );
     } finally {
       setIsLoading(false);
     }
   };
 
-  const features = [
-    { icon: ClipboardCheck, title: "Absensi Digital", desc: "Kelola kehadiran siswa dengan mudah" },
-    { icon: BookOpen, title: "Tugas & Materi", desc: "Distribusi materi dan penugasan online" },
-    { icon: BarChart3, title: "Penilaian", desc: "Pantau progres belajar siswa" },
-    { icon: Users, title: "Akses Orang Tua", desc: "Transparansi untuk wali murid" },
-  ];
+  const mood: Mood = error
+    ? "error"
+    : isLeaving || sent || wasReset
+      ? "done"
+      : "idle";
+  const scene =
+    sent?.mode === "self_host" ? ASK_ADMIN : SCENES[mode][mood];
 
   return (
-    <div className="min-h-screen flex">
-      <div className="hidden lg:flex lg:w-1/2 gradient-hero p-12 flex-col justify-between relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10">
-          <div className="absolute top-20 left-20 w-64 h-64 border border-primary-foreground/30 rounded-full" />
-          <div className="absolute bottom-40 right-10 w-96 h-96 border border-primary-foreground/20 rounded-full" />
-          <div className="absolute top-1/2 left-1/3 w-48 h-48 border border-primary-foreground/25 rounded-full" />
+    <div
+      className={`lp entry auth ${landingFonts}`}
+      style={
+        { "--tone": `var(${PEOPLE[scene.who].color})` } as CSSProperties
+      }
+    >
+      <div className="side">
+        <Link className="logo" href="/">
+          schoolio
+        </Link>
+        <div className="says" key={scene.says} aria-hidden="true">
+          {scene.says}
         </div>
-
-        <div className="relative z-10">
-          <div className="flex items-center gap-3 mb-2">
-            <div className="h-12 w-12 rounded-xl bg-primary-foreground/20 flex items-center justify-center backdrop-blur-sm">
-              <BookOpen className="h-6 w-6 text-primary-foreground" />
-            </div>
-            <span className="text-2xl font-bold text-primary-foreground">Schoolio</span>
-          </div>
-          <p className="text-primary-foreground/80 text-lg mt-4 max-w-md">
-            {APP_DESCRIPTION}
-          </p>
-          {isDemoEnvironment && (
-            <p className="mt-4 text-sm text-primary-foreground/80">
-              Demo debug: gunakan `admin / admin` untuk akses panel debug role-switch.
-            </p>
-          )}
-        </div>
-
-        <div className="relative z-10 space-y-6">
-          {features.map((feature, index) => (
-            <div
-              key={feature.title}
-              className="flex items-start gap-4 animate-slide-up"
-              style={{ animationDelay: `${index * 100}ms` }}
-            >
-              <div className="h-12 w-12 rounded-xl bg-primary-foreground/20 flex items-center justify-center backdrop-blur-sm shrink-0">
-                <feature.icon className="h-6 w-6 text-primary-foreground" />
-              </div>
-              <div>
-                <h3 className="font-semibold text-primary-foreground">{feature.title}</h3>
-                <p className="text-primary-foreground/70 text-sm">{feature.desc}</p>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="relative z-10 text-primary-foreground/60 text-sm">
-          © 2026 Schoolio. Hak Cipta Dilindungi.
-        </div>
+        {(Object.keys(PEOPLE) as Person[]).map((who) => (
+          <Cast
+            key={who}
+            who={who}
+            poses={PEOPLE[who].poses}
+            active={who === scene.who ? scene.pose : -1}
+            eager={who === "admin"}
+          />
+        ))}
       </div>
 
-      <div className="flex-1 flex items-center justify-center p-8 bg-background">
-        <div className="w-full max-w-md animate-fade-in">
-          <div className="lg:hidden mb-8 flex justify-center">
-            <Logo size="lg" />
+      <main className="desk">
+        {sent ? (
+          <div className="sheet-in" role="status">
+            <h1>
+              {sent.mode === "self_host" ? "Hubungi admin." : "Cek emailnya."}
+            </h1>
+            <p className="lead">{sent.message}</p>
+            <button
+              type="button"
+              className="btn wide"
+              onClick={() => open("login")}
+            >
+              Kembali ke halaman masuk
+            </button>
           </div>
+        ) : (
+          <div className="sheet-in" key={mode}>
+            <h1>{text.title}</h1>
+            <p className="lead">{text.lead}</p>
 
-          <Card variant="elevated" className="border-0">
-            <CardHeader className="space-y-1 text-center pb-4">
-              <CardTitle className="text-2xl font-bold">
-                {mode === "login"
-                  ? "Selamat Datang Kembali"
-                  : mode === "register"
-                  ? "Buat Akun Baru"
-                  : mode === "forgot"
-                  ? "Lupa Password"
-                  : "Reset Password"}
-              </CardTitle>
-              <CardDescription className="text-base">
-                {mode === "login"
-                  ? "Masuk ke akun Anda untuk melanjutkan"
-                  : mode === "register"
-                  ? "Daftar dulu dengan email, lalu lanjutkan wizard onboarding"
-                  : mode === "forgot"
-                  ? "Masukkan email akun Anda untuk instruksi reset password"
-                  : "Masukkan password baru untuk akun Anda"}
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmit} className="space-y-4">
-                {mode !== "reset" && (
-                  <div className="space-y-2">
-                    <Label htmlFor="identifier">
-                      {mode === "login" ? "Email / Username" : "Email"}
-                    </Label>
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                      <Input
-                        id="identifier"
-                        type={mode === "login" ? "text" : "email"}
-                        placeholder={
-                          mode === "login"
-                            ? "nama@sekolah.sch.id atau username"
-                            : "nama@sekolah.sch.id"
-                        }
-                        className="pl-10"
-                        value={identifier}
-                        onChange={(event) => setIdentifier(event.target.value)}
-                        required
-                      />
-                    </div>
-                  </div>
-                )}
+            {wasReset && (
+              <p className="note good" role="status">
+                Kata sandi sudah diganti. Silakan masuk.
+              </p>
+            )}
 
-                {mode !== "forgot" && (
-                  <div className="space-y-2">
-                    <Label htmlFor="password">
-                      {mode === "reset" ? "Password Baru" : "Kata Sandi"}
-                    </Label>
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-5 w-5 text-muted-foreground" />
-                      <Input
-                        id="password"
-                        type={showPassword ? "text" : "password"}
-                        placeholder={
-                          mode === "reset"
-                            ? "Masukkan password baru"
-                            : "Masukkan kata sandi"
-                        }
-                        className="pl-10 pr-10"
-                        value={password}
-                        onChange={(event) => setPassword(event.target.value)}
-                        required
-                      />
+            <form onSubmit={handleSubmit}>
+              {mode !== "reset" && (
+                <div className="field">
+                  <label htmlFor="identifier">
+                    {mode === "login" ? "Email atau username" : "Email"}
+                  </label>
+                  <input
+                    id="identifier"
+                    type={mode === "login" ? "text" : "email"}
+                    autoComplete={mode === "login" ? "username" : "email"}
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="nama@sekolah.sch.id"
+                    value={identifier}
+                    onChange={(event) => setIdentifier(event.target.value)}
+                    required
+                  />
+                </div>
+              )}
+
+              {mode !== "forgot" && (
+                <div className="field">
+                  <div className="row">
+                    <label htmlFor="password">
+                      {mode === "reset" ? "Kata sandi baru" : "Kata sandi"}
+                    </label>
+                    {mode === "login" && (
                       <button
                         type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                        className="text"
+                        onClick={() => open("forgot")}
                       >
-                        {showPassword ? (
-                          <EyeOff className="h-5 w-5" />
-                        ) : (
-                          <Eye className="h-5 w-5" />
-                        )}
+                        Lupa kata sandi?
                       </button>
-                    </div>
-                    {mode !== "login" && (
-                      <p className="text-xs text-muted-foreground">
-                        Minimal 8 karakter.
-                      </p>
                     )}
                   </div>
-                )}
-
-                {(mode === "register" || mode === "reset") && (
-                  <div className="space-y-2">
-                    <Label htmlFor="confirmPassword">Konfirmasi Kata Sandi</Label>
-                    <Input
-                      id="confirmPassword"
+                  <div className="secret">
+                    <input
+                      id="password"
                       type={showPassword ? "text" : "password"}
-                      placeholder="Ulangi kata sandi"
-                      value={confirmPassword}
-                      onChange={(event) => setConfirmPassword(event.target.value)}
+                      autoComplete={
+                        mode === "login" ? "current-password" : "new-password"
+                      }
+                      aria-describedby={
+                        mode === "login" ? undefined : "password-hint"
+                      }
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
                       required
                     />
-                  </div>
-                )}
-
-                {mode === "login" && (
-                  <div className="flex justify-end">
                     <button
                       type="button"
-                      className="text-sm text-primary font-medium hover:underline"
-                      onClick={() => setIsForgotPassword(true)}
+                      aria-label={
+                        showPassword
+                          ? "Sembunyikan kata sandi"
+                          : "Tampilkan kata sandi"
+                      }
+                      onClick={() => setShowPassword(!showPassword)}
                     >
-                      Lupa password?
+                      {showPassword ? <EyeOff size={22} /> : <Eye size={22} />}
                     </button>
                   </div>
-                )}
-
-                <Button
-                  type="submit"
-                  variant="hero"
-                  size="lg"
-                  className="w-full"
-                  disabled={isLoading}
-                >
-                  {isLoading ? (
-                    <span className="flex items-center gap-2">
-                      <span className="h-4 w-4 border-2 border-primary-foreground/30 border-t-primary-foreground rounded-full animate-spin" />
-                      Memproses...
-                    </span>
-                  ) : (
-                    <span className="flex items-center gap-2">
-                      {mode === "login"
-                        ? "Masuk"
-                        : mode === "register"
-                        ? "Daftar"
-                        : mode === "forgot"
-                        ? "Kirim Instruksi"
-                        : "Simpan Password Baru"}
-                      <ArrowRight className="h-5 w-5" />
-                    </span>
+                  {mode !== "login" && (
+                    <p className="hint" id="password-hint">
+                      Minimal 8 karakter.
+                    </p>
                   )}
-                </Button>
-              </form>
+                </div>
+              )}
 
-              <div className="mt-6 text-center">
-                {mode === "forgot" ? (
-                  <button
-                    type="button"
-                    onClick={() => setIsForgotPassword(false)}
-                    className="text-primary font-medium hover:underline"
-                  >
-                    Kembali ke login
-                  </button>
-                ) : mode === "reset" ? (
-                  <button
-                    type="button"
-                    onClick={() => router.replace("/auth")}
-                    className="text-primary font-medium hover:underline"
-                  >
-                    Kembali ke login
-                  </button>
-                ) : (
-                  <>
-                    <span className="text-muted-foreground">
-                      {isLogin ? "Belum punya akun?" : "Sudah punya akun?"}
-                    </span>{" "}
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsForgotPassword(false);
-                        setIsLogin(!isLogin);
-                      }}
-                      className="text-primary font-medium hover:underline"
-                    >
-                      {isLogin ? "Daftar sekarang" : "Masuk di sini"}
-                    </button>
-                  </>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-      </div>
+              {(mode === "register" || mode === "reset") && (
+                <div className="field">
+                  <label htmlFor="confirmPassword">Ulangi kata sandi</label>
+                  <input
+                    id="confirmPassword"
+                    type={showPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    value={confirmPassword}
+                    onChange={(event) => setConfirmPassword(event.target.value)}
+                    required
+                  />
+                </div>
+              )}
+
+              {error && (
+                <p className="note bad" role="alert">
+                  {error}
+                </p>
+              )}
+
+              <button type="submit" className="btn wide" disabled={isBusy}>
+                {isBusy ? "Sebentar..." : text.submit}
+              </button>
+            </form>
+
+            <p className="other">
+              {mode === "login" && "Belum punya akun? "}
+              {mode === "register" && "Sudah punya akun? "}
+              <button
+                type="button"
+                className="text"
+                onClick={() => open(mode === "login" ? "register" : "login")}
+              >
+                {mode === "login"
+                  ? "Daftar"
+                  : mode === "register"
+                    ? "Masuk"
+                    : "Kembali ke halaman masuk"}
+              </button>
+            </p>
+
+            {isDevelopment && mode === "login" && (
+              <p className="hint">
+                Mode pengembangan: masuk dengan admin / admin untuk panel debug.
+              </p>
+            )}
+          </div>
+        )}
+      </main>
     </div>
   );
 }
