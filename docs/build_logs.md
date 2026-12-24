@@ -54,6 +54,50 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-25 01:31 WIB - Onboarding and change-password in the new look
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Give `/onboarding` and `/change-password` the same look as the new landing, login and demo pages.
+
+### Changes Made
+- Rewrote the onboarding page: role picker, one page to confirm the role and enter its code, six admin steps, and one profile page for the other roles. Requests to the server are the same as before.
+- Teachers, students and parents now save their profile and finish with one button (it was two).
+- Every role gets a confirmation page first, because a role cannot be changed afterwards.
+- Errors show above the buttons instead of in a toast. Optional fields are folded under "Tambahan, boleh nanti".
+- Rewrote the change-password page and gave both pages a title.
+- Moved the pieces shared with login and demo into `EntrySide`, `RoleTiles` and `fields`.
+
+### Files Changed
+- `app/onboarding/page.tsx`
+- `app/change-password/page.tsx`
+- `components/pages/Onboarding.tsx`
+- `components/pages/ForceChangePassword.tsx`
+- `components/pages/Auth.tsx`
+- `components/pages/Demo.tsx`
+- `components/landing/entry.css`
+- `components/landing/EntrySide.tsx`
+- `components/landing/RoleTiles.tsx`
+- `components/landing/fields.tsx`
+- `docs/build_logs.md`
+
+### Git Instructions
+```bash
+git add app/onboarding/page.tsx app/change-password/page.tsx components/pages/Onboarding.tsx components/pages/ForceChangePassword.tsx components/pages/Auth.tsx components/pages/Demo.tsx components/landing docs/build_logs.md
+git commit -m "feat: samakan onboarding dan ganti kata sandi dengan landing baru"
+```
+
+### Verification
+- ESLint clean on the changed files, `tsc` clean outside `tests/`, 70/70 unit tests pass, production build passes.
+- Headless Chrome with a simulated API: every role, invite links, all six admin steps, errors, back, skip, resuming halfway, and changing the password, on laptop and phone sizes.
+- Login and demo look the same as before the shared pieces were split out (24 screenshots, at most 0.05% different).
+- Not tested: a real database, Safari, real phones.
+
+### Follow-ups
+- `/dashboard` still has the original design.
+- Set `SESSION_SECRET` before going live: `lib/server-auth.ts` falls back to a fixed development secret when it is missing.
+
+---
+
 ## 2026-12-25 01:03 +07:00 - Match the sign-in and demo pages to the new landing
 
 **Agent:** Claude Opus 5.6 (Claude Code)

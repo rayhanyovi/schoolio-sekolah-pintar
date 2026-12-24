@@ -1,13 +1,12 @@
 "use client";
 
-import { useState, useTransition, type CSSProperties } from "react";
-import Link from "next/link";
+import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Eye, EyeOff } from "lucide-react";
 import "@/components/landing/base.css";
 import "@/components/landing/entry.css";
-import { POSES, type Person, type Pose } from "@/components/landing/art";
-import { Cast } from "@/components/landing/Cast";
+import { POSES } from "@/components/landing/art";
+import { EntrySide, type Scene } from "@/components/landing/EntrySide";
+import { Field, PasswordField } from "@/components/landing/fields";
 import { landingFonts } from "@/components/landing/fonts";
 import { useToast } from "@/hooks/use-toast";
 import { setDebugAccess } from "@/lib/auth-session";
@@ -52,43 +51,40 @@ const TEXT: Record<
   },
 };
 
-/* The four people beside the form. Only one is on stage at a time. */
-const PEOPLE: Record<Person, { color: string; poses: readonly Pose[] }> = {
-  admin: { color: "--pink", poses: [POSES.adminClash, POSES.adminSaved] },
-  student: {
-    color: "--green",
-    poses: [POSES.studentHandin, POSES.studentSigh, POSES.studentMarked],
-  },
-  teacher: { color: "--sun", poses: [POSES.teacherSick] },
-  parent: { color: "--sky", poses: [] },
+const CAST = {
+  admin: [POSES.adminClash, POSES.adminSaved],
+  student: [POSES.studentHandin, POSES.studentSigh, POSES.studentMarked],
+  teacher: [POSES.teacherSick],
+  parent: [],
 };
-
-/** Who stands there, in which pose (0 is the usual portrait), saying what. */
-type Scene = { who: Person; pose: number; says: string };
 
 const SCENES: Record<Mode, Record<Mood, Scene>> = {
   login: {
-    idle: { who: "admin", pose: 0, says: "Halo lagi!" },
-    error: { who: "admin", pose: 1, says: "Waduh." },
-    done: { who: "admin", pose: 2, says: "Sip!" },
+    idle: { who: "admin", says: "Halo lagi!" },
+    error: { who: "admin", pose: POSES.adminClash, says: "Waduh." },
+    done: { who: "admin", pose: POSES.adminSaved, says: "Sip!" },
   },
   register: {
-    idle: { who: "student", pose: 1, says: "Kenalan dulu!" },
-    error: { who: "student", pose: 2, says: "Yah." },
-    done: { who: "student", pose: 3, says: "Hore!" },
+    idle: {
+      who: "student",
+      pose: POSES.studentHandin,
+      says: "Kenalan dulu!",
+    },
+    error: { who: "student", pose: POSES.studentSigh, says: "Yah." },
+    done: { who: "student", pose: POSES.studentMarked, says: "Hore!" },
   },
   forgot: {
-    idle: { who: "teacher", pose: 1, says: "Apa ya, tadi?" },
-    error: { who: "teacher", pose: 1, says: "Hmm." },
-    done: { who: "parent", pose: 0, says: "Cek email, ya." },
+    idle: { who: "teacher", pose: POSES.teacherSick, says: "Apa ya, tadi?" },
+    error: { who: "teacher", pose: POSES.teacherSick, says: "Hmm." },
+    done: { who: "parent", says: "Cek email, ya." },
   },
   reset: {
-    idle: { who: "teacher", pose: 0, says: "Yang kuat, ya." },
-    error: { who: "teacher", pose: 1, says: "Hmm." },
-    done: { who: "teacher", pose: 0, says: "Sip!" },
+    idle: { who: "teacher", says: "Yang kuat, ya." },
+    error: { who: "teacher", pose: POSES.teacherSick, says: "Hmm." },
+    done: { who: "teacher", says: "Sip!" },
   },
 };
-const ASK_ADMIN: Scene = { who: "admin", pose: 0, says: "Lewat admin, ya." };
+const ASK_ADMIN: Scene = { who: "admin", says: "Lewat admin, ya." };
 
 export default function Auth() {
   const [view, setView] = useState<Exclude<Mode, "reset">>("login");
@@ -194,29 +190,8 @@ export default function Auth() {
     sent?.mode === "self_host" ? ASK_ADMIN : SCENES[mode][mood];
 
   return (
-    <div
-      className={`lp entry auth ${landingFonts}`}
-      style={
-        { "--tone": `var(${PEOPLE[scene.who].color})` } as CSSProperties
-      }
-    >
-      <div className="side">
-        <Link className="logo" href="/">
-          schoolio
-        </Link>
-        <div className="says" key={scene.says} aria-hidden="true">
-          {scene.says}
-        </div>
-        {(Object.keys(PEOPLE) as Person[]).map((who) => (
-          <Cast
-            key={who}
-            who={who}
-            poses={PEOPLE[who].poses}
-            active={who === scene.who ? scene.pose : -1}
-            eager={who === "admin"}
-          />
-        ))}
-      </div>
+    <div className={`lp entry split ${landingFonts}`}>
+      <EntrySide cast={CAST} scene={scene} first="admin" />
 
       <main className="desk">
         {sent ? (
@@ -246,31 +221,30 @@ export default function Auth() {
 
             <form onSubmit={handleSubmit}>
               {mode !== "reset" && (
-                <div className="field">
-                  <label htmlFor="identifier">
-                    {mode === "login" ? "Email atau username" : "Email"}
-                  </label>
-                  <input
-                    id="identifier"
-                    type={mode === "login" ? "text" : "email"}
-                    autoComplete={mode === "login" ? "username" : "email"}
-                    autoCapitalize="none"
-                    spellCheck={false}
-                    placeholder="nama@sekolah.sch.id"
-                    value={identifier}
-                    onChange={(event) => setIdentifier(event.target.value)}
-                    required
-                  />
-                </div>
+                <Field
+                  id="identifier"
+                  label={mode === "login" ? "Email atau username" : "Email"}
+                  type={mode === "login" ? "text" : "email"}
+                  autoComplete={mode === "login" ? "username" : "email"}
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder="nama@sekolah.sch.id"
+                  value={identifier}
+                  onChange={(event) => setIdentifier(event.target.value)}
+                  required
+                />
               )}
 
               {mode !== "forgot" && (
-                <div className="field">
-                  <div className="row">
-                    <label htmlFor="password">
-                      {mode === "reset" ? "Kata sandi baru" : "Kata sandi"}
-                    </label>
-                    {mode === "login" && (
+                <PasswordField
+                  id="password"
+                  label={mode === "reset" ? "Kata sandi baru" : "Kata sandi"}
+                  hint={mode === "login" ? undefined : "Minimal 8 karakter."}
+                  autoComplete={
+                    mode === "login" ? "current-password" : "new-password"
+                  }
+                  aside={
+                    mode === "login" && (
                       <button
                         type="button"
                         className="text"
@@ -278,54 +252,26 @@ export default function Auth() {
                       >
                         Lupa kata sandi?
                       </button>
-                    )}
-                  </div>
-                  <div className="secret">
-                    <input
-                      id="password"
-                      type={showPassword ? "text" : "password"}
-                      autoComplete={
-                        mode === "login" ? "current-password" : "new-password"
-                      }
-                      aria-describedby={
-                        mode === "login" ? undefined : "password-hint"
-                      }
-                      value={password}
-                      onChange={(event) => setPassword(event.target.value)}
-                      required
-                    />
-                    <button
-                      type="button"
-                      aria-label={
-                        showPassword
-                          ? "Sembunyikan kata sandi"
-                          : "Tampilkan kata sandi"
-                      }
-                      onClick={() => setShowPassword(!showPassword)}
-                    >
-                      {showPassword ? <EyeOff size={22} /> : <Eye size={22} />}
-                    </button>
-                  </div>
-                  {mode !== "login" && (
-                    <p className="hint" id="password-hint">
-                      Minimal 8 karakter.
-                    </p>
-                  )}
-                </div>
+                    )
+                  }
+                  shown={showPassword}
+                  onToggle={() => setShowPassword(!showPassword)}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  required
+                />
               )}
 
               {(mode === "register" || mode === "reset") && (
-                <div className="field">
-                  <label htmlFor="confirmPassword">Ulangi kata sandi</label>
-                  <input
-                    id="confirmPassword"
-                    type={showPassword ? "text" : "password"}
-                    autoComplete="new-password"
-                    value={confirmPassword}
-                    onChange={(event) => setConfirmPassword(event.target.value)}
-                    required
-                  />
-                </div>
+                <PasswordField
+                  id="confirmPassword"
+                  label="Ulangi kata sandi"
+                  autoComplete="new-password"
+                  shown={showPassword}
+                  value={confirmPassword}
+                  onChange={(event) => setConfirmPassword(event.target.value)}
+                  required
+                />
               )}
 
               {error && (
