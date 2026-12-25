@@ -14,6 +14,9 @@ vi.mock("@/lib/prisma", () => ({
     subject: {
       findFirst: vi.fn(),
     },
+    user: {
+      count: vi.fn(),
+    },
   },
 }));
 
@@ -52,6 +55,7 @@ describe("POST /api/attendance/sessions - duplicate guard", () => {
     mockedRequireRole.mockReturnValue(null);
     mockedFindClass.mockResolvedValue({ id: "class-1" } as never);
     mockedFindSubject.mockResolvedValue({ id: "subject-1" } as never);
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
 
     const sessionMap = new Map<string, { id: string; sessionKey: string }>();
     mockedUpsert.mockImplementation(async (args: never) => {
@@ -120,6 +124,7 @@ describe("POST /api/attendance/sessions - duplicate guard", () => {
     mockedRequireRole.mockReturnValue(null);
     mockedFindClass.mockResolvedValue({ id: "class-1" } as never);
     mockedFindSubject.mockResolvedValue({ id: "subject-1" } as never);
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
     mockedUpsert.mockResolvedValue({
       id: "session-1",
       sessionKey: "manual:class-1:subject-1:2026-02-22:08:00:09:00",

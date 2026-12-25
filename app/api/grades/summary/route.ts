@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { ROLES } from "@/lib/constants";
 import { GradeComponent, Prisma, Semester } from "@prisma/client";
@@ -47,12 +53,14 @@ export async function GET(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const subjectId = searchParams.get("subjectId");
   const semesterParam = searchParams.get("semester");
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
   const { academicYearId, includeAllAcademicYears } = yearScopeResult.scope;
   if (!includeAllAcademicYears && !academicYearId) {
@@ -63,23 +71,18 @@ export async function GET(request: NextRequest) {
     return jsonError("VALIDATION_ERROR", "semester harus ODD atau EVEN", 400);
   }
 
-  const where: Record<string, unknown> = {};
-  const assignmentWhere: Record<string, unknown> = {};
+  const classWhere: Record<string, unknown> = { schoolId };
+  if (academicYearId) classWhere.academicYearId = academicYearId;
+  const assignmentWhere: Record<string, unknown> = { subject: { schoolId } };
+  const where: Record<string, unknown> = { assignment: assignmentWhere };
   if (subjectId) assignmentWhere.subjectId = subjectId;
   if (classId) {
-    assignmentWhere.classes = {
-      some: academicYearId
-        ? { classId, class: { academicYearId } }
-        : { classId },
-    };
+    assignmentWhere.classes = { some: { classId, class: classWhere } };
   } else if (academicYearId) {
-    assignmentWhere.classes = { some: { class: { academicYearId } } };
+    assignmentWhere.classes = { some: { class: classWhere } };
   }
   if (auth.role === ROLES.TEACHER) {
     assignmentWhere.teacherId = auth.userId;
-  }
-  if (Object.keys(assignmentWhere).length) {
-    where.assignment = assignmentWhere;
   }
 
   const rows = await prisma.assignmentSubmission.findMany({
@@ -99,7 +102,7 @@ export async function GET(request: NextRequest) {
     requestedSemester ??
     (
       await prisma.academicYear.findFirst({
-        where: { isActive: true },
+        where: { isActive: true, schoolId },
         select: { semester: true },
       })
     )?.semester ??

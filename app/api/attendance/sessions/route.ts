@@ -16,6 +16,7 @@ import {
 } from "@/lib/authz";
 import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 
@@ -192,6 +193,12 @@ export async function POST(request: NextRequest) {
     auth.role === ROLES.ADMIN
       ? body.takenByTeacherId ?? null
       : auth.userId;
+  const referenceError = await rejectForeignReferences(schoolId, {
+    teacherIds: [teacherId, takenByTeacherId],
+    scheduleIds: [body.scheduleId],
+  });
+  if (referenceError) return referenceError;
+
   const sessionKey = buildAttendanceSessionKey({
     classId: body.classId,
     subjectId: body.subjectId,

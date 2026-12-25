@@ -1,8 +1,17 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockQuestions } from "@/lib/questionTypes";
+import { resolveSchoolSubjectId } from "@/lib/school-scope";
 import { AssignmentDeliveryType, DifficultyLevel, Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -10,6 +19,8 @@ export async function GET(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const subject = searchParams.get("subject");
@@ -31,7 +42,7 @@ export async function GET(request: NextRequest) {
     return jsonOk(data);
   }
 
-  const where: Prisma.QuestionWhereInput = {};
+  const where: Prisma.QuestionWhereInput = { subject: { schoolId } };
   if (type) where.type = type as AssignmentDeliveryType;
   if (difficulty) where.difficulty = difficulty as DifficultyLevel;
   if (q) {
@@ -78,6 +89,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -86,12 +99,16 @@ export async function POST(request: NextRequest) {
     return jsonError("VALIDATION_ERROR", "type, topic, difficulty, text are required");
   }
 
-  const subjectId = body.subjectId ?? null;
+  const subjectId = await resolveSchoolSubjectId(schoolId, body);
+  if (subjectId instanceof Response) return subjectId;
+  if (!subjectId) {
+    return jsonError("VALIDATION_ERROR", "Mapel wajib diisi", 400);
+  }
+
   const row = await prisma.question.create({
     data: {
       type: body.type as AssignmentDeliveryType,
       subjectId,
-      subjectText: subjectId ? null : body.subject ?? null,
       topic: body.topic,
       difficulty: body.difficulty as DifficultyLevel,
       text: body.text,

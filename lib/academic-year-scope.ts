@@ -12,18 +12,17 @@ type AcademicYearScopeResult =
   | { scope: null; error: Response };
 
 type ResolveAcademicYearScopeOptions = {
-  schoolId?: string | null;
+  schoolId: string;
 };
 
 export const resolveAcademicYearScope = async (
   request: NextRequest,
-  options?: ResolveAcademicYearScopeOptions
+  { schoolId }: ResolveAcademicYearScopeOptions
 ): Promise<AcademicYearScopeResult> => {
   const { searchParams } = new URL(request.url);
   const includeAllAcademicYears =
     searchParams.get("includeAllAcademicYears") === "true";
   const requestedAcademicYearId = searchParams.get("academicYearId");
-  const schoolId = options?.schoolId ?? null;
 
   if (includeAllAcademicYears && requestedAcademicYearId) {
     return {
@@ -38,10 +37,7 @@ export const resolveAcademicYearScope = async (
 
   if (requestedAcademicYearId) {
     const academicYear = await prisma.academicYear.findFirst({
-      where: {
-        id: requestedAcademicYearId,
-        ...(schoolId ? { schoolId } : {}),
-      },
+      where: { id: requestedAcademicYearId, schoolId },
       select: { id: true },
     });
     if (!academicYear) {
@@ -67,10 +63,7 @@ export const resolveAcademicYearScope = async (
   }
 
   const activeAcademicYear = await prisma.academicYear.findFirst({
-    where: {
-      isActive: true,
-      ...(schoolId ? { schoolId } : {}),
-    },
+    where: { isActive: true, schoolId },
     select: { id: true },
     orderBy: { updatedAt: "desc" },
   });

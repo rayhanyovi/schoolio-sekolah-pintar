@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 
 type Params = { params: Promise<{ id: string }> };
@@ -13,9 +19,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.PARENT) {
     return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
   }
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const existing = await prisma.forumReply.findUnique({
-    where: { id: routeParams.id },
+  const existing = await prisma.forumReply.findFirst({
+    where: { id: routeParams.id, thread: { subject: { schoolId } } },
     include: { thread: { select: { status: true } } },
   });
   if (!existing) return jsonError("NOT_FOUND", "Reply not found", 404);

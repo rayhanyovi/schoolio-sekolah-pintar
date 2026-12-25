@@ -20,6 +20,7 @@ import {
   validateScheduleTimeRange,
 } from "@/lib/schedule-time";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { DayOfWeek } from "@prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
@@ -173,6 +174,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     );
   }
 
+  const referenceError = await rejectForeignReferences(schoolId, {
+    teacherIds: auth.role === ROLES.ADMIN ? [body.teacherId] : [],
+  });
+  if (referenceError) return referenceError;
+
   const classSchedules = await prisma.classSchedule.findMany({
     where: {
       classId: nextClassId,
@@ -292,8 +298,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const row = await prisma.classSchedule.update({
     where: { id },
     data: {
-      classId: body.classId,
-      subjectId: body.subjectId,
+      classId: nextClassId,
+      subjectId: nextSubjectId,
       teacherId:
         auth.role === ROLES.ADMIN ? body.teacherId : body.teacherId !== undefined ? auth.userId : undefined,
       dayOfWeek: body.dayOfWeek,

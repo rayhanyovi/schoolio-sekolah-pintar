@@ -18,7 +18,7 @@ vi.mock("@/lib/prisma", () => ({
       findMany: vi.fn(),
     },
     assignment: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     assignmentSubmission: {
       findMany: vi.fn(),
@@ -48,14 +48,14 @@ describe("E2E role journey - STUDENT", () => {
     const mockedFindActiveYear = vi.mocked(prisma.academicYear.findFirst);
     const mockedFindStudentProfile = vi.mocked(prisma.studentProfile.findUnique);
     const mockedFindMaterials = vi.mocked(prisma.material.findMany);
-    const mockedFindAssignment = vi.mocked(prisma.assignment.findUnique);
+    const mockedFindAssignment = vi.mocked(prisma.assignment.findFirst);
     const mockedTransaction = vi.mocked(prisma.$transaction);
     const mockedFindGrades = vi.mocked(prisma.assignmentSubmission.findMany);
 
     mockedRequireAuth.mockResolvedValue({
       userId: "student-1",
       role: ROLES.STUDENT,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
     mockedFindActiveYear.mockResolvedValue({ id: "year-active" } as never);

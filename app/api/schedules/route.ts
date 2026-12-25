@@ -21,6 +21,7 @@ import {
   validateScheduleTimeRange,
 } from "@/lib/schedule-time";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -152,6 +153,11 @@ export async function POST(request: NextRequest) {
       403
     );
   }
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    teacherIds: [resolvedTeacherId],
+  });
+  if (referenceError) return referenceError;
 
   const classSchedules = await prisma.classSchedule.findMany({
     where: {

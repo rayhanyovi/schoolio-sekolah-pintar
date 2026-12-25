@@ -1,9 +1,18 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { listLinkedStudentIds } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
 import { mockAssignments } from "@/lib/mockData";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { GradingPolicy } from "@prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
@@ -69,6 +78,8 @@ export async function GET(request: NextRequest, { params }: Params) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
 
@@ -88,8 +99,8 @@ export async function GET(request: NextRequest, { params }: Params) {
     });
   }
 
-  const row = await prisma.assignment.findUnique({
-    where: { id },
+  const row = await prisma.assignment.findFirst({
+    where: { id, subject: { schoolId } },
     include: { subject: true, teacher: true, classes: true },
   });
   if (!row) return jsonError("NOT_FOUND", "Assignment not found", 404);
@@ -158,10 +169,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
-  const existing = await prisma.assignment.findUnique({
-    where: { id },
+  const existing = await prisma.assignment.findFirst({
+    where: { id, subject: { schoolId } },
     include: { classes: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Assignment not found", 404);
@@ -172,6 +185,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds: Array.isArray(body.classIds) ? body.classIds : [],
+    teacherIds: auth.role === ROLES.ADMIN ? [body.teacherId] : [],
+  });
+  if (referenceError) return referenceError;
+
   const nextSubjectId =
     typeof body.subjectId === "string" ? body.subjectId : existing.subjectId;
   const nextClassIds = Array.isArray(body.classIds)
@@ -345,10 +365,12 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
-  const existing = await prisma.assignment.findUnique({
-    where: { id },
+  const existing = await prisma.assignment.findFirst({
+    where: { id, subject: { schoolId } },
     select: { teacherId: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Assignment not found", 404);

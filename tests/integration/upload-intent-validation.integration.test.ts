@@ -7,7 +7,7 @@ import { resetRateLimitForTests } from "@/lib/rate-limit";
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     material: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     uploadIntent: {
       create: vi.fn(),
@@ -37,7 +37,7 @@ describe("POST /api/uploads/intents validation", () => {
     mockedRequireAuth.mockResolvedValue({
       userId: "admin-1",
       role: ROLES.ADMIN,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
 
@@ -60,13 +60,13 @@ describe("POST /api/uploads/intents validation", () => {
   it("membuat upload intent valid dengan signed upload URL", async () => {
     const mockedRequireAuth = vi.mocked(requireAuth);
     const mockedRequireRole = vi.mocked(requireRole);
-    const mockedFindMaterial = vi.mocked(prisma.material.findUnique);
+    const mockedFindMaterial = vi.mocked(prisma.material.findFirst);
     const mockedCreateIntent = vi.mocked(prisma.uploadIntent.create);
 
     mockedRequireAuth.mockResolvedValue({
       userId: "admin-1",
       role: ROLES.ADMIN,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
     mockedFindMaterial.mockResolvedValue({

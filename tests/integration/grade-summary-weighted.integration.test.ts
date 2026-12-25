@@ -41,7 +41,7 @@ describe("GET /api/grades/summary - weighted average", () => {
     mockedRequireAuth.mockResolvedValue({
       userId: "teacher-1",
       role: ROLES.TEACHER,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
     mockedFindActiveYear

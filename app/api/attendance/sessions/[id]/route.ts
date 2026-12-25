@@ -16,6 +16,7 @@ import {
 } from "@/lib/attendance-policy";
 import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { AttendanceSessionStatus, Prisma } from "@prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
@@ -221,6 +222,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const nextStartTime =
     body.startTime !== undefined ? body.startTime : existing.startTime;
   const nextEndTime = body.endTime !== undefined ? body.endTime : existing.endTime;
+  const referenceError = await rejectForeignReferences(schoolId, {
+    teacherIds:
+      auth.role === ROLES.ADMIN ? [body.teacherId, body.takenByTeacherId] : [],
+    scheduleIds: [body.scheduleId],
+  });
+  if (referenceError) return referenceError;
+
   const nextSessionKey = buildAttendanceSessionKey({
     classId: nextClassId,
     subjectId: nextSubjectId,
@@ -251,8 +259,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         data: {
           sessionKey: nextSessionKey,
           status: nextStatus,
-          classId: body.classId,
-          subjectId: body.subjectId,
+          classId: nextClassId,
+          subjectId: nextSubjectId,
           teacherId:
             auth.role === ROLES.ADMIN
               ? body.teacherId

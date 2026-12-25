@@ -1,6 +1,14 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import {
   appendWhereAndCondition,
   resolveAcademicYearScope,
@@ -11,6 +19,10 @@ import {
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
 import { mockEvents } from "@/lib/mockData";
+import {
+  calendarEventInSchoolWhere,
+  rejectForeignReferences,
+} from "@/lib/school-scope";
 import { EventType, Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -23,13 +35,15 @@ export async function GET(request: NextRequest) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const dateFrom = searchParams.get("dateFrom");
   const dateTo = searchParams.get("dateTo");
   const type = searchParams.get("type");
   const classId = searchParams.get("classId");
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
   const { academicYearId, includeAllAcademicYears } = yearScopeResult.scope;
   if (!includeAllAcademicYears && !academicYearId) {
@@ -49,7 +63,9 @@ export async function GET(request: NextRequest) {
     return jsonOk(data);
   }
 
-  const where: Prisma.CalendarEventWhereInput = {};
+  const where: Prisma.CalendarEventWhereInput = {
+    AND: [calendarEventInSchoolWhere(schoolId)],
+  };
   if (type) where.type = type as EventType;
   if (classId) where.classes = { some: { classId } };
   if (dateFrom || dateTo) {
@@ -118,7 +134,7 @@ export async function GET(request: NextRequest) {
 
   const rows = await prisma.calendarEvent.findMany({
     where,
-    include: { classes: true },
+    include: { classes: { where: { class: { schoolId } } } },
     orderBy: { date: "asc" },
   });
 
@@ -142,6 +158,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -149,6 +167,12 @@ export async function POST(request: NextRequest) {
   if (!body?.title || !body?.date) {
     return jsonError("VALIDATION_ERROR", "title and date are required");
   }
+
+  const classIds: string[] = body.classIds ?? [];
+  const referenceError = await rejectForeignReferences(schoolId, {
+    classIds,
+  });
+  if (referenceError) return referenceError;
 
   const row = await prisma.calendarEvent.create({
     data: {
@@ -162,7 +186,6 @@ export async function POST(request: NextRequest) {
     },
   });
 
-  const classIds: string[] = body.classIds ?? [];
   if (classIds.length) {
     await prisma.calendarEventClass.createMany({
       data: classIds.map((cid) => ({ eventId: row.id, classId: cid })),

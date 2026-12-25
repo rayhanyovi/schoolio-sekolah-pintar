@@ -1,7 +1,15 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { AttendanceStatus, Prisma } from "@prisma/client";
 
 const parseDate = (value?: string | null) => {
@@ -15,13 +23,15 @@ export async function GET(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const teacherId = searchParams.get("teacherId") ?? undefined;
   const dateFrom = parseDate(searchParams.get("dateFrom"));
   const dateTo = parseDate(searchParams.get("dateTo"));
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { teacher: { schoolId } };
   if (auth.role === ROLES.TEACHER) {
     where.teacherId = auth.userId;
   } else if (teacherId) {
@@ -48,6 +58,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -68,6 +80,12 @@ export async function POST(request: NextRequest) {
       "teacherId, status, and date are required"
     );
   }
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    teacherIds: [teacherId],
+    sessionIds: [sessionId],
+  });
+  if (referenceError) return referenceError;
 
   const existing = await prisma.teacherAttendance.findFirst({
     where: {

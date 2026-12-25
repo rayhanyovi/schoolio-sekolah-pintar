@@ -1,6 +1,12 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { listLinkedStudentIds } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
@@ -16,33 +22,30 @@ export async function GET(request: NextRequest) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const subjectId = searchParams.get("subjectId");
   const studentId = searchParams.get("studentId");
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
   const { academicYearId, includeAllAcademicYears } = yearScopeResult.scope;
   if (!includeAllAcademicYears && !academicYearId) {
     return jsonOk([]);
   }
 
-  const where: Record<string, unknown> = {};
-  const assignmentWhere: Record<string, unknown> = {};
+  const classWhere: Record<string, unknown> = { schoolId };
+  if (academicYearId) classWhere.academicYearId = academicYearId;
+  const assignmentWhere: Record<string, unknown> = { subject: { schoolId } };
+  const where: Record<string, unknown> = { assignment: assignmentWhere };
   if (studentId) where.studentId = studentId;
   if (subjectId) assignmentWhere.subjectId = subjectId;
   if (classId) {
-    assignmentWhere.classes = {
-      some: academicYearId
-        ? { classId, class: { academicYearId } }
-        : { classId },
-    };
+    assignmentWhere.classes = { some: { classId, class: classWhere } };
   } else if (academicYearId) {
-    assignmentWhere.classes = { some: { class: { academicYearId } } };
-  }
-  if (Object.keys(assignmentWhere).length) {
-    where.assignment = assignmentWhere;
+    assignmentWhere.classes = { some: { class: classWhere } };
   }
 
   if (auth.role === ROLES.STUDENT) {

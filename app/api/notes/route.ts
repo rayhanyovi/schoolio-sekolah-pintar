@@ -1,8 +1,17 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockNotes } from "@/lib/mockData";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { NoteVisibility, Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -10,6 +19,8 @@ export async function GET(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER, ROLES.STUDENT]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const visibility = searchParams.get("visibility");
@@ -26,7 +37,7 @@ export async function GET(request: NextRequest) {
     return jsonOk(data);
   }
 
-  const where: Prisma.NoteWhereInput = {};
+  const where: Prisma.NoteWhereInput = { author: { schoolId } };
   if (visibility) where.visibility = visibility as NoteVisibility;
   if (subjectId) where.subjectId = subjectId;
   if (q) where.title = { contains: q, mode: "insensitive" };
@@ -83,6 +94,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER, ROLES.STUDENT]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -90,6 +103,12 @@ export async function POST(request: NextRequest) {
   if (!body?.title || !body?.content) {
     return jsonError("VALIDATION_ERROR", "title and content are required");
   }
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds: [body.classId],
+  });
+  if (referenceError) return referenceError;
 
   const row = await prisma.note.create({
     data: {

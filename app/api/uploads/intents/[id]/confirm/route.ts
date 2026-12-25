@@ -1,5 +1,11 @@
 import { NextRequest } from "next/server";
-import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { enforceRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rate-limit";
@@ -14,6 +20,8 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
   const rateLimitError = enforceRateLimit(
     request,
     RATE_LIMIT_POLICIES.uploadConfirm,
@@ -21,8 +29,8 @@ export async function POST(request: NextRequest, { params }: Params) {
   );
   if (rateLimitError) return rateLimitError;
 
-  const current = await prisma.uploadIntent.findUnique({
-    where: { id: routeParams.id },
+  const current = await prisma.uploadIntent.findFirst({
+    where: { id: routeParams.id, material: { subject: { schoolId } } },
     include: {
       material: {
         select: {

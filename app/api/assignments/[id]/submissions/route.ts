@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { recordAudit } from "@/lib/audit";
 import { listLinkedStudentIds } from "@/lib/authz";
 import { canSubmitAssignmentAt } from "@/lib/assignment-policy";
@@ -18,9 +25,14 @@ export async function GET(request: NextRequest, { params }: Params) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
-  const where: Record<string, unknown> = { assignmentId: id };
+  const where: Record<string, unknown> = {
+    assignmentId: id,
+    assignment: { subject: { schoolId } },
+  };
 
   if (auth.role === ROLES.STUDENT) {
     where.studentId = auth.userId;
@@ -35,8 +47,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   }
 
   if (auth.role === ROLES.TEACHER) {
-    const assignment = await prisma.assignment.findUnique({
-      where: { id },
+    const assignment = await prisma.assignment.findFirst({
+      where: { id, subject: { schoolId } },
       select: { teacherId: true },
     });
     if (!assignment || assignment.teacherId !== auth.userId) {
@@ -71,13 +83,15 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.STUDENT]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  const assignment = await prisma.assignment.findUnique({
-    where: { id },
+  const assignment = await prisma.assignment.findFirst({
+    where: { id, subject: { schoolId } },
     select: {
       id: true,
       dueDate: true,

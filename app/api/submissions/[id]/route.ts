@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { recordAudit } from "@/lib/audit";
 import { canSubmitAssignmentAt } from "@/lib/assignment-policy";
 import { createInAppNotifications } from "@/lib/notification-service";
@@ -14,13 +21,15 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER, ROLES.STUDENT]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  const existing = await prisma.assignmentSubmission.findUnique({
-    where: { id },
+  const existing = await prisma.assignmentSubmission.findFirst({
+    where: { id, assignment: { subject: { schoolId } } },
     include: {
       assignment: {
         select: {

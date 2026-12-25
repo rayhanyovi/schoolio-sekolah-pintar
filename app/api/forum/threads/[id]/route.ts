@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockThreads } from "@/lib/mockData";
 
@@ -12,13 +19,13 @@ const guardForumAccess = async (request: NextRequest) => {
   if (auth.role === ROLES.PARENT) {
     return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
   }
-  return auth;
+  return requireSchoolContext(auth);
 };
 
 export async function GET(request: NextRequest, { params }: Params) {
   const routeParams = await params;
-  const auth = await guardForumAccess(request);
-  if (auth instanceof Response) return auth;
+  const schoolId = await guardForumAccess(request);
+  if (schoolId instanceof Response) return schoolId;
 
   if (isMockEnabled()) {
     const item = mockThreads.find((row) => row.id === routeParams.id);
@@ -26,8 +33,8 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonOk(item);
   }
 
-  const row = await prisma.forumThread.findUnique({
-    where: { id: routeParams.id },
+  const row = await prisma.forumThread.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
     include: { subject: true, author: true, class: true },
   });
   if (!row) return jsonError("NOT_FOUND", "Thread not found", 404);
@@ -55,8 +62,14 @@ export async function GET(request: NextRequest, { params }: Params) {
 
 export async function PATCH(request: NextRequest, { params }: Params) {
   const routeParams = await params;
-  const auth = await guardForumAccess(request);
-  if (auth instanceof Response) return auth;
+  const schoolId = await guardForumAccess(request);
+  if (schoolId instanceof Response) return schoolId;
+
+  const existing = await prisma.forumThread.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    select: { id: true },
+  });
+  if (!existing) return jsonError("NOT_FOUND", "Thread not found", 404);
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -76,8 +89,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
 export async function DELETE(request: NextRequest, { params }: Params) {
   const routeParams = await params;
-  const auth = await guardForumAccess(request);
-  if (auth instanceof Response) return auth;
+  const schoolId = await guardForumAccess(request);
+  if (schoolId instanceof Response) return schoolId;
+
+  const existing = await prisma.forumThread.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    select: { id: true },
+  });
+  if (!existing) return jsonError("NOT_FOUND", "Thread not found", 404);
 
   await prisma.forumThread.delete({ where: { id: routeParams.id } });
   return jsonOk({ id: routeParams.id });

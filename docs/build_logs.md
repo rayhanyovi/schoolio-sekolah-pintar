@@ -54,6 +54,48 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-25 02:28 WIB - Batasi semua API ke sekolah sendiri
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Memastikan satu sekolah tidak bisa membaca atau mengubah data sekolah lain lewat API.
+
+### Changes Made
+- Kebocoran dibuktikan dulu dengan tes di atas kode lama (203 kasus gagal), baru diperbaiki. Handler asli dijalankan terhadap database tiruan berisi dua sekolah.
+- Daftar, detail, ubah, dan hapus kini dibatasi ke sekolah pengguna untuk: kalender, nilai, bobot nilai, ringkasan nilai, catatan, absensi guru, materi, lampiran, unggahan, tugas, pengumpulan tugas, bank soal, paket soal, forum, dan record absensi.
+- Body request yang menunjuk mapel, kelas, guru, siswa, jadwal, sesi, soal, atau paket milik sekolah lain ditolak (403). Id berbentuk objek seperti `{ "set": "..." }` juga ditolak atau diabaikan.
+- `resolveAcademicYearScope` kini wajib menerima `schoolId`, jadi route yang lupa mengirimnya gagal di TypeScript.
+- Seeding sesi absensi hanya memakai tahun ajaran, jadwal, dan hari libur sekolah sendiri.
+- Tidak ada perubahan skema database dan tidak ada migrasi. `CalendarEvent` dibatasi lewat sekolah pembuatnya (atau kelasnya bila pembuat sudah dihapus). `Question` dan `QuestionPackage` dibatasi lewat mapelnya.
+
+### Perubahan Perilaku
+- Akun tanpa sekolah mendapat 403 di route-route di atas.
+- Event tanpa pembuat dan tanpa kelas, serta soal atau paket tanpa mapel, tidak tampil di sekolah mana pun karena pemiliknya tidak bisa dipastikan. Datanya tidak dihapus.
+- Soal dan paket baru wajib punya mapel yang ada di sekolah itu (400 bila tidak). Mengubah soal tanpa menyebut mapel kini mempertahankan mapel lama; sebelumnya mapelnya terhapus.
+- Pin, lock, upvote, ubah, dan hapus pada thread, balasan, soal, atau paket yang tidak ada kini 404; sebelumnya 500.
+
+### Files Changed
+- `lib/school-scope.ts` — helper baru: pemeriksa referensi lintas sekolah, filter event kalender, pencari mapel sekolah
+- `lib/academic-year-scope.ts` — `schoolId` wajib
+- `app/api/**/route.ts` (43 berkas) — pembatasan sekolah
+- `tests/unit/school-isolation.unit.test.ts` — 434 tes isolasi sekolah
+- `tests/unit/helpers/fake-prisma.ts`, `tests/unit/helpers/two-schools.ts` — database tiruan dan isi dua sekolah
+- `tests/integration/*.test.ts` (8 berkas) — mock disesuaikan; pemeriksaannya tidak dikurangi
+
+### Git Instructions
+Sudah digabung ke `feat/illustrated-landing` sebagai satu commit.
+
+### Verification
+- `npx vitest run` dengan `DATABASE_URL` palsu: 46 berkas, 566 tes lolos.
+- Tanpa `DATABASE_URL`, 6 berkas tes gagal dimuat (4 di `tests/unit`: audit, demo-sandbox, rate-limit, waitlist). Ini sudah terjadi sebelum perubahan ini.
+- `npx tsc --noEmit`: tidak ada error di luar `tests/`.
+- `npx eslint .`: 0 error, 32 peringatan lama.
+- Belum diuji dengan PostgreSQL sungguhan.
+
+### Follow-ups
+- Periksa di database asli: jumlah event tanpa pembuat dan kelas, jumlah soal atau paket tanpa mapel, dan data yang sudah telanjur tercampur antar sekolah.
+
+---
+
 ## 2026-12-25 01:48 WIB - Dashboard shell and role home pages in the new look
 
 **Agent:** Claude Opus 5.6 (Claude Code)

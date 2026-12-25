@@ -1,6 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -9,10 +17,12 @@ export async function PUT(request: Request, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
-  const assignment = await prisma.assignment.findUnique({
-    where: { id },
+  const assignment = await prisma.assignment.findFirst({
+    where: { id, subject: { schoolId } },
     select: { teacherId: true },
   });
   if (!assignment) return jsonError("NOT_FOUND", "Assignment not found", 404);
@@ -29,6 +39,11 @@ export async function PUT(request: Request, { params }: Params) {
   if (questionIds && !Array.isArray(questionIds)) {
     return jsonError("VALIDATION_ERROR", "questionIds must be an array");
   }
+  const referenceError = await rejectForeignReferences(schoolId, {
+    questionIds,
+    questionPackageIds: [questionPackageId],
+  });
+  if (referenceError) return referenceError;
 
   await prisma.assignment.update({
     where: { id },
@@ -51,7 +66,7 @@ export async function PUT(request: Request, { params }: Params) {
     }
   } else if (questionPackageId) {
     const items = await prisma.questionPackageItem.findMany({
-      where: { packageId: questionPackageId },
+      where: { packageId: questionPackageId, question: { subject: { schoolId } } },
       orderBy: { position: "asc" },
     });
     await prisma.assignmentQuestion.deleteMany({ where: { assignmentId: id } });
