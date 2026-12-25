@@ -77,8 +77,8 @@ export function DebugPanel({
   }, [users, selectedUserId, selectedUser, onUserChange]);
 
   return (
-    <div className="h-12 bg-warning/10 border-b border-warning/30 px-4 flex items-center justify-between shrink-0">
-      <div className="flex items-center gap-2 text-sm text-warning-foreground">
+    <div className="h-12 bg-warning/10 border-b border-warning/30 px-4 flex items-center justify-between gap-6 shrink-0 overflow-x-auto whitespace-nowrap [&>*]:shrink-0">
+      <div className="flex items-center gap-2 text-sm text-foreground">
         <Bug className="h-4 w-4" />
         <span className="font-medium">Debug Mode</span>
       </div>

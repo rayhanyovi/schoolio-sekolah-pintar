@@ -95,7 +95,11 @@ export const listStudentClassEnrollments = async (studentId: string) =>
     await apiGet(`/api/students/${studentId}/enrollments`)
   );
 
-export const listParentChildren = async (params?: { classId?: string; q?: string }) =>
+export const listParentChildren = async (params?: {
+  classId?: string;
+  q?: string;
+  includeAllAcademicYears?: boolean;
+}) =>
   userListSchema.parse(await apiGet("/api/parents/me/children", params));
 
 export const listTeachers = async (params?: { q?: string }) =>

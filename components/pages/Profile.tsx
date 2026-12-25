@@ -447,7 +447,7 @@ export default function Profile() {
                     value={profile.bio}
                     onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
                     disabled={!isEditing}
-                    placeholder="Ceritakan sedikit tentang diri Andaâ€¦"
+                    placeholder="Ceritakan sedikit tentang diri Anda…"
                   rows={4}
                 />
               </div>

@@ -54,6 +54,48 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-25 01:48 WIB - Dashboard shell and role home pages in the new look
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Give /dashboard the look of the new landing, with a home page made for each role. The other modules get the new menu and colours only.
+
+### Changes Made
+- Menu in the role's colour; on phones a bottom bar plus a sheet with every page.
+- Real notifications list behind the bell (it showed a fixed "3"); the search box that did nothing is gone.
+- Home pages for student, teacher, parent and admin. Each block loads, fails and retries on its own.
+- Admins land on the new home; the charts stay at `/dashboard/analytics` and are now in the menu as "Laporan".
+- Dashboard colours are set with `:root:has(.dash)`, so the landing and `/v2` keep theirs.
+- Repaired broken characters in Materials and Profile; the debug panel scrolls instead of widening phones.
+
+### Files Changed
+- `components/dash/*` — new: menu, bars, notifications, home pages, styles
+- `components/layout/DashboardLayout.tsx`, `Sidebar.tsx`, `DebugPanel.tsx`
+- `components/pages/Dashboard.tsx`, `Materials.tsx`, `Profile.tsx`
+- `app/dashboard/page.tsx`
+- `lib/handlers/users.ts` — `includeAllAcademicYears` for a parent's children
+
+### Git Instructions
+
+**Stage these files:**
+```bash
+git add components/dash components/layout/DashboardLayout.tsx components/layout/Sidebar.tsx components/layout/DebugPanel.tsx components/pages/Dashboard.tsx components/pages/Materials.tsx components/pages/Profile.tsx app/dashboard/page.tsx lib/handlers/users.ts docs/build_logs.md
+```
+
+**Suggested commit message:**
+```
+feat: desain ulang kerangka dan beranda dashboard untuk tiap peran
+```
+
+### Verification
+- ESLint, TypeScript (outside tests/), 70/70 unit tests, production build.
+- Simulated API: all four roles at 1440x900 and 390x780; some at 360x640, 820x1180, 1024x700; empty and failed states, sign-out, demo ribbon.
+- Not tested: a real database, Safari, real phones.
+
+### Follow-ups
+- Restyle the other modules one by one.
+
+---
+
 ## 2026-12-25 01:31 WIB - Onboarding and change-password in the new look
 
 **Agent:** Claude Opus 5.6 (Claude Code)

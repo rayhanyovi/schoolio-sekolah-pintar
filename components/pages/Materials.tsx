@@ -338,7 +338,7 @@ function TeacherMaterialsView() {
                 aria-label="Cari materi"
                 autoComplete="off"
                 name="materials-search"
-                placeholder="Cari materiâ€¦"
+                placeholder="Cari materi…"
                 className="pl-10"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -378,7 +378,7 @@ function TeacherMaterialsView() {
               <SheetHeader>
                 <SheetTitle>{detailMaterial.title}</SheetTitle>
                 <SheetDescription>
-                  {detailMaterial.className} â€¢ {detailMaterial.subject}
+                  {detailMaterial.className} • {detailMaterial.subject}
                 </SheetDescription>
               </SheetHeader>
               <div className="mt-6 space-y-6">
@@ -425,7 +425,7 @@ function TeacherMaterialsView() {
                         {isUploadingAttachment ? (
                           <>
                             <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            Uploadâ€¦
+                            Upload…
                           </>
                         ) : (
                           <>
@@ -471,7 +471,7 @@ function TeacherMaterialsView() {
 
       {isLoading && (
         <p aria-live="polite" className="inline-flex rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
-          Memuat materiâ€¦
+          Memuat materi…
         </p>
       )}
     </div>
@@ -694,7 +694,7 @@ function StudentMaterialsView({
                 aria-label="Cari materi"
                 autoComplete="off"
                 name="student-materials-search"
-                placeholder="Cari materiâ€¦"
+                placeholder="Cari materi…"
                 className="pl-10"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -739,7 +739,7 @@ function StudentMaterialsView({
               <SheetHeader>
                 <SheetTitle>{detailMaterial.title}</SheetTitle>
                 <SheetDescription>
-                  {detailMaterial.subject} â€¢ {detailMaterial.teacher}
+                  {detailMaterial.subject} • {detailMaterial.teacher}
                 </SheetDescription>
               </SheetHeader>
               <div className="mt-6 space-y-6">
@@ -794,7 +794,7 @@ function StudentMaterialsView({
 
       {isLoading && (
         <p aria-live="polite" className="inline-flex rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
-          Memuat materiâ€¦
+          Memuat materi…
         </p>
       )}
     </div>
@@ -925,7 +925,7 @@ function MaterialForm({
         <Label htmlFor="schedule">Jadwal</Label>
         <Select value={scheduleId} onValueChange={setScheduleId}>
           <SelectTrigger id="schedule" aria-label="Pilih jadwal">
-            <SelectValue placeholder="Pilih jadwalâ€¦" />
+            <SelectValue placeholder="Pilih jadwal…" />
           </SelectTrigger>
           <SelectContent>
             {schedules.map((schedule) => (
