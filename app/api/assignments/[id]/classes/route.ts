@@ -1,6 +1,14 @@
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -9,10 +17,12 @@ export async function PUT(request: Request, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
-  const assignment = await prisma.assignment.findUnique({
-    where: { id },
+  const assignment = await prisma.assignment.findFirst({
+    where: { id, subject: { schoolId } },
     select: { teacherId: true, subjectId: true },
   });
   if (!assignment) return jsonError("NOT_FOUND", "Assignment not found", 404);
@@ -27,6 +37,10 @@ export async function PUT(request: Request, { params }: Params) {
   if (!Array.isArray(classIds)) {
     return jsonError("VALIDATION_ERROR", "classIds array is required");
   }
+  const referenceError = await rejectForeignReferences(schoolId, {
+    classIds,
+  });
+  if (referenceError) return referenceError;
   if (auth.role === ROLES.TEACHER && classIds.length) {
     const allowedRows = await prisma.subjectClass.findMany({
       where: {

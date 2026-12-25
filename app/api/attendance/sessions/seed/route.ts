@@ -1,11 +1,19 @@
 import { NextRequest } from "next/server";
 import { DayOfWeek, Prisma } from "@prisma/client";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { resolveAttendanceSeedPolicy } from "@/lib/attendance-seeding-policy";
 import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { calendarEventInSchoolWhere } from "@/lib/school-scope";
 
 const DAY_MAP: Record<number, DayOfWeek | null> = {
   0: null,
@@ -62,6 +70,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -93,13 +103,13 @@ export async function POST(request: NextRequest) {
       ? body.academicYearId.trim()
       : null;
 
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
 
   let targetAcademicYearId = yearScopeResult.scope.academicYearId;
   if (requestedAcademicYearId) {
-    const academicYear = await prisma.academicYear.findUnique({
-      where: { id: requestedAcademicYearId },
+    const academicYear = await prisma.academicYear.findFirst({
+      where: { id: requestedAcademicYearId, schoolId },
       select: { id: true },
     });
     if (!academicYear) {
@@ -119,7 +129,7 @@ export async function POST(request: NextRequest) {
   const schedules = await prisma.classSchedule.findMany({
     where: {
       ...(requestedClassId ? { classId: requestedClassId } : {}),
-      class: { academicYearId: targetAcademicYearId },
+      class: { schoolId, academicYearId: targetAcademicYearId },
     },
     select: {
       id: true,
@@ -153,6 +163,7 @@ export async function POST(request: NextRequest) {
   const classIds = Array.from(new Set(schedules.map((row) => row.classId)));
   const eventsWhere: Prisma.CalendarEventWhereInput = {
     AND: [
+      calendarEventInSchoolWhere(schoolId),
       { date: { lte: to } },
       {
         OR: [{ endDate: { gte: from } }, { date: { gte: from } }],

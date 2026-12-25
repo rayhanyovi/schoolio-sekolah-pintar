@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { recordAudit } from "@/lib/audit";
 import {
   canTeacherWriteAttendance,
@@ -18,9 +25,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const existing = await prisma.attendanceRecord.findUnique({
-    where: { id: routeParams.id },
+  const existing = await prisma.attendanceRecord.findFirst({
+    where: { id: routeParams.id, session: { class: { schoolId } } },
     include: {
       session: {
         select: {

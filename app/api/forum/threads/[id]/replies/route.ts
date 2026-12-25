@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockReplies } from "@/lib/mockData";
 
@@ -13,6 +20,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.PARENT) {
     return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
   }
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   if (isMockEnabled()) {
     const data = mockReplies.filter((row) => row.threadId === routeParams.id);
@@ -20,7 +29,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   }
 
   const rows = await prisma.forumReply.findMany({
-    where: { threadId: routeParams.id },
+    where: { threadId: routeParams.id, thread: { subject: { schoolId } } },
     include: { author: true },
     orderBy: { createdAt: "asc" },
   });
@@ -48,9 +57,11 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.PARENT) {
     return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
   }
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const thread = await prisma.forumThread.findUnique({
-    where: { id: routeParams.id },
+  const thread = await prisma.forumThread.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
     select: { status: true },
   });
   if (!thread) return jsonError("NOT_FOUND", "Thread not found", 404);

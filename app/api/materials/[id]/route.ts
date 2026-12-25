@@ -14,6 +14,7 @@ import {
   listLinkedClassIdsForParent,
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -28,9 +29,11 @@ export async function GET(request: NextRequest, { params }: Params) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const row = await prisma.material.findUnique({
-    where: { id: routeParams.id },
+  const row = await prisma.material.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
     include: { subject: true, class: true, teacher: true, attachments: true },
   });
   if (!row) return jsonError("NOT_FOUND", "Material not found", 404);
@@ -65,8 +68,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
-  const existing = await prisma.material.findUnique({
-    where: { id: routeParams.id },
+  const existing = await prisma.material.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
     select: {
       id: true,
       teacherId: true,
@@ -112,6 +115,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return jsonError("VALIDATION_ERROR", "teacherId is required", 400);
   }
 
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds: [body.classId],
+    teacherIds: [teacherId],
+  });
+  if (referenceError) return referenceError;
+
   const row = await prisma.material.update({
     where: { id: routeParams.id },
     data: {
@@ -131,9 +141,11 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const existing = await prisma.material.findUnique({
-    where: { id: routeParams.id },
+  const existing = await prisma.material.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
     select: { teacherId: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Material not found", 404);

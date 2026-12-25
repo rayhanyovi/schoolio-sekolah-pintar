@@ -1,5 +1,11 @@
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 
 type Params = { params: Promise<{ id: string; attachmentId: string }> };
@@ -10,9 +16,14 @@ export async function DELETE(request: Request, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const attachment = await prisma.materialAttachment.findUnique({
-    where: { id: routeParams.attachmentId },
+  const attachment = await prisma.materialAttachment.findFirst({
+    where: {
+      id: routeParams.attachmentId,
+      material: { subject: { schoolId } },
+    },
     include: {
       material: {
         select: { teacherId: true },

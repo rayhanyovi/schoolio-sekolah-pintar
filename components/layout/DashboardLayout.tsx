@@ -1,14 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { format } from "date-fns";
+import { id as indonesian } from "date-fns/locale";
+import "@/components/landing/base.css";
+import "@/components/landing/entry.css";
+import "@/components/dash/dash.css";
+import { Bell } from "@/components/dash/Bell";
+import { PERSON } from "@/components/dash/menu";
+import { TabBar } from "@/components/dash/TabBar";
+import { TONES } from "@/components/landing/EntrySide";
+import { landingFonts } from "@/components/landing/fonts";
 import { Sidebar } from "./Sidebar";
 import { DebugPanel } from "./DebugPanel";
 import { Role, ROLES } from "@/lib/constants";
 import { RoleProvider } from "@/hooks/useRoleContext";
-import { Bell, Search } from "lucide-react";
-import { Input } from "@/components/ui/input";
-import { Button } from "@/components/ui/button";
 import { HelpMenu } from "@/components/help/HelpMenu";
 import { apiGet } from "@/lib/api-client";
 import { isDemoModeEnabled } from "@/lib/demo-mode";
@@ -55,12 +63,9 @@ export function DashboardLayout({
         setIsDemoSession(session.isDemo);
         setSelectedUserId(session.userId);
         setSelectedUserName(session.name);
-      } catch {
-        if (!isMounted) return;
-        router.replace("/auth");
-      } finally {
-        if (!isMounted) return;
         setIsSessionReady(true);
+      } catch {
+        if (isMounted) router.replace("/auth");
       }
     };
 
@@ -69,6 +74,13 @@ export function DashboardLayout({
       isMounted = false;
     };
   }, [router]);
+
+  // On the root element, so dialogs and menus drawn outside this tree have them.
+  useEffect(() => {
+    const names = landingFonts.split(" ");
+    document.documentElement.classList.add(...names);
+    return () => document.documentElement.classList.remove(...names);
+  }, []);
 
   const handleRoleChange = (nextRole: Role) => {
     setRole(nextRole);
@@ -83,24 +95,23 @@ export function DashboardLayout({
 
   if (!isSessionReady) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Memuat sesi…
-      </div>
+      <main className={`lp entry waiting ${landingFonts}`}>
+        <p role="status">Sebentar...</p>
+      </main>
     );
   }
 
   return (
-    <div className="dashboard-shell flex h-screen bg-background">
-      <a
-        href="#dashboard-main"
-        className="sr-only z-50 rounded-md bg-primary px-3 py-2 text-primary-foreground focus:not-sr-only focus:absolute focus:left-4 focus:top-4"
-      >
-        Lewati ke konten utama
+    <div
+      className="dash"
+      style={{ "--tone": TONES[PERSON[role]] } as CSSProperties}
+    >
+      <a href="#dashboard-main" className="skip">
+        Lewati ke isi halaman
       </a>
       <Sidebar role={role} userName={selectedUserName} />
 
-      <div className="flex-1 flex flex-col overflow-hidden">
-        {/* Debug Panel */}
+      <div className="page">
         {showDebugPanel && (
           <DebugPanel
             currentRole={role}
@@ -110,47 +121,21 @@ export function DashboardLayout({
           />
         )}
 
-        {/* Top Bar */}
-        <header className="dashboard-topbar h-16 border-b border-border/80 px-6 flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-4 flex-1 max-w-xl">
-            <div className="relative flex-1">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                aria-label="Cari di dashboard"
-                autoComplete="off"
-                name="dashboard-search"
-                placeholder="Cari…"
-                className="pl-10 border-input/80 bg-background/80 focus-visible:ring-1 focus-visible:ring-ring/50"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <HelpMenu role={role} />
-            <Button
-              variant="ghost"
-              size="icon"
-              className="relative"
-              aria-label="Lihat notifikasi"
-            >
-              <Bell className="h-5 w-5" />
-              <span className="absolute -top-1 -right-1 h-4 w-4 bg-destructive text-destructive-foreground text-xs rounded-full flex items-center justify-center">
-                3
-              </span>
-            </Button>
-          </div>
+        <header className="lp topbar">
+          <Link className="logo" href="/dashboard">
+            schoolio
+          </Link>
+          <p>{format(new Date(), "EEEE, d MMMM", { locale: indonesian })}</p>
+          <HelpMenu role={role} />
+          <Bell userId={selectedUserId} />
         </header>
 
-        {/* Main Content */}
         <RoleProvider
           role={role}
           userId={selectedUserId}
           userName={selectedUserName}
         >
-          <main
-            id="dashboard-main"
-            className="relative flex-1 overflow-auto p-6"
-          >
+          <main id="dashboard-main" tabIndex={-1}>
             {shouldShowDemoRibbon && (
               <div className="mb-4 flex justify-end">
                 <DemoWaitlistRibbon />
@@ -160,6 +145,7 @@ export function DashboardLayout({
           </main>
         </RoleProvider>
       </div>
+      <TabBar role={role} />
     </div>
   );
 }

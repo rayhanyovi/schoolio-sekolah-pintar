@@ -1,8 +1,17 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockQuestions } from "@/lib/questionTypes";
+import { resolveSchoolSubjectId } from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -12,6 +21,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   if (isMockEnabled()) {
     const item = mockQuestions.find((row) => row.id === routeParams.id);
@@ -19,8 +30,8 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonOk(item);
   }
 
-  const row = await prisma.question.findUnique({
-    where: { id: routeParams.id },
+  const row = await prisma.question.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
     include: { subject: true },
   });
   if (!row) return jsonError("NOT_FOUND", "Question not found", 404);
@@ -50,17 +61,27 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
+
+  const existing = await prisma.question.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    select: { id: true },
+  });
+  if (!existing) return jsonError("NOT_FOUND", "Question not found", 404);
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  const subjectId = body.subjectId ?? null;
+  const subjectId = await resolveSchoolSubjectId(schoolId, body);
+  if (subjectId instanceof Response) return subjectId;
+
   const row = await prisma.question.update({
     where: { id: routeParams.id },
     data: {
       type: body.type,
-      subjectId,
-      subjectText: subjectId ? null : body.subject ?? null,
+      // Tanpa mapel baru, mapel lama dipertahankan: itu penanda sekolahnya.
+      ...(subjectId ? { subjectId, subjectText: null } : {}),
       topic: body.topic,
       difficulty: body.difficulty,
       text: body.text,
@@ -81,6 +102,14 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
+
+  const existing = await prisma.question.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    select: { id: true },
+  });
+  if (!existing) return jsonError("NOT_FOUND", "Question not found", 404);
 
   await prisma.question.delete({ where: { id: routeParams.id } });
   return jsonOk({ id: routeParams.id });

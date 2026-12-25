@@ -7,7 +7,7 @@ import { queueUploadScan } from "@/lib/upload-scan";
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     uploadIntent: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -34,14 +34,14 @@ describe("POST /api/uploads/intents/[id]/confirm scan hook", () => {
   it("menjalankan queue scan dan persist attachment final", async () => {
     const mockedRequireAuth = vi.mocked(requireAuth);
     const mockedRequireRole = vi.mocked(requireRole);
-    const mockedFindIntent = vi.mocked(prisma.uploadIntent.findUnique);
+    const mockedFindIntent = vi.mocked(prisma.uploadIntent.findFirst);
     const mockedTransaction = vi.mocked(prisma.$transaction);
     const mockedQueueScan = vi.mocked(queueUploadScan);
 
     mockedRequireAuth.mockResolvedValue({
       userId: "admin-1",
       role: ROLES.ADMIN,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
     mockedFindIntent.mockResolvedValue({

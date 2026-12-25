@@ -1,8 +1,17 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockPackages } from "@/lib/questionTypes";
+import { rejectForeignReferences, resolveSchoolSubjectId } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -10,6 +19,8 @@ export async function GET(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const subject = searchParams.get("subject");
@@ -27,7 +38,9 @@ export async function GET(request: NextRequest) {
     return jsonOk(data);
   }
 
-  const where: Prisma.QuestionPackageWhereInput = {};
+  const where: Prisma.QuestionPackageWhereInput = {
+    subject: { schoolId },
+  };
   if (q) {
     where.OR = [
       { name: { contains: q, mode: "insensitive" } },
@@ -44,7 +57,10 @@ export async function GET(request: NextRequest) {
 
   const rows = await prisma.questionPackage.findMany({
     where,
-    include: { items: true, subject: true },
+    include: {
+      items: { where: { question: { subject: { schoolId } } } },
+      subject: true,
+    },
     orderBy: { createdAt: "desc" },
   });
 
@@ -69,6 +85,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -77,19 +95,27 @@ export async function POST(request: NextRequest) {
     return jsonError("VALIDATION_ERROR", "name is required");
   }
 
-  const subjectId = body.subjectId ?? null;
+  const subjectId = await resolveSchoolSubjectId(schoolId, body);
+  if (subjectId instanceof Response) return subjectId;
+  if (!subjectId) {
+    return jsonError("VALIDATION_ERROR", "Mapel wajib diisi", 400);
+  }
+  const questionIds: string[] = body.questionIds ?? [];
+  const referenceError = await rejectForeignReferences(schoolId, {
+    questionIds,
+  });
+  if (referenceError) return referenceError;
+
   const row = await prisma.questionPackage.create({
     data: {
       name: body.name,
       description: body.description ?? "",
       subjectId,
-      subjectText: subjectId ? null : body.subject ?? null,
       lastUsedAt: body.lastUsedAt ? new Date(body.lastUsedAt) : null,
       usageCount: body.usageCount ?? 0,
     },
   });
 
-  const questionIds: string[] = body.questionIds ?? [];
   if (questionIds.length) {
     await prisma.questionPackageItem.createMany({
       data: questionIds.map((questionId, index) => ({

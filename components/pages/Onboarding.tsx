@@ -1,58 +1,43 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+  type CSSProperties,
+  type FormEvent,
+} from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import "@/components/landing/base.css";
+import "@/components/landing/entry.css";
+import { POSES } from "@/components/landing/art";
+import { EntrySide, type Scene } from "@/components/landing/EntrySide";
+import { Field, TextArea } from "@/components/landing/fields";
+import { landingFonts } from "@/components/landing/fonts";
+import { RoleTiles, type TileRole } from "@/components/landing/RoleTiles";
+import { useToast } from "@/hooks/use-toast";
+import { ROLES } from "@/lib/constants";
 import {
-  CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
-  GraduationCap,
-  Heart,
-  School,
-  UserRound,
-} from "lucide-react";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { ROLES, ROLE_LABELS, type Role } from "@/lib/constants";
+  createAcademicYear,
+  listAcademicYears,
+} from "@/lib/handlers/academic-years";
 import {
   completeOnboarding,
   getAuthSession,
   getOnboardingStatus,
   selectOnboardingRole,
 } from "@/lib/handlers/auth";
-import {
-  createAcademicYear,
-  listAcademicYears,
-} from "@/lib/handlers/academic-years";
 import { createClass, listClasses } from "@/lib/handlers/classes";
 import { createMajor, listMajors } from "@/lib/handlers/majors";
 import { getSchoolProfile, updateSchoolProfile } from "@/lib/handlers/settings";
 import { createSubject, listSubjects } from "@/lib/handlers/subjects";
 import { getUserProfile, updateUserProfile } from "@/lib/handlers/users";
-import { OnboardingStatus } from "@/lib/schemas";
-import { useToast } from "@/hooks/use-toast";
+import type { AuthSessionSummary, OnboardingStatus } from "@/lib/schemas";
 
-type SessionPayload = {
-  userId: string;
-  name: string;
-  role: Role;
-  canUseDebugPanel: boolean;
-  onboardingCompleted: boolean;
-  schoolId: string | null;
-};
-
-type AdminSchoolProfileForm = {
+type SchoolForm = {
   schoolCode: string;
   name: string;
   address: string;
@@ -258,6 +243,13 @@ const DEFAULT_SUBJECT_TEMPLATES: SubjectTemplate[] = [
 ];
 
 const toDateInput = (value: Date) => value.toISOString().slice(0, 10);
+/** Today, or some days from now, by the visitor's own clock. */
+const dayFromNow = (days: number) => {
+  const day = new Date();
+  day.setDate(day.getDate() + days);
+  day.setMinutes(day.getMinutes() - day.getTimezoneOffset());
+  return toDateInput(day);
+};
 const emptyToNull = (value: string) => {
   const trimmed = value.trim();
   return trimmed.length ? trimmed : null;
@@ -306,44 +298,150 @@ const resolveTemplateMajorIds = (
   return matched.map((major) => major.id);
 };
 
-const resolveAdminWizardStep = (onboardingStatus: OnboardingStatus) => {
-  const profileDone =
-    onboardingStatus.steps.find((step) => step.id === "profile-basic")
-      ?.completed ?? false;
-  const schoolDone =
-    onboardingStatus.steps.find((step) => step.id === "school-profile")
-      ?.completed ?? false;
-  const yearDone =
-    onboardingStatus.steps.find((step) => step.id === "academic-year")
-      ?.completed ?? false;
-  const subjectDone =
-    onboardingStatus.steps.find((step) => step.id === "subject-template")
-      ?.completed ?? false;
-  const majorDone =
-    onboardingStatus.steps.find((step) => step.id === "major-setup")
-      ?.completed ?? false;
-  const classDone =
-    onboardingStatus.steps.find((step) => step.id === "class-setup")
-      ?.completed ?? false;
+/* ---- the admin's six steps ---- */
 
-  if (!profileDone) return 0 as const;
-  if (!schoolDone) return 1 as const;
-  if (!yearDone) return 2 as const;
-  if (!subjectDone) return 3 as const;
-  if (!majorDone) return 4 as const;
-  if (!classDone) return 5 as const;
-  return 5 as const;
+type AdminStep = 0 | 1 | 2 | 3 | 4 | 5;
+
+const ADMIN_STEP_IDS = [
+  "profile-basic",
+  "school-profile",
+  "academic-year",
+  "subject-template",
+  "major-setup",
+  "class-setup",
+];
+
+const isStepDone = (status: OnboardingStatus, id: string) =>
+  status.steps.some((step) => step.id === id && step.completed);
+
+/** The first step that is not done yet, or the last one. */
+const resolveAdminStep = (status: OnboardingStatus) => {
+  const next = ADMIN_STEP_IDS.findIndex((id) => !isStepDone(status, id));
+  return (next === -1 ? 5 : next) as AdminStep;
 };
 
-const ONBOARDING_STEP_LABELS: Record<string, string> = {
-  "profile-basic": "Profil",
-  "school-profile": "Profil Sekolah",
-  "academic-year": "Tahun Ajaran",
-  "subject-template": "Template Mata Pelajaran",
-  "major-setup": "Setup Jurusan (Opsional)",
-  "class-setup": "Setup Kelas (Opsional)",
-  "link-child": "Hubungkan Anak (Opsional)",
+const FIRST_OPTIONAL_STEP = 4;
+
+/* ---- words and people ---- */
+
+const ROLE_TILES: {
+  role: TileRole;
+  label: string;
+  text: string;
+  invited?: string;
+}[] = [
+  {
+    role: ROLES.ADMIN,
+    label: "Admin",
+    text: "Buat sekolah baru dan isi datanya.",
+  },
+  {
+    role: ROLES.TEACHER,
+    label: "Guru",
+    text: "Gabung pakai kode sekolah.",
+    invited: "Gabung ke sekolah yang mengundang.",
+  },
+  {
+    role: ROLES.STUDENT,
+    label: "Siswa",
+    text: "Gabung pakai kode sekolah.",
+    invited: "Gabung ke sekolah yang mengundang.",
+  },
+  {
+    role: ROLES.PARENT,
+    label: "Orang Tua",
+    text: "Hubungkan akun pakai kode siswa.",
+  },
+];
+
+const CAST = {
+  admin: [
+    POSES.adminClash,
+    POSES.adminSaved,
+    POSES.adminReport,
+    POSES.adminCalendar,
+  ],
+  teacher: [POSES.teacherSick, POSES.teacherProud],
+  student: [POSES.studentSigh, POSES.studentMarked, POSES.studentCool],
+  parent: [POSES.parentDoubt, POSES.parentCall],
 };
+
+type Moods = { idle: Scene; error: Scene; done: Scene };
+
+const PEOPLE: Record<TileRole, Moods> = {
+  ADMIN: {
+    idle: { who: "admin", says: "Halo!" },
+    error: { who: "admin", pose: POSES.adminClash, says: "Waduh." },
+    done: { who: "admin", pose: POSES.adminSaved, says: "Sip!" },
+  },
+  TEACHER: {
+    idle: { who: "teacher", says: "Halo!" },
+    error: { who: "teacher", pose: POSES.teacherSick, says: "Hmm." },
+    done: { who: "teacher", pose: POSES.teacherProud, says: "Sip!" },
+  },
+  STUDENT: {
+    idle: { who: "student", says: "Halo!" },
+    error: { who: "student", pose: POSES.studentSigh, says: "Yah." },
+    done: { who: "student", pose: POSES.studentMarked, says: "Hore!" },
+  },
+  PARENT: {
+    idle: { who: "parent", says: "Halo!" },
+    error: { who: "parent", pose: POSES.parentDoubt, says: "Lho?" },
+    done: { who: "parent", pose: POSES.parentCall, says: "Sip!" },
+  },
+};
+
+type Page = { title: string; lead: string; scene?: Scene };
+
+const ADMIN_PAGES: (Page & { host: TileRole })[] = [
+  {
+    title: "Kenalan dulu.",
+    lead: "Nama dan tanggal lahir wajib diisi.",
+    host: "ADMIN",
+  },
+  {
+    title: "Ceritakan sekolahnya.",
+    lead: "Nama, email, dan alamat wajib diisi.",
+    host: "ADMIN",
+    scene: {
+      who: "admin",
+      pose: POSES.adminReport,
+      says: "Sekolah mana?",
+    },
+  },
+  {
+    title: "Tahun ajaran berapa?",
+    lead: "Isi satu dulu, yang sedang berjalan.",
+    host: "ADMIN",
+    scene: { who: "admin", pose: POSES.adminCalendar, says: "Catat dulu." },
+  },
+  {
+    title: "Pilih mata pelajaran.",
+    lead: "Yang umum sudah dipilihkan. Bisa ditambah lagi nanti.",
+    host: "TEACHER",
+    scene: { who: "teacher", says: "Ada apa saja?" },
+  },
+  {
+    title: "Ada jurusan?",
+    lead: "Kalau tidak ada, lewati saja.",
+    host: "STUDENT",
+    scene: { who: "student", pose: POSES.studentCool, says: "Aku IPA!" },
+  },
+  {
+    title: "Susun kelasnya.",
+    lead: "Beberapa dulu juga boleh. Sisanya bisa ditambah nanti.",
+    host: "TEACHER",
+    scene: { who: "teacher", pose: POSES.teacherProud, says: "Terakhir!" },
+  },
+];
+
+const YEAR_EXISTS: Page & { host: TileRole } = {
+  ...ADMIN_PAGES[2],
+  title: "Tahun ajaran sudah ada.",
+  lead: "Tinggal lanjut. Kalau perlu diubah, buka Pengaturan nanti.",
+};
+
+const FAILED = "Belum tersimpan. Coba lagi sebentar.";
 
 export default function Onboarding() {
   const router = useRouter();
@@ -351,23 +449,21 @@ export default function Onboarding() {
   const { toast } = useToast();
   const inviteSchoolId = searchParams.get("schoolId")?.trim() ?? "";
   const inviteSchoolCode = searchParams.get("schoolCode")?.trim() ?? "";
-  const hasInviteSchoolTarget = Boolean(inviteSchoolId || inviteSchoolCode);
+  const isInvited = Boolean(inviteSchoolId || inviteSchoolCode);
+
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
-  const [session, setSession] = useState<SessionPayload | null>(null);
+  const [isLeaving, startLeaving] = useTransition();
+  const [error, setError] = useState("");
+  const [session, setSession] = useState<AuthSessionSummary | null>(null);
   const [status, setStatus] = useState<OnboardingStatus | null>(null);
 
-  const [roleSelectionRole, setRoleSelectionRole] = useState<
-    "ADMIN" | "TEACHER" | "STUDENT" | "PARENT" | null
-  >(null);
-  const [roleSelectionStep, setRoleSelectionStep] = useState<1 | 2>(1);
-  const [roleSelectionSchoolCode, setRoleSelectionSchoolCode] = useState("");
-  const [roleSelectionStudentCode, setRoleSelectionStudentCode] = useState("");
-  const [adminWizardStep, setAdminWizardStep] = useState<0 | 1 | 2 | 3 | 4 | 5>(
-    0,
-  );
+  const [pickedRole, setPickedRole] = useState<TileRole | null>(null);
+  const [schoolCode, setSchoolCode] = useState("");
+  const [studentCode, setStudentCode] = useState("");
+  const [adminStep, setAdminStep] = useState<AdminStep>(0);
 
-  const [profileForm, setProfileForm] = useState<ProfileForm>({
+  const [profile, setProfile] = useState<ProfileForm>({
     fullName: "",
     birthDate: "",
     avatarUrl: "",
@@ -375,7 +471,7 @@ export default function Onboarding() {
     address: "",
     bio: "",
   });
-  const [adminProfile, setAdminProfile] = useState<AdminSchoolProfileForm>({
+  const [school, setSchool] = useState<SchoolForm>({
     schoolCode: "",
     name: "",
     address: "",
@@ -384,1571 +480,933 @@ export default function Onboarding() {
     website: "",
     principalName: "",
   });
-  const [academicYearForm, setAcademicYearForm] = useState({
+  const [year, setYear] = useState({
     year: `${new Date().getFullYear()}/${new Date().getFullYear() + 1}`,
     semester: "ODD",
-    startDate: toDateInput(new Date()),
-    endDate: toDateInput(new Date(Date.now() + 1000 * 60 * 60 * 24 * 180)),
+    startDate: dayFromNow(0),
+    endDate: dayFromNow(180),
   });
-  const [selectedTemplateKeys, setSelectedTemplateKeys] = useState<
-    Record<string, boolean>
-  >({
-    math: true,
-    indo: true,
-    english: true,
-    science: true,
-    social: true,
-    german: false,
-    pkn: false,
-    religion: true,
-    informatics: false,
-    arts: false,
-    sports: false,
-    craft: false,
-    "local-language": false,
-    history: false,
-    geography: false,
-    economics: false,
-    physics: false,
-    chemistry: false,
-    biology: false,
-  });
-  const [majorDrafts, setMajorDrafts] = useState<MajorDraft[]>([
-    emptyMajorDraft(),
+  const [subjects, setSubjects] = useState<string[]>([
+    "math",
+    "indo",
+    "english",
+    "science",
+    "social",
+    "religion",
   ]);
-  const [classDrafts, setClassDrafts] = useState<ClassDraft[]>([
-    emptyClassDraft(),
-  ]);
+  const [majorDrafts, setMajorDrafts] = useState([emptyMajorDraft()]);
+  const [classDrafts, setClassDrafts] = useState([emptyClassDraft()]);
 
-  const requiredStepDone = useMemo(() => {
-    if (!status) return false;
-    return status.steps
-      .filter((item) => item.required)
-      .every((item) => item.completed);
-  }, [status]);
+  const isBusy = isSaving || isLeaving;
 
-  const onboardingProgressItems = useMemo(() => {
-    if (!status) return [];
+  /* ---- loading ---- */
 
-    const steps = status.steps.map((step) => ({
-      id: step.id,
-      label: ONBOARDING_STEP_LABELS[step.id] ?? step.title,
-      done: step.completed,
-    }));
-
-    if (!steps.length) return [];
-
-    if (session?.role === ROLES.ADMIN) {
-      return steps.map((step, index) => ({
-        ...step,
-        number: index + 1,
-        active: index === adminWizardStep,
-      }));
-    }
-
-    const firstIncompleteIndex = steps.findIndex((step) => !step.done);
-    const activeIndex =
-      firstIncompleteIndex === -1
-        ? Math.max(steps.length - 1, 0)
-        : firstIncompleteIndex;
-
-    return steps.map((step, index) => ({
-      ...step,
-      number: index + 1,
-      active: index === activeIndex,
-    }));
-  }, [adminWizardStep, session?.role, status]);
-
-  const loadProfileForm = useCallback(async (userId: string) => {
-    const profile = await getUserProfile(userId);
-    setProfileForm({
-      fullName: profile.name ?? "",
-      birthDate: profile.birthDate ? toDateInput(profile.birthDate) : "",
-      avatarUrl: profile.avatarUrl ?? "",
-      phone: profile.phone ?? "",
-      address: profile.address ?? "",
-      bio: profile.bio ?? "",
-    });
-  }, []);
-
-  const loadAdminProfile = useCallback(
-    async (fallbackSchoolCode?: string | null) => {
-      const schoolProfile = await getSchoolProfile();
-      setAdminProfile({
-        schoolCode: fallbackSchoolCode ?? schoolProfile.schoolCode ?? "",
-        name: schoolProfile.name ?? "",
-        address: schoolProfile.address ?? "",
-        email: schoolProfile.email ?? "",
-        phone: schoolProfile.phone ?? "",
-        website: schoolProfile.website ?? "",
-        principalName: schoolProfile.principalName ?? "",
-      });
-    },
-    [],
-  );
-
-  const refreshContext = useCallback(async () => {
-    const [sessionResult, onboardingResult] = await Promise.all([
+  const loadContext = useCallback(async () => {
+    const [nextSession, nextStatus] = await Promise.all([
       getAuthSession(),
       getOnboardingStatus(),
     ]);
 
-    if (onboardingResult.onboardingCompleted) {
+    if (nextStatus.onboardingCompleted) {
       router.replace("/dashboard");
       return;
     }
 
-    setSession(sessionResult as SessionPayload);
-    setStatus(onboardingResult);
-    setRoleSelectionSchoolCode(
-      inviteSchoolCode || onboardingResult.schoolCode || "",
-    );
-    setRoleSelectionStudentCode("");
-    setRoleSelectionStep(1);
-    if (sessionResult.role === ROLES.ADMIN) {
-      setAdminWizardStep(resolveAdminWizardStep(onboardingResult));
-    }
-
-    if (!onboardingResult.roleSelectionRequired) {
-      await loadProfileForm(sessionResult.userId);
-      if (sessionResult.role === ROLES.ADMIN) {
-        await loadAdminProfile(onboardingResult.schoolCode);
+    if (!nextStatus.roleSelectionRequired) {
+      const user = await getUserProfile(nextSession.userId);
+      setProfile({
+        fullName: user.name ?? "",
+        birthDate: user.birthDate ? toDateInput(user.birthDate) : "",
+        avatarUrl: user.avatarUrl ?? "",
+        phone: user.phone ?? "",
+        address: user.address ?? "",
+        bio: user.bio ?? "",
+      });
+      if (nextSession.role === ROLES.ADMIN) {
+        const saved = await getSchoolProfile();
+        setSchool({
+          schoolCode: nextStatus.schoolCode ?? saved.schoolCode ?? "",
+          name: saved.name ?? "",
+          address: saved.address ?? "",
+          email: saved.email ?? "",
+          phone: saved.phone ?? "",
+          website: saved.website ?? "",
+          principalName: saved.principalName ?? "",
+        });
+        setAdminStep(resolveAdminStep(nextStatus));
       }
     }
-  }, [inviteSchoolCode, loadAdminProfile, loadProfileForm, router]);
 
-  const refreshOnboardingStatus = async () => {
-    const nextStatus = await getOnboardingStatus();
+    setSchoolCode(inviteSchoolCode || nextStatus.schoolCode || "");
+    setSession(nextSession);
     setStatus(nextStatus);
-    if (session?.role === ROLES.ADMIN) {
-      setAdminWizardStep(resolveAdminWizardStep(nextStatus));
-    }
-    if (nextStatus.onboardingCompleted) {
-      router.replace("/dashboard");
-    }
-  };
+  }, [inviteSchoolCode, router]);
 
   useEffect(() => {
     let active = true;
-    const load = async () => {
-      try {
-        await refreshContext();
-      } catch (error) {
+    loadContext()
+      .catch((caught) => {
         if (!active) return;
         toast({
-          title: "Gagal memuat onboarding",
+          title: "Pengaturan awal belum bisa dibuka",
           description:
-            error instanceof Error ? error.message : "Terjadi kesalahan",
+            caught instanceof Error ? caught.message : "Terjadi kesalahan",
           variant: "destructive",
         });
         router.replace("/auth");
-      } finally {
+      })
+      .finally(() => {
         if (active) setIsLoading(false);
-      }
-    };
-    load();
+      });
     return () => {
       active = false;
     };
-  }, [refreshContext, router, toast]);
+  }, [loadContext, router, toast]);
 
-  const handleRoleStepNext = () => {
-    if (!roleSelectionRole) {
-      toast({
-        title: "Role belum dipilih",
-        description: "Pilih peran akun terlebih dahulu.",
-        variant: "destructive",
-      });
-      return;
+  /* A new page starts at its top, and screen readers hear its title. */
+  const view = `${pickedRole ?? ""} ${status?.roleSelectionRequired} ${adminStep}`;
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const lastView = useRef<string | null>(null);
+  useEffect(() => {
+    if (isLoading) return;
+    if (lastView.current !== null && lastView.current !== view) {
+      window.scrollTo(0, 0);
+      titleRef.current?.focus({ preventScroll: true });
     }
-    if (roleSelectionRole === ROLES.ADMIN) {
-      void handleSubmitRoleSelection();
-      return;
-    }
-    if (
-      (roleSelectionRole === ROLES.TEACHER ||
-        roleSelectionRole === ROLES.STUDENT) &&
-      hasInviteSchoolTarget
-    ) {
-      void handleSubmitRoleSelection();
-      return;
-    }
-    setRoleSelectionStep(2);
-  };
+    lastView.current = view;
+  }, [isLoading, view]);
 
-  const handleRoleStepBack = () => {
-    if (roleSelectionStep === 2) {
-      setRoleSelectionStep(1);
-      return;
-    }
-    router.push("/auth");
-  };
+  /* ---- saving ---- */
 
-  const handleSubmitRoleSelection = async () => {
-    if (!roleSelectionRole) {
-      toast({
-        title: "Role belum dipilih",
-        description: "Pilih peran akun terlebih dahulu.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    const normalizedRoleSchoolCode = roleSelectionSchoolCode.trim();
-    const resolvedSchoolId = inviteSchoolId;
-    const resolvedSchoolCode = normalizedRoleSchoolCode || inviteSchoolCode;
-
-    if (
-      (roleSelectionRole === ROLES.TEACHER ||
-        roleSelectionRole === ROLES.STUDENT) &&
-      !resolvedSchoolId &&
-      !resolvedSchoolCode
-    ) {
-      toast({
-        title: "Kode sekolah belum diisi",
-        description: "Masukkan kode sekolah untuk role guru atau siswa.",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    if (
-      roleSelectionRole === ROLES.PARENT &&
-      !roleSelectionStudentCode.trim()
-    ) {
-      toast({
-        title: "Kode siswa belum diisi",
-        description: "Masukkan kode siswa untuk role orang tua.",
-        variant: "destructive",
-      });
-      return;
-    }
-
+  /** Runs one save. Anything thrown inside is shown above the buttons. */
+  const save = async (work: () => Promise<void>) => {
+    if (isBusy) return;
+    setIsSaving(true);
+    setError("");
     try {
-      setIsSaving(true);
-      await selectOnboardingRole({
-        role: roleSelectionRole,
-        schoolId:
-          roleSelectionRole === ROLES.TEACHER ||
-          roleSelectionRole === ROLES.STUDENT
-            ? resolvedSchoolId || undefined
-            : undefined,
-        schoolCode:
-          (roleSelectionRole === ROLES.TEACHER ||
-            roleSelectionRole === ROLES.STUDENT) &&
-          !resolvedSchoolId
-            ? resolvedSchoolCode || undefined
-            : undefined,
-        studentCode:
-          roleSelectionRole === ROLES.PARENT
-            ? roleSelectionStudentCode.trim()
-            : undefined,
-      });
-
-      await refreshContext();
-      toast({
-        title: "Peran tersimpan",
-        description: "Lanjut ke pengisian profil.",
-      });
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan peran",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSaveProfile = async () => {
-    if (!session) return false;
-    if (!profileForm.fullName.trim() || !profileForm.birthDate) {
-      toast({
-        title: "Data diri belum lengkap",
-        description: "Nama lengkap dan tanggal lahir wajib diisi.",
-        variant: "destructive",
-      });
-      return false;
-    }
-
-    try {
-      setIsSaving(true);
-      await updateUserProfile(session.userId, {
-        name: profileForm.fullName.trim(),
-        birthDate: profileForm.birthDate,
-        avatarUrl: emptyToNull(profileForm.avatarUrl),
-        phone: profileForm.phone.trim(),
-        address: profileForm.address.trim(),
-        bio: profileForm.bio.trim(),
-      });
-      await refreshOnboardingStatus();
-      toast({
-        title: "Data diri tersimpan",
-        description: "Fase data diri berhasil diperbarui.",
-      });
-      return true;
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan data diri",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSaveAdminProfile = async () => {
-    if (!adminProfile.name || !adminProfile.address || !adminProfile.email) {
-      toast({
-        title: "Profil sekolah belum lengkap",
-        description: "Nama sekolah, alamat, dan email wajib diisi.",
-        variant: "destructive",
-      });
-      return false;
-    }
-
-    try {
-      setIsSaving(true);
-      await updateSchoolProfile({
-        schoolCode: adminProfile.schoolCode.trim() || undefined,
-        name: adminProfile.name.trim(),
-        address: adminProfile.address.trim(),
-        email: adminProfile.email.trim(),
-        phone: adminProfile.phone.trim(),
-        website: adminProfile.website.trim(),
-        principalName: adminProfile.principalName.trim(),
-      });
-      await refreshOnboardingStatus();
-      toast({
-        title: "Profil sekolah tersimpan",
-        description: "Fase profil sekolah sudah diperbarui.",
-      });
-      return true;
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan profil sekolah",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSaveAcademicYear = async () => {
-    try {
-      setIsSaving(true);
-      const years = await listAcademicYears();
-      if (!years.length) {
-        await createAcademicYear({
-          year: academicYearForm.year,
-          semester: academicYearForm.semester,
-          startDate: academicYearForm.startDate,
-          endDate: academicYearForm.endDate,
-          isActive: true,
-        });
-      }
-      await refreshOnboardingStatus();
-      toast({
-        title: "Tahun ajaran tersimpan",
-        description:
-          years.length > 0
-            ? "Tahun ajaran sudah ada, tidak membuat data baru."
-            : "Tahun ajaran awal berhasil dibuat.",
-      });
-      return true;
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan tahun ajaran",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
-  };
-
-  const handleSaveSubjectTemplates = async () => {
-    const selectedTemplates = DEFAULT_SUBJECT_TEMPLATES.filter(
-      (item) => selectedTemplateKeys[item.key],
-    );
-    if (!selectedTemplates.length) {
-      toast({
-        title: "Template belum dipilih",
-        description: "Pilih minimal satu mata pelajaran.",
-        variant: "destructive",
-      });
-      return false;
-    }
-
-    try {
-      setIsSaving(true);
-      const [existingSubjects, majorRows] = await Promise.all([
-        listSubjects(),
-        listMajors(),
-      ]);
-      const existingCodes = new Set(
-        existingSubjects.map((item) => item.code.trim().toUpperCase()),
+      await work();
+    } catch (caught) {
+      setError(
+        caught instanceof Error && caught.message ? caught.message : FAILED,
       );
-
-      let createdCount = 0;
-      for (const item of selectedTemplates) {
-        if (existingCodes.has(item.code.toUpperCase())) continue;
-        const majorIds = resolveTemplateMajorIds(
-          item.majorScope,
-          majorRows.map((major) => ({ id: major.id, code: major.code })),
-        );
-        await createSubject({
-          name: item.name,
-          code: item.code,
-          category: item.category,
-          description: "Template onboarding admin",
-          color: "bg-primary",
-          hoursPerWeek: item.hoursPerWeek,
-          appliesToAllMajors: majorIds.length === 0,
-          majorIds: majorIds.length ? majorIds : undefined,
-        });
-        createdCount += 1;
-      }
-
-      await refreshOnboardingStatus();
-      toast({
-        title: "Template mata pelajaran tersimpan",
-        description:
-          createdCount > 0
-            ? `${createdCount} mata pelajaran berhasil ditambahkan.`
-            : "Semua template yang dipilih sudah tersedia.",
-      });
-      return true;
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan template mata pelajaran",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-      return false;
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleSaveMajorSetup = async () => {
-    const draftRows = majorDrafts.filter(
+  const goTo = (step: AdminStep) => {
+    setError("");
+    setAdminStep(step);
+  };
+
+  const saveRole = async () => {
+    if (!pickedRole) return;
+    const joinsSchool =
+      pickedRole === ROLES.TEACHER || pickedRole === ROLES.STUDENT;
+    const code = schoolCode.trim() || inviteSchoolCode;
+    if (joinsSchool && !inviteSchoolId && !code) {
+      throw new Error("Kode sekolahnya belum diisi.");
+    }
+    if (pickedRole === ROLES.PARENT && !studentCode.trim()) {
+      throw new Error("Kode siswanya belum diisi.");
+    }
+    await selectOnboardingRole({
+      role: pickedRole,
+      schoolId: joinsSchool ? inviteSchoolId || undefined : undefined,
+      schoolCode: joinsSchool && !inviteSchoolId ? code : undefined,
+      studentCode:
+        pickedRole === ROLES.PARENT ? studentCode.trim() : undefined,
+    });
+    await loadContext();
+  };
+
+  const saveProfile = async () => {
+    if (!session) return;
+    if (!profile.fullName.trim() || !profile.birthDate) {
+      throw new Error("Nama lengkap dan tanggal lahir wajib diisi.");
+    }
+    await updateUserProfile(session.userId, {
+      name: profile.fullName.trim(),
+      birthDate: profile.birthDate,
+      avatarUrl: emptyToNull(profile.avatarUrl),
+      phone: profile.phone.trim(),
+      address: profile.address.trim(),
+      bio: profile.bio.trim(),
+    });
+  };
+
+  const saveSchool = async () => {
+    if (!school.name.trim() || !school.address.trim() || !school.email.trim()) {
+      throw new Error("Nama, email, dan alamat sekolah wajib diisi.");
+    }
+    await updateSchoolProfile({
+      schoolCode: school.schoolCode.trim() || undefined,
+      name: school.name.trim(),
+      address: school.address.trim(),
+      email: school.email.trim(),
+      phone: school.phone.trim(),
+      website: school.website.trim(),
+      principalName: school.principalName.trim(),
+    });
+  };
+
+  const saveYear = async () => {
+    const years = await listAcademicYears();
+    if (years.length) return;
+    await createAcademicYear({ ...year, isActive: true });
+  };
+
+  const saveSubjects = async () => {
+    const picked = DEFAULT_SUBJECT_TEMPLATES.filter((item) =>
+      subjects.includes(item.key),
+    );
+    if (!picked.length) {
+      throw new Error("Pilih minimal satu mata pelajaran.");
+    }
+    const [existing, majors] = await Promise.all([
+      listSubjects(),
+      listMajors(),
+    ]);
+    const existingCodes = new Set(
+      existing.map((item) => item.code.trim().toUpperCase()),
+    );
+    for (const item of picked) {
+      if (existingCodes.has(item.code.toUpperCase())) continue;
+      const majorIds = resolveTemplateMajorIds(
+        item.majorScope,
+        majors.map((major) => ({ id: major.id, code: major.code })),
+      );
+      await createSubject({
+        name: item.name,
+        code: item.code,
+        category: item.category,
+        description: "Template onboarding admin",
+        color: "bg-primary",
+        hoursPerWeek: item.hoursPerWeek,
+        appliesToAllMajors: majorIds.length === 0,
+        majorIds: majorIds.length ? majorIds : undefined,
+      });
+    }
+  };
+
+  const saveMajors = async () => {
+    const rows = majorDrafts.filter(
       (item) => item.code.trim() || item.name.trim() || item.description.trim(),
     );
-    if (!draftRows.length) {
-      toast({
-        title: "Setup jurusan dilewati",
-        description: "Anda bisa menambahkan jurusan nanti dari menu Jurusan.",
-      });
-      return true;
+    if (!rows.length) return;
+    if (rows.some((row) => !row.code.trim())) {
+      throw new Error("Setiap jurusan perlu kode, misalnya IPA.");
     }
-
-    for (const row of draftRows) {
-      if (!row.code.trim()) {
-        toast({
-          title: "Kode jurusan belum lengkap",
-          description: "Setiap jurusan wajib memiliki kode.",
-          variant: "destructive",
-        });
-        return false;
-      }
-    }
-
-    try {
-      setIsSaving(true);
-      const existingMajors = await listMajors();
-      const existingCodes = new Set(
-        existingMajors.map((item) => normalizeMajorCode(item.code)),
-      );
-
-      let createdCount = 0;
-      for (const row of draftRows) {
-        const code = normalizeMajorCode(row.code);
-        if (existingCodes.has(code)) continue;
-        await createMajor({
-          code,
-          name: row.name.trim() || code,
-          description: row.description.trim() || null,
-        });
-        createdCount += 1;
-      }
-
-      await refreshOnboardingStatus();
-      toast({
-        title: "Setup jurusan tersimpan",
-        description:
-          createdCount > 0
-            ? `${createdCount} jurusan berhasil ditambahkan.`
-            : "Semua kode jurusan sudah ada sebelumnya.",
+    const existingCodes = new Set(
+      (await listMajors()).map((item) => normalizeMajorCode(item.code)),
+    );
+    for (const row of rows) {
+      const code = normalizeMajorCode(row.code);
+      if (existingCodes.has(code)) continue;
+      await createMajor({
+        code,
+        name: row.name.trim() || code,
+        description: row.description.trim() || null,
       });
-      return true;
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan jurusan",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-      return false;
-    } finally {
-      setIsSaving(false);
+      existingCodes.add(code);
     }
   };
 
-  const handleSaveClassSetup = async () => {
-    const draftRows = classDrafts.filter(
+  const saveClasses = async () => {
+    const rows = classDrafts.filter(
       (item) =>
         item.name.trim() ||
         item.grade.trim() ||
         item.section.trim() ||
         item.majorCode.trim(),
     );
-    if (!draftRows.length) {
-      toast({
-        title: "Setup kelas dilewati",
-        description: "Anda bisa menambahkan kelas nanti dari menu Kelas.",
-      });
-      return true;
-    }
-
-    for (const row of draftRows) {
+    if (!rows.length) return;
+    for (const row of rows) {
       if (!row.name.trim() || !row.grade.trim() || !row.section.trim()) {
-        toast({
-          title: "Data kelas belum lengkap",
-          description: "Nama kelas, tingkat, dan rombel wajib diisi.",
-          variant: "destructive",
-        });
-        return false;
+        throw new Error("Nama kelas, tingkat, dan rombel wajib diisi.");
       }
-      const parsedGrade = Number(row.grade);
-      if (!Number.isInteger(parsedGrade) || parsedGrade <= 0) {
-        toast({
-          title: "Tingkat kelas tidak valid",
-          description: "Tingkat harus berupa angka lebih dari 0.",
-          variant: "destructive",
-        });
-        return false;
+      const grade = Number(row.grade);
+      if (!Number.isInteger(grade) || grade <= 0) {
+        throw new Error("Tingkat diisi angka, misalnya 10.");
       }
     }
-
-    try {
-      setIsSaving(true);
-      const [existingMajors, existingClasses] = await Promise.all([
-        listMajors(),
-        listClasses(),
-      ]);
-      const majorCodes = new Set(
-        existingMajors.map((item) => normalizeMajorCode(item.code)),
+    const [majors, classes] = await Promise.all([listMajors(), listClasses()]);
+    const majorCodes = new Set(
+      majors.map((item) => normalizeMajorCode(item.code)),
+    );
+    const unknown = rows
+      .map((row) => normalizeMajorCode(row.majorCode))
+      .find((code) => code && !majorCodes.has(code));
+    if (unknown) {
+      throw new Error(
+        `Jurusan ${unknown} belum ada. Tambahkan di langkah sebelumnya, atau kosongkan.`,
       );
-      const existingClassKeys = new Set(
-        existingClasses.map(
-          (item) =>
-            `${item.name.trim().toUpperCase()}::${item.section.trim().toUpperCase()}::${item.grade}`,
-        ),
-      );
+    }
+    const keyOf = (name: string, section: string, grade: number) =>
+      `${name.trim().toUpperCase()}::${section.trim().toUpperCase()}::${grade}`;
+    const existingKeys = new Set(
+      classes.map((item) => keyOf(item.name, item.section, item.grade)),
+    );
+    for (const row of rows) {
+      const grade = Number(row.grade);
+      const key = keyOf(row.name, row.section, grade);
+      if (existingKeys.has(key)) continue;
+      await createClass({
+        name: row.name.trim(),
+        grade,
+        section: row.section.trim(),
+        major: normalizeMajorCode(row.majorCode) || null,
+      });
+      existingKeys.add(key);
+    }
+  };
 
-      let createdCount = 0;
-      for (const row of draftRows) {
-        const grade = Number(row.grade);
-        const key = `${row.name.trim().toUpperCase()}::${row.section
-          .trim()
-          .toUpperCase()}::${grade}`;
-        if (existingClassKeys.has(key)) continue;
+  const finish = async () => {
+    const result = await completeOnboarding();
+    startLeaving(() => router.replace(result.redirectTo));
+  };
 
-        const majorCode = normalizeMajorCode(row.majorCode);
-        if (majorCode && !majorCodes.has(majorCode)) {
-          toast({
-            title: "Kode jurusan tidak ditemukan",
-            description: `Jurusan ${majorCode} belum ada. Tambahkan dulu di step jurusan atau kosongkan jurusan kelas.`,
-            variant: "destructive",
-          });
-          return false;
-        }
+  const ADMIN_SAVES = [
+    saveProfile,
+    saveSchool,
+    saveYear,
+    saveSubjects,
+    saveMajors,
+    saveClasses,
+  ];
 
-        await createClass({
-          name: row.name.trim(),
-          grade,
-          section: row.section.trim(),
-          major: majorCode || null,
-        });
-        createdCount += 1;
+  const submitAdminStep = (event: FormEvent) => {
+    event.preventDefault();
+    void save(async () => {
+      await ADMIN_SAVES[adminStep]();
+      if (adminStep === 5) {
+        await finish();
+        return;
       }
-
-      await refreshOnboardingStatus();
-      toast({
-        title: "Setup kelas tersimpan",
-        description:
-          createdCount > 0
-            ? `${createdCount} kelas berhasil ditambahkan.`
-            : "Semua kelas yang diinput sudah ada.",
-      });
-      return true;
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan kelas",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-      return false;
-    } finally {
-      setIsSaving(false);
-    }
+      setStatus(await getOnboardingStatus());
+      setAdminStep((adminStep + 1) as AdminStep);
+    });
   };
 
-  const handleComplete = async (skipLocalGuard = false) => {
-    if (!skipLocalGuard && !requiredStepDone) {
-      toast({
-        title: "Fase onboarding belum lengkap",
-        description: "Selesaikan semua langkah wajib sebelum masuk dashboard.",
-        variant: "destructive",
-      });
-      return;
-    }
-    try {
-      setIsSaving(true);
-      const result = await completeOnboarding();
-      router.replace(result.redirectTo);
-    } catch (error) {
-      toast({
-        title: "Gagal menyelesaikan onboarding",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSaving(false);
-    }
+  const skipAdminStep = () => {
+    if (adminStep === 5) void save(finish);
+    else goTo((adminStep + 1) as AdminStep);
   };
 
-  const handleAdminStepBack = () => {
-    setAdminWizardStep((prev) =>
-      prev > 0 ? ((prev - 1) as 0 | 1 | 2 | 3 | 4 | 5) : prev,
-    );
-  };
-
-  const handleAdminStepNext = async () => {
-    if (adminWizardStep === 0) {
-      const saved = await handleSaveProfile();
-      if (saved) setAdminWizardStep(1);
-      return;
-    }
-    if (adminWizardStep === 1) {
-      const saved = await handleSaveAdminProfile();
-      if (saved) setAdminWizardStep(2);
-      return;
-    }
-    if (adminWizardStep === 2) {
-      const saved = await handleSaveAcademicYear();
-      if (saved) setAdminWizardStep(3);
-      return;
-    }
-    if (adminWizardStep === 3) {
-      const saved = await handleSaveSubjectTemplates();
-      if (saved) setAdminWizardStep(4);
-      return;
-    }
-    if (adminWizardStep === 4) {
-      const saved = await handleSaveMajorSetup();
-      if (saved) setAdminWizardStep(5);
-      return;
-    }
-    if (adminWizardStep === 5) {
-      const saved = await handleSaveClassSetup();
-      if (saved) {
-        await handleComplete(true);
-      }
-    }
-  };
-
-  const handleSkipOptionalAdminStep = async () => {
-    if (adminWizardStep === 4) {
-      setAdminWizardStep(5);
-      return;
-    }
-    if (adminWizardStep === 5) {
-      await handleComplete(true);
-    }
-  };
-
-  const updateMajorDraft = (index: number, next: Partial<MajorDraft>) => {
-    setMajorDrafts((prev) =>
-      prev.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, ...next } : item,
-      ),
-    );
-  };
-
-  const removeMajorDraft = (index: number) => {
-    setMajorDrafts((prev) =>
-      prev.length <= 1 ? prev : prev.filter((_, i) => i !== index),
-    );
-  };
-
-  const updateClassDraft = (index: number, next: Partial<ClassDraft>) => {
-    setClassDrafts((prev) =>
-      prev.map((item, itemIndex) =>
-        itemIndex === index ? { ...item, ...next } : item,
-      ),
-    );
-  };
-
-  const removeClassDraft = (index: number) => {
-    setClassDrafts((prev) =>
-      prev.length <= 1 ? prev : prev.filter((_, i) => i !== index),
-    );
-  };
+  /* ---- pages ---- */
 
   if (isLoading || !status || !session) {
     return (
-      <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground">
-        Memuat onboarding...
-      </div>
+      <main className={`lp entry waiting ${landingFonts}`}>
+        <p role="status">Sebentar...</p>
+      </main>
     );
   }
 
-  if (status.roleSelectionRequired) {
-    const roleOptions: Array<{
-      role: "ADMIN" | "TEACHER" | "STUDENT" | "PARENT";
-      title: string;
-      description: string;
-      icon: typeof School;
-    }> = [
-      {
-        role: ROLES.ADMIN,
-        title: "Admin",
-        description: "Buat dan kelola sekolah",
-        icon: School,
-      },
-      {
-        role: ROLES.TEACHER,
-        title: "Guru",
-        description: "Kelola kelas dan materi",
-        icon: GraduationCap,
-      },
-      {
-        role: ROLES.STUDENT,
-        title: "Siswa",
-        description: "Belajar dan kerjakan tugas",
-        icon: UserRound,
-      },
-      {
-        role: ROLES.PARENT,
-        title: "Orang Tua",
-        description: "Pantau progres anak",
-        icon: Heart,
-      },
-    ].filter((item) => status.availableRoles.includes(item.role));
-
-    const roleStepIndex = roleSelectionStep === 1 ? 2 : 3;
-
+  if (status.roleSelectionRequired && !pickedRole) {
     return (
-      <div className="mx-auto w-full max-w-2xl space-y-6 p-6">
-        <Card>
-          <CardContent className="space-y-8 pt-6 ">
-            <div className="flex items-center justify-center gap-4 text-sm">
-              {[
-                { number: 1, label: "Akun", done: true, active: false },
-                {
-                  number: 2,
-                  label: "Peran",
-                  done: roleStepIndex > 2,
-                  active: roleStepIndex === 2,
-                },
-                {
-                  number: 3,
-                  label: "Kode",
-                  done: false,
-                  active: roleStepIndex === 3,
-                },
-                { number: 4, label: "Profil", done: false, active: false },
-              ].map((item, index) => (
-                <div key={item.number} className="flex items-center gap-3">
-                  <div className="flex flex-col items-center gap-2">
-                    <div
-                      className={[
-                        "flex h-10 w-10 items-center justify-center rounded-full border text-sm font-semibold",
-                        item.done
-                          ? "border-emerald-600 bg-emerald-600 text-white"
-                          : item.active
-                            ? "border-primary bg-primary text-primary-foreground"
-                            : "border-muted-foreground/30 text-muted-foreground",
-                      ].join(" ")}
-                    >
-                      {item.done ? (
-                        <CheckCircle2 className="h-5 w-5" />
-                      ) : (
-                        item.number
-                      )}
-                    </div>
-                    <span
-                      className={
-                        item.active
-                          ? "font-medium text-foreground"
-                          : "text-muted-foreground"
-                      }
-                    >
-                      {item.label}
-                    </span>
-                  </div>
-                  {index < 3 && <div className="h-px w-12 bg-border" />}
-                </div>
-              ))}
-            </div>
-
-            {roleSelectionStep === 1 ? (
-              <>
-                <div className="space-y-1 text-center">
-                  <h2 className="text-3xl font-semibold tracking-tight">
-                    Pilih Peran Anda
-                  </h2>
-                  <p className="text-muted-foreground">
-                    Sesuaikan pengalaman aplikasi dengan peran Anda.
-                  </p>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-2">
-                  {roleOptions.map((item) => {
-                    const Icon = item.icon;
-                    const isSelected = roleSelectionRole === item.role;
-                    return (
-                      <button
-                        key={item.role}
-                        type="button"
-                        onClick={() => setRoleSelectionRole(item.role)}
-                        className={[
-                          "rounded-xl border p-4 text-left transition-colors",
-                          isSelected
-                            ? "border-primary bg-primary/5"
-                            : "border-border hover:border-primary/40",
-                        ].join(" ")}
-                      >
-                        <div className="mb-4 inline-flex rounded-lg bg-muted p-2">
-                          <Icon className="h-5 w-5" />
-                        </div>
-                        <p className="font-semibold">{item.title}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {item.description}
-                        </p>
-                      </button>
-                    );
-                  })}
-                </div>
-
-                <div className="flex justify-between gap-3">
-                  <Button
-                    variant="outline"
-                    onClick={handleRoleStepBack}
-                    disabled={isSaving}
-                  >
-                    <ChevronLeft className="mr-1 h-4 w-4" />
-                    Kembali
-                  </Button>
-                  <Button
-                    onClick={handleRoleStepNext}
-                    disabled={isSaving || !roleSelectionRole}
-                  >
-                    Lanjutkan
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="space-y-1">
-                  <h2 className="text-2xl font-semibold tracking-tight">
-                    Masukkan Kode
-                  </h2>
-                  <p className="text-muted-foreground">
-                    {roleSelectionRole === ROLES.ADMIN
-                      ? "Admin tidak perlu kode. Lanjutkan untuk membuat sekolah baru."
-                      : roleSelectionRole === ROLES.PARENT
-                        ? "Masukkan kode siswa untuk menghubungkan akun orang tua."
-                        : hasInviteSchoolTarget
-                          ? "Sekolah dari link invite sudah terdeteksi. Lanjutkan untuk menerapkan otomatis."
-                          : "Masukkan kode sekolah untuk bergabung ke sekolah yang tepat."}
-                  </p>
-                </div>
-
-                {(roleSelectionRole === ROLES.TEACHER ||
-                  roleSelectionRole === ROLES.STUDENT) &&
-                  !hasInviteSchoolTarget && (
-                    <div className="space-y-2">
-                      <Label htmlFor="roleSchoolCode">Kode Sekolah</Label>
-                      <Input
-                        id="roleSchoolCode"
-                        value={roleSelectionSchoolCode}
-                        onChange={(event) =>
-                          setRoleSelectionSchoolCode(event.target.value)
-                        }
-                        placeholder="Mis: SCH-ABC12345"
-                      />
-                    </div>
-                  )}
-                {(roleSelectionRole === ROLES.TEACHER ||
-                  roleSelectionRole === ROLES.STUDENT) &&
-                  hasInviteSchoolTarget && (
-                    <div className="rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
-                      Kode sekolah dari link invite akan dipakai otomatis.
-                    </div>
-                  )}
-
-                {roleSelectionRole === ROLES.PARENT && (
-                  <div className="space-y-2">
-                    <Label htmlFor="roleStudentCode">Kode Siswa</Label>
-                    <Input
-                      id="roleStudentCode"
-                      value={roleSelectionStudentCode}
-                      onChange={(event) =>
-                        setRoleSelectionStudentCode(event.target.value)
-                      }
-                      placeholder="Masukkan userId siswa"
-                    />
-                    <p className="text-xs text-muted-foreground">
-                      Kode siswa dibagikan oleh akun siswa.
-                    </p>
-                  </div>
-                )}
-
-                <div className="flex justify-between gap-3">
-                  <Button
-                    variant="outline"
-                    onClick={handleRoleStepBack}
-                    disabled={isSaving}
-                  >
-                    <ChevronLeft className="mr-1 h-4 w-4" />
-                    Kembali
-                  </Button>
-                  <Button
-                    onClick={handleSubmitRoleSelection}
-                    disabled={isSaving}
-                  >
-                    Lanjutkan
-                    <ChevronRight className="ml-1 h-4 w-4" />
-                  </Button>
-                </div>
-              </>
-            )}
-          </CardContent>
-        </Card>
-      </div>
+      <main className={`lp entry pick ${landingFonts}`}>
+        <div className="top">
+          <Link className="logo" href="/">
+            schoolio
+          </Link>
+          <Link className="plain" href="/auth">
+            Ke halaman masuk
+          </Link>
+        </div>
+        <div className="intro">
+          <h1 ref={titleRef} tabIndex={-1}>
+            Daftar sebagai siapa?
+          </h1>
+          <p className="lead">
+            {isInvited
+              ? "Undangan sekolahnya sudah masuk. Tinggal pilih peran."
+              : "Pilih satu. Kodenya diisi setelah ini."}
+          </p>
+        </div>
+        <RoleTiles
+          roles={ROLE_TILES.filter((item) =>
+            status.availableRoles.includes(item.role),
+          ).map((item) => ({
+            role: item.role,
+            label: item.label,
+            text: (isInvited && item.invited) || item.text,
+          }))}
+          action="Daftar sebagai"
+          onPick={setPickedRole}
+        />
+      </main>
     );
   }
 
   const isAdmin = session.role === ROLES.ADMIN;
+  const isPicking = status.roleSelectionRequired;
+  const hasYear = isStepDone(status, "academic-year");
+  const page: Page & { host: TileRole } = isPicking
+    ? { ...rolePage(pickedRole!, isInvited), host: pickedRole! }
+    : isAdmin
+      ? hasYear && adminStep === 2
+        ? YEAR_EXISTS
+        : ADMIN_PAGES[adminStep]
+      : {
+          title: "Kenalan dulu.",
+          lead: "Ini langkah terakhir. Nama dan tanggal lahir wajib diisi.",
+          host: session.role as TileRole,
+        };
+  const people = PEOPLE[page.host];
+  const scene = error
+    ? people.error
+    : isLeaving
+      ? people.done
+      : (page.scene ?? people.idle);
+  const problem = error && (
+    <p className="note bad" role="alert">
+      {error}
+    </p>
+  );
 
   return (
-    <div className="mx-auto w-full  space-y-6 p-6">
-      <Card className="!w-fit mx-auto px-8">
-        <CardContent className="space-y-6 pt-6 mx-auto">
-          <div className="flex items-center justify-center gap-4 text-sm">
-            {onboardingProgressItems.map((item, index) => (
-              <div key={item.id} className="flex items-center gap-3">
-                <div className="flex flex-col items-center gap-2">
-                  <div
-                    className={[
-                      "flex h-10 w-10 items-center justify-center rounded-full border text-sm font-semibold",
-                      item.done
-                        ? "border-emerald-600 bg-emerald-600 text-white"
-                        : item.active
-                          ? "border-primary bg-primary text-primary-foreground"
-                          : "border-muted-foreground/30 text-muted-foreground",
-                    ].join(" ")}
-                  >
-                    {item.done ? (
-                      <CheckCircle2 className="h-5 w-5" />
-                    ) : (
-                      item.number
-                    )}
-                  </div>
-                  <span
-                    className={
-                      item.active
-                        ? "font-medium text-foreground"
-                        : "text-muted-foreground"
-                    }
-                  >
-                    {item.label}
-                  </span>
-                </div>
-                {index < onboardingProgressItems.length - 1 && (
-                  <div className="h-px w-12 bg-border" />
-                )}
-              </div>
-            ))}
-          </div>
-          <div className="text-center">
-            <Badge variant="outline">
-              Role: {ROLE_LABELS[session.role as keyof typeof ROLE_LABELS]}
-            </Badge>
-          </div>
-        </CardContent>
-      </Card>
+    <div className={`lp entry split ${landingFonts}`}>
+      <EntrySide cast={CAST} scene={scene} first={people.idle.who} />
 
-      {isAdmin ? (
-        <Card className="max-w-2xl mx-auto">
-          <CardHeader>
-            <CardTitle>
-              {adminWizardStep === 0 && "Profil"}
-              {adminWizardStep === 1 && "Profil Sekolah"}
-              {adminWizardStep === 2 && "Tahun Ajaran"}
-              {adminWizardStep === 3 && "Template Mata Pelajaran"}
-              {adminWizardStep === 4 && "Setup Jurusan (Opsional)"}
-              {adminWizardStep === 5 && "Setup Kelas (Opsional)"}
-            </CardTitle>
-            <CardDescription>
-              {adminWizardStep === 0 &&
-                "Lengkapi profil personal sebelum lanjut ke setup sekolah."}
-              {adminWizardStep === 1 &&
-                "Isi profil sekolah inti yang akan dibuat oleh admin."}
-              {adminWizardStep === 2 &&
-                "Buat minimal satu tahun ajaran aktif untuk sekolah."}
-              {adminWizardStep === 3 &&
-                "Pilih template mata pelajaran awal. Mata pelajaran bisa dibatasi ke jurusan tertentu."}
-              {adminWizardStep === 4 &&
-                "Tambahkan jurusan sekolah (contoh: SCI, SOC, LANG). Anda bisa melewati dan atur nanti."}
-              {adminWizardStep === 5 &&
-                "Tambahkan daftar kelas awal. Anda bisa melewati dan atur nanti."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            {adminWizardStep === 0 && (
-              <>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="profileName">Nama Lengkap</Label>
-                    <Input
-                      id="profileName"
-                      value={profileForm.fullName}
-                      onChange={(event) =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          fullName: event.target.value,
-                        }))
-                      }
-                      placeholder="Masukkan nama lengkap"
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="profileBirthDate">Tanggal Lahir</Label>
-                    <Input
-                      id="profileBirthDate"
-                      type="date"
-                      value={profileForm.birthDate}
-                      onChange={(event) =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          birthDate: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="profileAvatar">Foto Profil (URL)</Label>
-                  <Input
-                    id="profileAvatar"
-                    value={profileForm.avatarUrl}
-                    onChange={(event) =>
-                      setProfileForm((prev) => ({
-                        ...prev,
-                        avatarUrl: event.target.value,
-                      }))
-                    }
-                    placeholder="https://..."
-                  />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="profilePhone">Telepon</Label>
-                    <Input
-                      id="profilePhone"
-                      value={profileForm.phone}
-                      onChange={(event) =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          phone: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="profileAddress">Alamat</Label>
-                    <Input
-                      id="profileAddress"
-                      value={profileForm.address}
-                      onChange={(event) =>
-                        setProfileForm((prev) => ({
-                          ...prev,
-                          address: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="profileBio">Bio</Label>
-                  <Textarea
-                    id="profileBio"
-                    value={profileForm.bio}
-                    onChange={(event) =>
-                      setProfileForm((prev) => ({
-                        ...prev,
-                        bio: event.target.value,
-                      }))
-                    }
-                    placeholder="Perkenalkan diri Anda secara singkat"
-                  />
-                </div>
-              </>
-            )}
+      <main className="desk">
+        <div className="sheet-in roomy" key={view}>
+          {!isPicking && isAdmin && (
+            <p className="count">
+              Langkah {adminStep + 1} dari {ADMIN_PAGES.length}
+              <i
+                style={
+                  {
+                    "--at": (adminStep + 1) / ADMIN_PAGES.length,
+                  } as CSSProperties
+                }
+              />
+            </p>
+          )}
+          <h1 ref={titleRef} tabIndex={-1}>
+            {page.title}
+          </h1>
+          <p className="lead">{page.lead}</p>
 
-            {adminWizardStep === 1 && (
-              <>
-                <div className="space-y-2">
-                  <Label htmlFor="schoolCode">Kode Sekolah</Label>
-                  <Input
+          {isPicking ? (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save(saveRole);
+              }}
+            >
+              {(pickedRole === ROLES.TEACHER || pickedRole === ROLES.STUDENT) &&
+                !isInvited && (
+                  <Field
                     id="schoolCode"
-                    value={adminProfile.schoolCode}
-                    onChange={(event) =>
-                      setAdminProfile((prev) => ({
-                        ...prev,
-                        schoolCode: event.target.value,
-                      }))
-                    }
+                    label="Kode sekolah"
+                    hint="Minta ke admin sekolah. Kodenya ada di menu Pengaturan."
+                    placeholder="SCH-ABC12345"
+                    autoComplete="off"
+                    autoCapitalize="characters"
+                    spellCheck={false}
+                    value={schoolCode}
+                    onChange={(event) => setSchoolCode(event.target.value)}
+                    required
                   />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <div className="space-y-2">
-                    <Label htmlFor="schoolName">Nama Sekolah</Label>
-                    <Input
-                      id="schoolName"
-                      value={adminProfile.name}
-                      onChange={(event) =>
-                        setAdminProfile((prev) => ({
-                          ...prev,
-                          name: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="schoolEmail">Email Sekolah</Label>
-                    <Input
-                      id="schoolEmail"
-                      value={adminProfile.email}
-                      onChange={(event) =>
-                        setAdminProfile((prev) => ({
-                          ...prev,
-                          email: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="schoolAddress">Alamat Sekolah</Label>
-                  <Textarea
-                    id="schoolAddress"
-                    value={adminProfile.address}
-                    onChange={(event) =>
-                      setAdminProfile((prev) => ({
-                        ...prev,
-                        address: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-                <div className="grid gap-4 sm:grid-cols-3">
-                  <div className="space-y-2">
-                    <Label htmlFor="schoolPhone">Telepon</Label>
-                    <Input
-                      id="schoolPhone"
-                      value={adminProfile.phone}
-                      onChange={(event) =>
-                        setAdminProfile((prev) => ({
-                          ...prev,
-                          phone: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="schoolWebsite">Website</Label>
-                    <Input
-                      id="schoolWebsite"
-                      value={adminProfile.website}
-                      onChange={(event) =>
-                        setAdminProfile((prev) => ({
-                          ...prev,
-                          website: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="schoolPrincipal">Kepala Sekolah</Label>
-                    <Input
-                      id="schoolPrincipal"
-                      value={adminProfile.principalName}
-                      onChange={(event) =>
-                        setAdminProfile((prev) => ({
-                          ...prev,
-                          principalName: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                </div>
-              </>
-            )}
-
-            {adminWizardStep === 2 && (
-              <div className="flex flex-col gap-4">
-                <Input
-                  value={academicYearForm.year}
-                  onChange={(event) =>
-                    setAcademicYearForm((prev) => ({
-                      ...prev,
-                      year: event.target.value,
-                    }))
-                  }
-                  placeholder="2026/2027"
-                />
-                <select
-                  className="h-10 rounded-md border border-input bg-background px-3 text-sm"
-                  value={academicYearForm.semester}
-                  onChange={(event) =>
-                    setAcademicYearForm((prev) => ({
-                      ...prev,
-                      semester: event.target.value,
-                    }))
-                  }
-                >
-                  <option value="ODD">Semester Ganjil</option>
-                  <option value="EVEN">Semester Genap</option>
-                </select>
-                <Input
-                  type="date"
-                  value={academicYearForm.startDate}
-                  onChange={(event) =>
-                    setAcademicYearForm((prev) => ({
-                      ...prev,
-                      startDate: event.target.value,
-                    }))
-                  }
-                />
-                <Input
-                  type="date"
-                  value={academicYearForm.endDate}
-                  onChange={(event) =>
-                    setAcademicYearForm((prev) => ({
-                      ...prev,
-                      endDate: event.target.value,
-                    }))
-                  }
-                />
-              </div>
-            )}
-
-            {adminWizardStep === 3 && (
-              <div className="grid gap-2 sm:grid-cols-2">
-                {DEFAULT_SUBJECT_TEMPLATES.map((item) => (
-                  <label
-                    key={item.key}
-                    className="flex items-center gap-3 rounded-md border p-3"
-                  >
-                    <Checkbox
-                      checked={Boolean(selectedTemplateKeys[item.key])}
-                      onCheckedChange={(checked) =>
-                        setSelectedTemplateKeys((prev) => ({
-                          ...prev,
-                          [item.key]: Boolean(checked),
-                        }))
-                      }
-                    />
-                    <span className="text-sm">
-                      {item.name} ({item.code})
-                    </span>
-                  </label>
-                ))}
-              </div>
-            )}
-
-            {adminWizardStep === 4 && (
-              <div className="space-y-3">
-                {majorDrafts.map((row, index) => (
-                  <div key={`major-${index}`} className="rounded-md border p-3">
-                    <div className="grid gap-3 sm:grid-cols-3">
-                      <Input
-                        value={row.code}
-                        onChange={(event) =>
-                          updateMajorDraft(index, {
-                            code: event.target.value.toUpperCase(),
-                          })
-                        }
-                        placeholder="Kode (mis. SCI)"
-                      />
-                      <Input
-                        value={row.name}
-                        onChange={(event) =>
-                          updateMajorDraft(index, { name: event.target.value })
-                        }
-                        placeholder="Nama jurusan"
-                      />
-                      <Input
-                        value={row.description}
-                        onChange={(event) =>
-                          updateMajorDraft(index, {
-                            description: event.target.value,
-                          })
-                        }
-                        placeholder="Deskripsi (opsional)"
-                      />
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => removeMajorDraft(index)}
-                        disabled={majorDrafts.length <= 1}
-                      >
-                        Hapus
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    setMajorDrafts((prev) => [...prev, emptyMajorDraft()])
-                  }
-                >
-                  Tambah Baris Jurusan
-                </Button>
-              </div>
-            )}
-
-            {adminWizardStep === 5 && (
-              <div className="space-y-3">
-                {classDrafts.map((row, index) => (
-                  <div key={`class-${index}`} className="rounded-md border p-3">
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <Input
-                        value={row.name}
-                        onChange={(event) =>
-                          updateClassDraft(index, { name: event.target.value })
-                        }
-                        placeholder="Nama kelas (mis. X IPA 1)"
-                      />
-                      <Input
-                        value={row.grade}
-                        onChange={(event) =>
-                          updateClassDraft(index, { grade: event.target.value })
-                        }
-                        placeholder="Tingkat (mis. 10)"
-                      />
-                      <Input
-                        value={row.section}
-                        onChange={(event) =>
-                          updateClassDraft(index, {
-                            section: event.target.value,
-                          })
-                        }
-                        placeholder="Rombel (mis. A)"
-                      />
-                      <Input
-                        value={row.majorCode}
-                        onChange={(event) =>
-                          updateClassDraft(index, {
-                            majorCode: event.target.value.toUpperCase(),
-                          })
-                        }
-                        placeholder="Kode jurusan (opsional)"
-                      />
-                    </div>
-                    <div className="mt-3 flex justify-end">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => removeClassDraft(index)}
-                        disabled={classDrafts.length <= 1}
-                      >
-                        Hapus
-                      </Button>
-                    </div>
-                  </div>
-                ))}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() =>
-                    setClassDrafts((prev) => [...prev, emptyClassDraft()])
-                  }
-                >
-                  Tambah Baris Kelas
-                </Button>
-              </div>
-            )}
-
-            <div className="flex justify-between">
-              <Button
-                variant="outline"
-                onClick={handleAdminStepBack}
-                disabled={isSaving || adminWizardStep === 0}
-              >
-                <ChevronLeft className="mr-1 h-4 w-4" />
-                Kembali
-              </Button>
-              <div className="flex gap-2">
-                {(adminWizardStep === 4 || adminWizardStep === 5) && (
-                  <Button
-                    variant="outline"
-                    onClick={handleSkipOptionalAdminStep}
-                    disabled={isSaving}
-                  >
-                    Setting nanti
-                  </Button>
                 )}
-                <Button onClick={handleAdminStepNext} disabled={isSaving}>
-                  {adminWizardStep === 5
-                    ? "Simpan & Selesaikan"
-                    : "Simpan & Lanjutkan"}
-                  <ChevronRight className="ml-1 h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ) : (
-        <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Profil</CardTitle>
-              <CardDescription>
-                Lengkapi profil personal sebelum menyelesaikan onboarding.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="profileName">Nama Lengkap</Label>
-                  <Input
-                    id="profileName"
-                    value={profileForm.fullName}
-                    onChange={(event) =>
-                      setProfileForm((prev) => ({
-                        ...prev,
-                        fullName: event.target.value,
-                      }))
-                    }
-                    placeholder="Masukkan nama lengkap"
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="profileBirthDate">Tanggal Lahir</Label>
-                  <Input
-                    id="profileBirthDate"
-                    type="date"
-                    value={profileForm.birthDate}
-                    onChange={(event) =>
-                      setProfileForm((prev) => ({
-                        ...prev,
-                        birthDate: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="profileAvatar">Foto Profil (URL)</Label>
-                <Input
-                  id="profileAvatar"
-                  value={profileForm.avatarUrl}
-                  onChange={(event) =>
-                    setProfileForm((prev) => ({
-                      ...prev,
-                      avatarUrl: event.target.value,
-                    }))
-                  }
-                  placeholder="https://..."
+              {pickedRole === ROLES.PARENT && (
+                <Field
+                  id="studentCode"
+                  label="Kode siswa"
+                  hint="Ada di halaman Profil akun anak, dengan nama ID Siswa."
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={studentCode}
+                  onChange={(event) => setStudentCode(event.target.value)}
+                  required
                 />
-              </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-2">
-                  <Label htmlFor="profilePhone">Telepon</Label>
-                  <Input
-                    id="profilePhone"
-                    value={profileForm.phone}
-                    onChange={(event) =>
-                      setProfileForm((prev) => ({
-                        ...prev,
-                        phone: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="profileAddress">Alamat</Label>
-                  <Input
-                    id="profileAddress"
-                    value={profileForm.address}
-                    onChange={(event) =>
-                      setProfileForm((prev) => ({
-                        ...prev,
-                        address: event.target.value,
-                      }))
-                    }
-                  />
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="profileBio">Bio</Label>
-                <Textarea
-                  id="profileBio"
-                  value={profileForm.bio}
-                  onChange={(event) =>
-                    setProfileForm((prev) => ({
-                      ...prev,
-                      bio: event.target.value,
-                    }))
-                  }
-                  placeholder="Perkenalkan diri Anda secara singkat"
-                />
-              </div>
-              <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => void handleSaveProfile()}
-                  disabled={isSaving}
+              )}
+              <p>Setelah ini, peran tidak bisa diganti sendiri.</p>
+              {problem}
+              <div className="nav">
+                <button
+                  type="button"
+                  className="text"
+                  disabled={isBusy}
+                  onClick={() => {
+                    setError("");
+                    setPickedRole(null);
+                  }}
                 >
-                  Simpan Data Diri
-                </Button>
-                <Button
-                  onClick={() => void handleComplete()}
-                  disabled={isSaving}
-                >
-                  Selesaikan Onboarding
-                </Button>
+                  Ganti peran
+                </button>
+                <button type="submit" className="btn" disabled={isBusy}>
+                  {isBusy
+                    ? "Sebentar..."
+                    : pickedRole === ROLES.ADMIN
+                      ? "Buat sekolah"
+                      : pickedRole === ROLES.PARENT
+                        ? "Hubungkan"
+                        : "Gabung"}
+                </button>
               </div>
-            </CardContent>
-          </Card>
-        </>
-      )}
+            </form>
+          ) : isAdmin ? (
+            <form onSubmit={submitAdminStep}>
+              {adminStep === 0 && (
+                <ProfileFields value={profile} onChange={setProfile} />
+              )}
+              {adminStep === 1 && (
+                <SchoolFields value={school} onChange={setSchool} />
+              )}
+              {adminStep === 2 && !hasYear && (
+                <YearFields value={year} onChange={setYear} />
+              )}
+              {adminStep === 3 && (
+                <SubjectChips value={subjects} onChange={setSubjects} />
+              )}
+              {adminStep === 4 && (
+                <MajorRows value={majorDrafts} onChange={setMajorDrafts} />
+              )}
+              {adminStep === 5 && (
+                <ClassRows value={classDrafts} onChange={setClassDrafts} />
+              )}
+              {problem}
+              <div className="nav">
+                {adminStep > 0 && (
+                  <button
+                    type="button"
+                    className="text"
+                    disabled={isBusy}
+                    onClick={() => goTo((adminStep - 1) as AdminStep)}
+                  >
+                    Kembali
+                  </button>
+                )}
+                {adminStep >= FIRST_OPTIONAL_STEP && (
+                  <button
+                    type="button"
+                    className="text"
+                    disabled={isBusy}
+                    onClick={skipAdminStep}
+                  >
+                    Lewati dulu
+                  </button>
+                )}
+                <button type="submit" className="btn" disabled={isBusy}>
+                  {isBusy
+                    ? "Sebentar..."
+                    : adminStep === 5
+                      ? "Selesai"
+                      : "Lanjut"}
+                </button>
+              </div>
+            </form>
+          ) : (
+            <form
+              onSubmit={(event) => {
+                event.preventDefault();
+                void save(async () => {
+                  await saveProfile();
+                  await finish();
+                });
+              }}
+            >
+              <ProfileFields value={profile} onChange={setProfile} />
+              {problem}
+              <div className="nav">
+                <button type="submit" className="btn" disabled={isBusy}>
+                  {isBusy ? "Sebentar..." : "Selesai"}
+                </button>
+              </div>
+            </form>
+          )}
+        </div>
+      </main>
     </div>
+  );
+}
+
+const rolePage = (role: TileRole, isInvited: boolean): Page => {
+  if (role === ROLES.ADMIN) {
+    return {
+      title: "Buat sekolah baru.",
+      lead: "Admin tidak perlu kode. Sekolahnya dibuat sekarang, datanya diisi setelah ini.",
+      scene: { who: "admin", says: "Ayo mulai!" },
+    };
+  }
+  if (role === ROLES.PARENT) {
+    return {
+      title: "Siapa anaknya?",
+      lead: "Tulis kode siswa untuk menghubungkan akun ini dengan akun anak.",
+      scene: { who: "parent", says: "Tanya anak dulu." },
+    };
+  }
+  const who = role === ROLES.TEACHER ? "teacher" : "student";
+  return isInvited
+    ? {
+        title: "Undangannya sudah masuk.",
+        lead: "Akun ini akan bergabung ke sekolah yang mengirim tautan. Tidak perlu kode.",
+        scene: { who, says: "Asyik!" },
+      }
+    : {
+        title: "Sekolahnya di mana?",
+        lead: "Tulis kode sekolah untuk bergabung.",
+        scene: { who, says: "Kodenya apa?" },
+      };
+};
+
+/* ---- form parts ---- */
+
+type Part<T> = { value: T; onChange: (next: T) => void };
+
+function ProfileFields({ value, onChange }: Part<ProfileForm>) {
+  const [startsOpen] = useState(
+    Boolean(value.phone || value.address || value.avatarUrl || value.bio),
+  );
+  const set = (key: keyof ProfileForm) => (event: { target: { value: string } }) =>
+    onChange({ ...value, [key]: event.target.value });
+  return (
+    <>
+      <div className="pair">
+        <Field
+          id="profileName"
+          label="Nama lengkap"
+          autoComplete="name"
+          value={value.fullName}
+          onChange={set("fullName")}
+          required
+        />
+        <Field
+          id="profileBirthDate"
+          label="Tanggal lahir"
+          type="date"
+          autoComplete="bday"
+          value={value.birthDate}
+          onChange={set("birthDate")}
+          required
+        />
+      </div>
+      <details className="more" open={startsOpen}>
+        <summary>Tambahan, boleh nanti</summary>
+        <div>
+          <div className="pair">
+            <Field
+              id="profilePhone"
+              label="Telepon"
+              type="tel"
+              autoComplete="tel"
+              value={value.phone}
+              onChange={set("phone")}
+            />
+            <Field
+              id="profileAddress"
+              label="Alamat"
+              autoComplete="street-address"
+              value={value.address}
+              onChange={set("address")}
+            />
+          </div>
+          <Field
+            id="profileAvatar"
+            label="Tautan foto profil"
+            inputMode="url"
+            placeholder="https://"
+            value={value.avatarUrl}
+            onChange={set("avatarUrl")}
+          />
+          <TextArea
+            id="profileBio"
+            label="Tentang diri"
+            value={value.bio}
+            onChange={set("bio")}
+          />
+        </div>
+      </details>
+    </>
+  );
+}
+
+function SchoolFields({ value, onChange }: Part<SchoolForm>) {
+  const [startsOpen] = useState(
+    Boolean(value.phone || value.website || value.principalName),
+  );
+  const set = (key: keyof SchoolForm) => (event: { target: { value: string } }) =>
+    onChange({ ...value, [key]: event.target.value });
+  return (
+    <>
+      <div className="pair">
+        <Field
+          id="schoolName"
+          label="Nama sekolah"
+          value={value.name}
+          onChange={set("name")}
+          required
+        />
+        <Field
+          id="schoolEmail"
+          label="Email sekolah"
+          type="email"
+          value={value.email}
+          onChange={set("email")}
+          required
+        />
+      </div>
+      <TextArea
+        id="schoolAddress"
+        label="Alamat sekolah"
+        value={value.address}
+        onChange={set("address")}
+        required
+      />
+      <Field
+        id="schoolCode"
+        label="Kode sekolah"
+        hint="Guru dan siswa memakai kode ini untuk bergabung."
+        autoComplete="off"
+        spellCheck={false}
+        value={value.schoolCode}
+        onChange={set("schoolCode")}
+      />
+      <details className="more" open={startsOpen}>
+        <summary>Tambahan, boleh nanti</summary>
+        <div>
+          <div className="pair">
+            <Field
+              id="schoolPhone"
+              label="Telepon"
+              type="tel"
+              value={value.phone}
+              onChange={set("phone")}
+            />
+            <Field
+              id="schoolWebsite"
+              label="Website"
+              inputMode="url"
+              value={value.website}
+              onChange={set("website")}
+            />
+          </div>
+          <Field
+            id="schoolPrincipal"
+            label="Kepala sekolah"
+            value={value.principalName}
+            onChange={set("principalName")}
+          />
+        </div>
+      </details>
+    </>
+  );
+}
+
+type YearForm = {
+  year: string;
+  semester: string;
+  startDate: string;
+  endDate: string;
+};
+
+function YearFields({ value, onChange }: Part<YearForm>) {
+  const set = (key: keyof YearForm) => (event: { target: { value: string } }) =>
+    onChange({ ...value, [key]: event.target.value });
+  return (
+    <>
+      <Field
+        id="academicYear"
+        label="Tahun ajaran"
+        placeholder="2026/2027"
+        value={value.year}
+        onChange={set("year")}
+        required
+      />
+      <fieldset>
+        <legend>Semester</legend>
+        <div className="chips">
+          {[
+            ["ODD", "Ganjil"],
+            ["EVEN", "Genap"],
+          ].map(([key, label]) => (
+            <label className="chip" key={key}>
+              <input
+                type="radio"
+                name="semester"
+                value={key}
+                checked={value.semester === key}
+                onChange={set("semester")}
+              />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <div className="pair">
+        <Field
+          id="yearStart"
+          label="Mulai"
+          type="date"
+          value={value.startDate}
+          onChange={set("startDate")}
+          required
+        />
+        <Field
+          id="yearEnd"
+          label="Selesai"
+          type="date"
+          value={value.endDate}
+          onChange={set("endDate")}
+          required
+        />
+      </div>
+    </>
+  );
+}
+
+function SubjectChips({ value, onChange }: Part<string[]>) {
+  return (
+    <fieldset>
+      <legend>{value.length} dipilih</legend>
+      <div className="chips">
+        {DEFAULT_SUBJECT_TEMPLATES.map((item) => (
+          <label className="chip" key={item.key}>
+            <input
+              type="checkbox"
+              checked={value.includes(item.key)}
+              onChange={(event) =>
+                onChange(
+                  event.target.checked
+                    ? [...value, item.key]
+                    : value.filter((key) => key !== item.key),
+                )
+              }
+            />
+            {item.name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+/** Changing, adding and removing rows, shared by majors and classes. */
+const rowsOf = <T,>(rows: T[], onChange: (next: T[]) => void) => ({
+  set: (index: number, next: Partial<T>) =>
+    onChange(rows.map((row, i) => (i === index ? { ...row, ...next } : row))),
+  remove: (index: number) => onChange(rows.filter((_, i) => i !== index)),
+});
+
+function MajorRows({ value, onChange }: Part<MajorDraft[]>) {
+  const rows = rowsOf(value, onChange);
+  return (
+    <>
+      {value.map((row, index) => (
+        <fieldset className="item" key={index}>
+          <legend className="vh">Jurusan {index + 1}</legend>
+          <div className="pair tight">
+            <Field
+              id={`majorCode${index}`}
+              label="Kode"
+              placeholder="IPA"
+              value={row.code}
+              onChange={(event) =>
+                rows.set(index, { code: event.target.value.toUpperCase() })
+              }
+            />
+            <Field
+              id={`majorName${index}`}
+              label="Nama"
+              value={row.name}
+              onChange={(event) => rows.set(index, { name: event.target.value })}
+            />
+          </div>
+          <Field
+            id={`majorDescription${index}`}
+            label="Keterangan, boleh kosong"
+            value={row.description}
+            onChange={(event) =>
+              rows.set(index, { description: event.target.value })
+            }
+          />
+          {value.length > 1 && (
+            <button
+              type="button"
+              className="text"
+              onClick={() => rows.remove(index)}
+            >
+              Hapus<span className="vh"> jurusan {index + 1}</span>
+            </button>
+          )}
+        </fieldset>
+      ))}
+      <button
+        type="button"
+        className="chip add"
+        onClick={() => onChange([...value, emptyMajorDraft()])}
+      >
+        Tambah jurusan
+      </button>
+    </>
+  );
+}
+
+function ClassRows({ value, onChange }: Part<ClassDraft[]>) {
+  const rows = rowsOf(value, onChange);
+  return (
+    <>
+      {value.map((row, index) => (
+        <fieldset className="item" key={index}>
+          <legend className="vh">Kelas {index + 1}</legend>
+          <div className="pair tight">
+            <Field
+              id={`className${index}`}
+              label="Nama kelas"
+              placeholder="X IPA 1"
+              value={row.name}
+              onChange={(event) => rows.set(index, { name: event.target.value })}
+            />
+            <Field
+              id={`classGrade${index}`}
+              label="Tingkat"
+              placeholder="10"
+              inputMode="numeric"
+              value={row.grade}
+              onChange={(event) =>
+                rows.set(index, { grade: event.target.value })
+              }
+            />
+            <Field
+              id={`classSection${index}`}
+              label="Rombel"
+              placeholder="A"
+              value={row.section}
+              onChange={(event) =>
+                rows.set(index, { section: event.target.value })
+              }
+            />
+            <Field
+              id={`classMajor${index}`}
+              label="Kode jurusan"
+              placeholder="Opsional"
+              value={row.majorCode}
+              onChange={(event) =>
+                rows.set(index, { majorCode: event.target.value.toUpperCase() })
+              }
+            />
+          </div>
+          {value.length > 1 && (
+            <button
+              type="button"
+              className="text"
+              onClick={() => rows.remove(index)}
+            >
+              Hapus<span className="vh"> kelas {index + 1}</span>
+            </button>
+          )}
+        </fieldset>
+      ))}
+      <button
+        type="button"
+        className="chip add"
+        onClick={() => onChange([...value, emptyClassDraft()])}
+      >
+        Tambah kelas
+      </button>
+    </>
   );
 }

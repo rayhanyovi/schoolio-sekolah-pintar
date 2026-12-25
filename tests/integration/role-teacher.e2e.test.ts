@@ -28,12 +28,17 @@ vi.mock("@/lib/prisma", () => ({
     },
     class: {
       findFirst: vi.fn(),
+      count: vi.fn(),
     },
     subject: {
       findFirst: vi.fn(),
+      count: vi.fn(),
+    },
+    user: {
+      count: vi.fn(),
     },
     assignmentSubmission: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     $transaction: vi.fn(),
   },
@@ -72,7 +77,7 @@ describe("E2E role journey - TEACHER", () => {
     const mockedUpsertSession = vi.mocked(prisma.attendanceSession.upsert);
     const mockedFindClass = vi.mocked(prisma.class.findFirst);
     const mockedFindSubject = vi.mocked(prisma.subject.findFirst);
-    const mockedFindSubmission = vi.mocked(prisma.assignmentSubmission.findUnique);
+    const mockedFindSubmission = vi.mocked(prisma.assignmentSubmission.findFirst);
     const mockedTransaction = vi.mocked(prisma.$transaction);
     const mockedCanTeacherManage = vi.mocked(canTeacherManageSubjectClass);
 
@@ -87,6 +92,9 @@ describe("E2E role journey - TEACHER", () => {
     mockedSubjectClass.mockResolvedValue([{ classId: "class-1" }] as never);
     mockedFindClass.mockResolvedValue({ id: "class-1" } as never);
     mockedFindSubject.mockResolvedValue({ id: "subject-1" } as never);
+    vi.mocked(prisma.class.count).mockResolvedValue(1);
+    vi.mocked(prisma.subject.count).mockResolvedValue(1);
+    vi.mocked(prisma.user.count).mockResolvedValue(1);
     mockedCreateAssignment.mockResolvedValue({
       id: "assignment-1",
       title: "Latihan Bab 1",

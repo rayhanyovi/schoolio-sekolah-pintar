@@ -12,6 +12,7 @@ import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { listLinkedStudentIds } from "@/lib/authz";
 import { createInAppNotifications } from "@/lib/notification-service";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import {
   AssignmentDeliveryType,
   AssignmentKind,
@@ -106,7 +107,7 @@ export async function GET(request: NextRequest) {
   const subjectId = searchParams.get("subjectId");
   const teacherId = searchParams.get("teacherId");
   const status = searchParams.get("status");
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
   const { academicYearId, includeAllAcademicYears } = yearScopeResult.scope;
   if (!includeAllAcademicYears && !academicYearId) {
@@ -217,6 +218,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedBody = await parseJsonBody(request, createAssignmentSchema);
   if (parsedBody instanceof Response) return parsedBody;
@@ -296,6 +299,13 @@ export async function POST(request: NextRequest) {
 
   const teacherId =
     auth.role === ROLES.ADMIN ? body.teacherId ?? auth.userId : auth.userId;
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds,
+    teacherIds: [teacherId],
+  });
+  if (referenceError) return referenceError;
 
   if (auth.role === ROLES.TEACHER) {
     const hasSubjectAccess = await isTeacherAssignedToSubject(

@@ -1,8 +1,17 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockPackages } from "@/lib/questionTypes";
+import { rejectForeignReferences, resolveSchoolSubjectId } from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -12,6 +21,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   if (isMockEnabled()) {
     const item = mockPackages.find((row) => row.id === routeParams.id);
@@ -19,9 +30,12 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonOk(item);
   }
 
-  const row = await prisma.questionPackage.findUnique({
-    where: { id: routeParams.id },
-    include: { items: true, subject: true },
+  const row = await prisma.questionPackage.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    include: {
+      items: { where: { question: { subject: { schoolId } } } },
+      subject: true,
+    },
   });
   if (!row) return jsonError("NOT_FOUND", "Package not found", 404);
 
@@ -47,18 +61,32 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
+
+  const existing = await prisma.questionPackage.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    select: { id: true },
+  });
+  if (!existing) return jsonError("NOT_FOUND", "Package not found", 404);
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  const subjectId = body.subjectId ?? null;
+  const subjectId = await resolveSchoolSubjectId(schoolId, body);
+  if (subjectId instanceof Response) return subjectId;
+  const referenceError = await rejectForeignReferences(schoolId, {
+    questionIds: Array.isArray(body.questionIds) ? body.questionIds : [],
+  });
+  if (referenceError) return referenceError;
+
   const row = await prisma.questionPackage.update({
     where: { id: routeParams.id },
     data: {
       name: body.name,
       description: body.description,
-      subjectId,
-      subjectText: subjectId ? null : body.subject ?? null,
+      // Tanpa mapel baru, mapel lama dipertahankan: itu penanda sekolahnya.
+      ...(subjectId ? { subjectId, subjectText: null } : {}),
       lastUsedAt: body.lastUsedAt ? new Date(body.lastUsedAt) : undefined,
       usageCount: body.usageCount,
     },
@@ -87,6 +115,14 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
+
+  const existing = await prisma.questionPackage.findFirst({
+    where: { id: routeParams.id, subject: { schoolId } },
+    select: { id: true },
+  });
+  if (!existing) return jsonError("NOT_FOUND", "Package not found", 404);
 
   await prisma.questionPackage.delete({ where: { id: routeParams.id } });
   return jsonOk({ id: routeParams.id });

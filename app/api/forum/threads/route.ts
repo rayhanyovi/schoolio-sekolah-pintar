@@ -1,8 +1,16 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockThreads } from "@/lib/mockData";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -11,6 +19,8 @@ export async function GET(request: NextRequest) {
   if (auth.role === ROLES.PARENT) {
     return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
   }
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const subjectId = searchParams.get("subjectId");
@@ -30,7 +40,7 @@ export async function GET(request: NextRequest) {
     return jsonOk(data);
   }
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { subject: { schoolId } };
   if (subjectId) where.subjectId = subjectId;
   if (status) where.status = status;
   if (q) {
@@ -73,6 +83,8 @@ export async function POST(request: NextRequest) {
   if (auth.role === ROLES.PARENT) {
     return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
   }
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -83,6 +95,12 @@ export async function POST(request: NextRequest) {
       "title, content, subjectId are required"
     );
   }
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds: [body.classId],
+  });
+  if (referenceError) return referenceError;
 
   const row = await prisma.forumThread.create({
     data: {

@@ -1,6 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { NextRequest } from "next/server";
-import { jsonError, jsonOk, parseJsonBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
 import { enforceRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rate-limit";
@@ -40,6 +47,8 @@ export async function POST(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
   const rateLimitError = enforceRateLimit(
     request,
     RATE_LIMIT_POLICIES.uploadIntent,
@@ -80,8 +89,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const material = await prisma.material.findUnique({
-    where: { id: materialId },
+  const material = await prisma.material.findFirst({
+    where: { id: materialId, subject: { schoolId } },
     select: {
       id: true,
       teacherId: true,

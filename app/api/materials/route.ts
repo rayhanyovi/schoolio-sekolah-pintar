@@ -18,6 +18,7 @@ import {
   listLinkedClassIdsForParent,
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -30,20 +31,22 @@ export async function GET(request: NextRequest) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const subjectId = searchParams.get("subjectId");
   const teacherId = searchParams.get("teacherId");
   const q = searchParams.get("q")?.toLowerCase() ?? "";
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
   const { academicYearId, includeAllAcademicYears } = yearScopeResult.scope;
   if (!includeAllAcademicYears && !academicYearId) {
     return jsonOk([]);
   }
 
-  const where: Record<string, unknown> = {};
+  const where: Record<string, unknown> = { subject: { schoolId } };
   if (classId) where.classId = classId;
   if (subjectId) where.subjectId = subjectId;
   if (teacherId) where.teacherId = teacherId;
@@ -160,6 +163,13 @@ export async function POST(request: NextRequest) {
   if (!teacherId) {
     return jsonError("VALIDATION_ERROR", "teacherId is required", 400);
   }
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds: [body.classId],
+    teacherIds: [teacherId],
+  });
+  if (referenceError) return referenceError;
 
   const row = await prisma.material.create({
     data: {

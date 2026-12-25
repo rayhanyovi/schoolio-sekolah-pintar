@@ -1,12 +1,24 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  isMockEnabled,
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import {
   getStudentClassId,
   listLinkedClassIdsForParent,
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
 import { mockEvents } from "@/lib/mockData";
+import {
+  calendarEventInSchoolWhere,
+  rejectForeignReferences,
+} from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -21,6 +33,8 @@ export async function GET(request: NextRequest, { params }: Params) {
     ROLES.PARENT,
   ]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   if (isMockEnabled()) {
     const item = mockEvents.find((row) => row.id === routeParams.id);
@@ -28,9 +42,9 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonOk(item);
   }
 
-  const row = await prisma.calendarEvent.findUnique({
-    where: { id: routeParams.id },
-    include: { classes: true },
+  const row = await prisma.calendarEvent.findFirst({
+    where: { id: routeParams.id, ...calendarEventInSchoolWhere(schoolId) },
+    include: { classes: { where: { class: { schoolId } } } },
   });
   if (!row) return jsonError("NOT_FOUND", "Event not found", 404);
 
@@ -77,9 +91,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const existing = await prisma.calendarEvent.findUnique({
-    where: { id: routeParams.id },
+  const existing = await prisma.calendarEvent.findFirst({
+    where: { id: routeParams.id, ...calendarEventInSchoolWhere(schoolId) },
     select: { createdById: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Event not found", 404);
@@ -90,6 +106,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
+  const referenceError = await rejectForeignReferences(schoolId, {
+    classIds: Array.isArray(body.classIds) ? body.classIds : [],
+  });
+  if (referenceError) return referenceError;
   const row = await prisma.calendarEvent.update({
     where: { id: routeParams.id },
     data: {
@@ -124,9 +144,11 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
-  const existing = await prisma.calendarEvent.findUnique({
-    where: { id: routeParams.id },
+  const existing = await prisma.calendarEvent.findFirst({
+    where: { id: routeParams.id, ...calendarEventInSchoolWhere(schoolId) },
     select: { createdById: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Event not found", 404);

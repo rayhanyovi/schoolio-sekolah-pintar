@@ -1,0 +1,547 @@
+/*
+ * The pages around signing in, on top of base.css: a person beside a form
+ * (.split) and four people to choose from (.pick). Selectors start with .lp.entry so they win over landing.css, which
+ * stays loaded after coming here from the landing page.
+ */
+.lp.entry {
+  min-height: 100svh;
+}
+.lp.entry .note {
+  border-radius: 14px;
+  padding: 0.8em 1.1em;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.lp.entry .bad {
+  background: #b3271f;
+  color: #fff;
+}
+.lp.entry .good {
+  background: var(--mint);
+}
+
+.lp.waiting {
+  display: grid;
+  place-items: center;
+  font: 900 32px/1 var(--d);
+}
+
+/* ---- a person beside a form ---- */
+.lp.split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.lp.split .side {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  container-type: size;
+  background: var(--tone);
+  transition: background-color 0.4s;
+}
+.lp.split .logo {
+  position: absolute;
+  left: var(--g);
+  top: 26px;
+  z-index: 2;
+}
+.lp.split .says {
+  position: absolute;
+  z-index: 2;
+  left: var(--g);
+  top: 15svh;
+  max-width: 78%;
+  background: #fff;
+  border-radius: calc(var(--u) * 2.6);
+  padding: 0.5em 0.75em 0.58em;
+  font: 900 calc(var(--u) * 4.2) / 1 var(--d);
+  letter-spacing: -0.035em;
+  transform-origin: 40% 130%;
+  animation: lp-says 0.45s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.lp.split .says::after {
+  content: "";
+  position: absolute;
+  left: 40%;
+  top: calc(100% - 1px);
+  width: calc(var(--u) * 2.6);
+  height: calc(var(--u) * 2.4);
+  background: #fff;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+@keyframes lp-says {
+  from {
+    transform: scale(0);
+  }
+}
+.lp.split .cast {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: min(86cqw, 65cqh / var(--tall));
+  translate: -50% 0;
+}
+.lp.split .desk {
+  display: grid;
+  align-items: center;
+  padding: 40px var(--g);
+}
+.lp.split .sheet-in {
+  width: 100%;
+  max-width: 440px;
+  margin: 0 auto;
+}
+.lp.split h1 {
+  font-size: clamp(40px, 4.4vw, 66px);
+}
+.lp.split .lead {
+  font-size: 18px;
+  margin-top: 16px;
+}
+.lp.split form {
+  display: grid;
+  gap: 20px;
+  margin-top: 30px;
+}
+.lp.split .sheet-in > .note {
+  margin-top: 22px;
+}
+.lp.split label {
+  font-weight: 800;
+}
+.lp.split .row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.lp.split input:not([type="checkbox"], [type="radio"]),
+.lp.split textarea {
+  display: block;
+  width: 100%;
+  height: 56px;
+  margin-top: 8px;
+  padding: 0 18px;
+  border: 2px solid var(--ink);
+  border-radius: 16px;
+  background: #fff;
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+}
+.lp.split textarea {
+  height: auto;
+  min-height: 92px;
+  padding-block: 14px;
+  resize: vertical;
+}
+.lp.split input::placeholder,
+.lp.split textarea::placeholder {
+  color: #35191d99;
+  opacity: 1;
+}
+.lp.split input:not([type="checkbox"], [type="radio"]):focus-visible,
+.lp.split textarea:focus-visible {
+  outline: 3px solid var(--ink);
+  outline-offset: 2px;
+  border-radius: 16px;
+}
+.lp.split .secret {
+  position: relative;
+}
+.lp.split .secret input {
+  padding-right: 60px;
+}
+.lp.split .secret button {
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 48px;
+  height: 48px;
+  display: grid;
+  place-items: center;
+}
+.lp.split .hint {
+  margin-top: 8px;
+  font-size: 15px;
+}
+.lp.split .text {
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  padding: 6px 0;
+}
+.lp.split .wide {
+  width: 100%;
+  height: 58px;
+  justify-content: center;
+  font-size: 20px;
+}
+.lp.split .wide:disabled {
+  background: #5b3036;
+  cursor: wait;
+}
+.lp.split .sheet-in > .wide {
+  margin-top: 30px;
+}
+.lp.split .other {
+  margin-top: 18px;
+}
+
+/* ---- the first-time setup ---- */
+.lp.split .roomy {
+  max-width: 560px;
+}
+.lp.split h1:focus {
+  outline: none;
+}
+.lp.split .count {
+  font-weight: 800;
+  margin-bottom: 26px;
+}
+.lp.split .count i {
+  display: block;
+  height: 8px;
+  margin-top: 10px;
+  border-radius: 9px;
+  background: linear-gradient(var(--ink) 0 0) 0 / calc(var(--at) * 100%) 100%
+    no-repeat #35191d24;
+  transition: background-size 0.5s var(--out);
+}
+.lp.split .pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px 16px;
+}
+.lp.split .more summary {
+  width: fit-content;
+  cursor: pointer;
+  font-weight: 700;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.3em;
+  padding: 6px 0;
+}
+.lp.split .more > div {
+  display: grid;
+  gap: 20px;
+  margin-top: 14px;
+}
+.lp.split fieldset {
+  min-width: 0;
+}
+.lp.split legend {
+  font-weight: 800;
+  margin-bottom: 8px;
+}
+/* choices: the real checkbox or radio is there, just not drawn */
+.lp.split .chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.lp.split .chip {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-height: 46px;
+  padding: 8px 18px;
+  border: 2px solid var(--ink);
+  border-radius: 99px;
+  background: #fff;
+  font-weight: 700;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.lp.split .chip input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.lp.split .chip:has(:checked) {
+  background: var(--ink);
+  color: #fff;
+}
+.lp.split .chip:has(:focus-visible) {
+  outline: 3px solid var(--ink);
+  outline-offset: 3px;
+}
+.lp.split .item {
+  display: grid;
+  gap: 14px;
+  padding: 18px;
+  border-radius: 20px;
+  background: var(--cream);
+}
+.lp.split .add {
+  justify-self: start;
+}
+.lp.split .item .text {
+  justify-self: start;
+}
+.lp.split .nav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 24px;
+  margin-top: 6px;
+}
+.lp.split .nav .btn {
+  height: 58px;
+  min-width: 170px;
+  margin-left: auto;
+  justify-content: center;
+  font-size: 20px;
+}
+.lp.split .nav .btn:disabled {
+  background: #5b3036;
+  cursor: wait;
+}
+
+/* ---- four people to choose from ---- */
+.lp.pick {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+.lp.pick > .top {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px 20px;
+  margin: 26px var(--g) 0;
+}
+.lp.pick .intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 25em);
+  align-items: end;
+  gap: 20px 4vw;
+  padding: calc(var(--u) * 3.4) var(--g) calc(var(--u) * 3.2);
+}
+.lp.pick h1 {
+  font-size: calc(var(--u) * 6);
+}
+.lp.pick .roles {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  min-height: 330px;
+}
+.lp.pick .role {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  gap: 0 12px;
+  padding: calc(var(--u) * 2.2) calc(var(--u) * 2) 0;
+  background: var(--tone);
+  text-align: left;
+  overflow: hidden;
+  transition: opacity 0.25s;
+}
+.lp.pick .role:first-child {
+  padding-left: var(--g);
+}
+.lp.pick .role:focus-visible {
+  outline-offset: -8px;
+  border-radius: 0;
+}
+.lp.pick .name {
+  align-self: center;
+  font: 900 calc(var(--u) * 3.5) / 1 var(--d);
+  letter-spacing: -0.035em;
+}
+.lp.pick .go-in {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--ink);
+  color: #fff;
+  transition: translate 0.25s var(--out);
+}
+.lp.pick .go-in svg {
+  width: 22px;
+}
+.lp.pick .what {
+  grid-column: 1/3;
+  margin-top: 0.6em;
+  min-height: 2.8em;
+  max-width: 20em;
+  font-size: max(15px, 1.25 * var(--u));
+  line-height: 1.4;
+}
+.lp.pick .art {
+  grid-column: 1/3;
+  position: relative;
+  container-type: size;
+  margin: 12px calc(var(--u) * -2) 0;
+}
+.lp.pick .role:first-child .art {
+  margin-left: calc(var(--g) * -1);
+}
+.lp.pick .cast {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  translate: -50% 0;
+  width: min(94cqw, 97cqh / var(--tall));
+}
+.lp.pick .role:disabled {
+  cursor: wait;
+}
+.lp.pick .role:disabled:not(.busy) {
+  opacity: 0.45;
+}
+.lp.pick .spin {
+  animation: lp-spin 0.8s linear infinite;
+}
+@keyframes lp-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+/* pointing at somebody cheers them up */
+.lp.pick .busy .cast img + img,
+.lp.pick .role:focus-visible .cast img + img {
+  visibility: visible;
+  animation: lp-hop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1);
+}
+.lp.pick .busy .cast img.on,
+.lp.pick .role:focus-visible .cast img.on {
+  visibility: hidden;
+}
+@media (hover: hover) {
+  .lp.pick .role:enabled:hover .cast img + img {
+    visibility: visible;
+    animation: lp-hop 0.42s cubic-bezier(0.3, 1.5, 0.5, 1);
+  }
+  .lp.pick .role:enabled:hover .cast img.on {
+    visibility: hidden;
+  }
+  .lp.pick .role:enabled:hover .go-in {
+    translate: 4px 0;
+  }
+}
+
+@media (max-aspect-ratio: 1/1) {
+  .lp.split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .lp.split .side {
+    position: relative;
+    height: clamp(190px, 31svh, 420px);
+  }
+  .lp.split .logo {
+    top: 18px;
+  }
+  .lp.split .says {
+    top: auto;
+    bottom: 26%;
+    max-width: none;
+    white-space: nowrap;
+    font-size: clamp(20px, 5.4vw, 42px);
+    border-radius: 20px;
+    transform-origin: 110% 70%;
+  }
+  .lp.split .says::after {
+    left: calc(100% - 1px);
+    top: 46%;
+    width: 18px;
+    height: 18px;
+    clip-path: polygon(0 0, 100% 100%, 0 100%);
+  }
+  .lp.split .cast {
+    left: auto;
+    right: 3vw;
+    width: min(46vw, 94cqh / var(--tall));
+    translate: none;
+  }
+  .lp.split .desk {
+    align-items: start;
+    padding-block: 30px 40px;
+  }
+  .lp.split h1 {
+    font-size: clamp(34px, 9.4vw, 60px);
+  }
+  .lp.split .lead {
+    font-size: 17px;
+    margin-top: 12px;
+  }
+  .lp.split form {
+    margin-top: 24px;
+    gap: 18px;
+  }
+  .lp.split .nav .btn {
+    order: -1;
+    width: 100%;
+  }
+  .lp.split .nav {
+    justify-content: space-between;
+  }
+  .lp.pick > .top {
+    margin-top: 18px;
+  }
+  .lp.pick .intro {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+    padding-block: calc(var(--u) * 2.4);
+  }
+  .lp.pick h1 {
+    font-size: clamp(32px, 9vw, 72px);
+  }
+  .lp.pick .roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(2, minmax(215px, 1fr));
+  }
+  .lp.pick .role {
+    padding: 14px 14px 0;
+  }
+  .lp.pick .role:nth-child(odd) {
+    padding-left: var(--g);
+  }
+  .lp.pick .role:nth-child(even) {
+    padding-right: var(--g);
+  }
+  .lp.pick .name {
+    font-size: clamp(19px, 5.8vw, 44px);
+    white-space: nowrap;
+  }
+  .lp.pick .go-in {
+    width: 36px;
+    height: 36px;
+  }
+  .lp.pick .what {
+    font-size: max(14px, 1.7 * var(--u));
+    line-height: 1.3;
+    min-height: 2.6em;
+    margin-top: 0.4em;
+  }
+  /* cropped at the chest when the tile is short, so faces stay big */
+  .lp.pick .art {
+    margin: 6px -14px 0;
+  }
+  .lp.pick .role:nth-child(odd) .art {
+    margin-left: calc(var(--g) * -1);
+  }
+  .lp.pick .role:nth-child(even) .art {
+    margin-right: calc(var(--g) * -1);
+  }
+  .lp.pick .cast {
+    --w: clamp(74cqw, 100cqh / var(--tall), 104cqw);
+    width: var(--w);
+    bottom: auto;
+    top: max(0px, 100cqh - var(--w) * var(--tall));
+  }
+}
+@media (max-width: 430px) {
+  .lp.split .pair:not(.tight) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

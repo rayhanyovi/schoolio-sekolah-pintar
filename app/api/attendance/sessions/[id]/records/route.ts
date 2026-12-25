@@ -1,6 +1,13 @@
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { recordAudit } from "@/lib/audit";
 import {
   canTeacherWriteAttendance,
@@ -8,6 +15,7 @@ import {
 } from "@/lib/attendance-policy";
 import { createInAppNotifications } from "@/lib/notification-service";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { AttendanceStatus } from "@prisma/client";
 
 type Params = { params: Promise<{ id: string }> };
@@ -17,6 +25,8 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { id } = await params;
   const parsedRequestBody = await parseJsonRecordBody(request);
@@ -42,8 +52,8 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (!id) {
     return jsonError("VALIDATION_ERROR", "sessionId is required");
   }
-  const session = await prisma.attendanceSession.findUnique({
-    where: { id },
+  const session = await prisma.attendanceSession.findFirst({
+    where: { id, class: { schoolId } },
     select: {
       id: true,
       classId: true,
@@ -55,6 +65,10 @@ export async function POST(request: NextRequest, { params }: Params) {
     },
   });
   if (!session) return jsonError("NOT_FOUND", "Attendance session not found", 404);
+  const referenceError = await rejectForeignReferences(schoolId, {
+    studentIds: records.map((record) => record.studentId),
+  });
+  if (referenceError) return referenceError;
   const overrideReason =
     typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
 

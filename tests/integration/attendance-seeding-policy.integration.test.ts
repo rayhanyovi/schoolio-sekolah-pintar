@@ -48,7 +48,7 @@ describe("POST /api/attendance/sessions/seed - event policy", () => {
     mockedRequireAuth.mockResolvedValue({
       userId: "admin-1",
       role: ROLES.ADMIN,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
     mockedFindActiveYear.mockResolvedValue({ id: "year-active" } as never);
@@ -106,7 +106,7 @@ describe("POST /api/attendance/sessions/seed - event policy", () => {
     mockedRequireAuth.mockResolvedValue({
       userId: "admin-1",
       role: ROLES.ADMIN,
-      schoolId: null,
+      schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
     mockedFindActiveYear.mockResolvedValue({ id: "year-active" } as never);

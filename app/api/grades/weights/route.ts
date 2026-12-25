@@ -1,8 +1,16 @@
 import { NextRequest } from "next/server";
-import { jsonError, jsonOk, parseJsonRecordBody, requireAuth, requireRole } from "@/lib/api";
+import {
+  jsonError,
+  jsonOk,
+  parseJsonRecordBody,
+  requireAuth,
+  requireRole,
+  requireSchoolContext,
+} from "@/lib/api";
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { prisma } from "@/lib/prisma";
 import { ROLES } from "@/lib/constants";
+import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma, Semester } from "@prisma/client";
 
 const toSemester = (value: unknown): Semester | null => {
@@ -25,12 +33,14 @@ export async function GET(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const { searchParams } = new URL(request.url);
   const subjectId = searchParams.get("subjectId");
   const classId = searchParams.get("classId");
   const semesterParam = searchParams.get("semester");
-  const yearScopeResult = await resolveAcademicYearScope(request);
+  const yearScopeResult = await resolveAcademicYearScope(request, { schoolId });
   if (yearScopeResult.error) return yearScopeResult.error;
   const { academicYearId, includeAllAcademicYears } = yearScopeResult.scope;
   if (!includeAllAcademicYears && !academicYearId) {
@@ -41,10 +51,11 @@ export async function GET(request: NextRequest) {
     return jsonError("VALIDATION_ERROR", "semester harus ODD atau EVEN", 400);
   }
 
-  const where: Prisma.GradeWeightWhereInput = {};
+  const where: Prisma.GradeWeightWhereInput = {
+    class: { schoolId, ...(academicYearId ? { academicYearId } : {}) },
+  };
   if (subjectId) where.subjectId = subjectId;
   if (classId) where.classId = classId;
-  if (academicYearId) where.class = { academicYearId };
   if (semester) where.semester = semester;
 
   const rows = await prisma.gradeWeight.findMany({
@@ -79,6 +90,8 @@ export async function PATCH(request: NextRequest) {
   if (auth instanceof Response) return auth;
   const roleError = requireRole(auth, [ROLES.ADMIN]);
   if (roleError) return roleError;
+  const schoolId = requireSchoolContext(auth);
+  if (schoolId instanceof Response) return schoolId;
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -122,6 +135,12 @@ export async function PATCH(request: NextRequest) {
       400
     );
   }
+
+  const referenceError = await rejectForeignReferences(schoolId, {
+    subjectIds: [body.subjectId],
+    classIds: [body.classId],
+  });
+  if (referenceError) return referenceError;
 
   const row = await prisma.gradeWeight.upsert({
     where: {
