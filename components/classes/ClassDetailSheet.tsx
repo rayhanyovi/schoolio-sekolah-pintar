@@ -1,10 +1,10 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { listClassStudents } from "@/lib/handlers/classes";
-import { ClassSummary, StudentSummary } from "@/lib/schemas";
-import { useToast } from "@/hooks/use-toast";
+import type { ClassSummary } from "@/lib/schemas";
+import { getErrorMessage } from "@/lib/utils";
 
 interface ClassDetailSheetProps {
   open: boolean;
@@ -13,40 +13,12 @@ interface ClassDetailSheetProps {
 }
 
 export function ClassDetailSheet({ open, onOpenChange, classData }: ClassDetailSheetProps) {
-  const { toast } = useToast();
-  const [students, setStudents] = useState<StudentSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(false);
-  const classId = classData?.id;
-
-  useEffect(() => {
-    if (!open || !classId) return;
-    let isActive = true;
-    const timer = setTimeout(() => {
-      if (!isActive) return;
-      setIsLoading(true);
-      setStudents([]);
-      listClassStudents(classId)
-        .then((data) => {
-          if (isActive) setStudents(data);
-        })
-        .catch((error) => {
-          if (!isActive) return;
-          setStudents([]);
-          toast({
-            title: "Gagal memuat siswa",
-            description: error instanceof Error ? error.message : "Terjadi kesalahan",
-          });
-        })
-        .finally(() => {
-          if (isActive) setIsLoading(false);
-        });
-    }, 0);
-
-    return () => {
-      isActive = false;
-      clearTimeout(timer);
-    };
-  }, [classId, open, toast]);
+  const { data: students = [], error, isPending: isLoading } = useQuery({
+    queryKey: ["class-students", classData?.id],
+    queryFn: () => listClassStudents(classData!.id),
+    enabled: open && Boolean(classData),
+    staleTime: 0,
+  });
 
   if (!classData) return null;
 
@@ -72,12 +44,18 @@ export function ClassDetailSheet({ open, onOpenChange, classData }: ClassDetailS
           <h3 className="font-display text-lg font-bold">
             {classData.studentCount} siswa
           </h3>
-          <p className="text-sm text-muted-foreground">
-            {classData.maleCount} laki-laki, {classData.femaleCount} perempuan
-          </p>
+          {classData.maleCount + classData.femaleCount > 0 && (
+            <p className="text-sm text-muted-foreground">
+              {classData.maleCount} laki-laki, {classData.femaleCount} perempuan
+            </p>
+          )}
           {isLoading ? (
             <p className="py-6 text-muted-foreground" aria-live="polite">
               Memuat data siswa…
+            </p>
+          ) : error ? (
+            <p role="alert" className="py-6 text-destructive">
+              {getErrorMessage(error, "Daftar siswa belum bisa dimuat.")}
             </p>
           ) : students.length > 0 ? (
             <ol className="mt-3">

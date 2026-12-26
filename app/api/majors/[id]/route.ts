@@ -26,7 +26,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (!id) return jsonError("VALIDATION_ERROR", "id is required");
 
   const row = await prisma.major.findFirst({ where: { id, schoolId } });
-  if (!row) return jsonError("NOT_FOUND", "Major not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Jurusan tidak ditemukan", 404);
 
   return jsonOk(row);
 }
@@ -49,7 +49,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
     select: { id: true, code: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Major not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Jurusan tidak ditemukan", 404);
   const code =
     typeof body?.code === "string" && body.code.trim()
       ? body.code.trim().toUpperCase()
@@ -104,7 +104,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
     select: { code: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Major not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Jurusan tidak ditemukan", 404);
   const refused = await removeMajor(id, existing.code, schoolId);
   if (refused) return refused;
   return jsonOk({ id });

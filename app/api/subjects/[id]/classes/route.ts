@@ -25,14 +25,14 @@ export async function PUT(request: Request, { params }: Params) {
   const body = parsedRequestBody;
   const classIds: string[] = body?.classIds ?? [];
   if (!Array.isArray(classIds)) {
-    return jsonError("VALIDATION_ERROR", "classIds array is required");
+    return jsonError("VALIDATION_ERROR", "Pilih kelasnya dulu");
   }
   const subject = await prisma.subject.findFirst({
     where: { id: routeParams.id, schoolId },
     select: { id: true },
   });
   if (!subject) {
-    return jsonError("NOT_FOUND", "Subject not found", 404);
+    return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
   }
   if (classIds.length) {
     const classCount = await prisma.class.count({

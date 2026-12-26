@@ -46,7 +46,7 @@ export async function POST(request: NextRequest) {
   const body = parsedRequestBody;
   const rawCode = typeof body?.code === "string" ? body.code.trim() : "";
   if (!rawCode) {
-    return jsonError("VALIDATION_ERROR", "code is required");
+    return jsonError("VALIDATION_ERROR", "Kode wajib diisi");
   }
 
   const code = rawCode.toUpperCase();

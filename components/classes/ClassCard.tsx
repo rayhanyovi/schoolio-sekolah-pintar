@@ -5,7 +5,8 @@ import type { ClassSummary } from "@/lib/schemas";
 
 interface ClassCardProps {
   classData: ClassSummary;
-  onEdit: (classData: ClassSummary) => void;
+  /** Kosong untuk yang hanya boleh melihat. */
+  onEdit?: (classData: ClassSummary) => void;
   onDelete: (id: string) => void;
   onViewDetails: (classData: ClassSummary) => void;
 }
@@ -27,14 +28,16 @@ export function ClassCard({
     >
       <span className="count">
         <b>{classData.studentCount} siswa</b>
-        {classData.maleCount} laki-laki, {classData.femaleCount} perempuan
+        {/* Jenis kelamin boleh kosong; "0 laki-laki" akan terbaca salah. */}
+        {classData.maleCount + classData.femaleCount > 0 &&
+          `${classData.maleCount} laki-laki, ${classData.femaleCount} perempuan`}
       </span>
       <RowMenu
         about={classData.name}
         actions={[
           { label: "Lihat", onSelect: () => onViewDetails(classData) },
-          { label: "Ubah", onSelect: () => onEdit(classData) },
-          {
+          onEdit && { label: "Ubah", onSelect: () => onEdit(classData) },
+          onEdit && {
             label: "Hapus",
             onSelect: () => onDelete(classData.id),
             danger: true,

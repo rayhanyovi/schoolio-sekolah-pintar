@@ -36,7 +36,7 @@ export async function GET(request: Request, { params }: Params) {
     select: { id: true },
   });
   if (!classRow) {
-    return jsonError("NOT_FOUND", "Class not found", 404);
+    return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
   }
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
@@ -89,14 +89,14 @@ export async function PUT(request: Request, { params }: Params) {
   const body = parsedRequestBody;
   const subjectIds: string[] = body?.subjectIds ?? [];
   if (!Array.isArray(subjectIds)) {
-    return jsonError("VALIDATION_ERROR", "subjectIds array is required");
+    return jsonError("VALIDATION_ERROR", "Pilih mata pelajarannya dulu");
   }
   const classRow = await prisma.class.findFirst({
     where: { id: routeParams.id, schoolId },
     select: { id: true },
   });
   if (!classRow) {
-    return jsonError("NOT_FOUND", "Class not found", 404);
+    return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
   }
   if (subjectIds.length) {
     const availableSubjects = await prisma.subject.count({

@@ -40,7 +40,7 @@ export default function Subjects() {
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [formDialogOpen, setFormDialogOpen] = useState(false);
-  const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  const [assigning, setAssigning] = useState<SubjectSummary | null>(null);
   const [selectedSubject, setSelectedSubject] = useState<SubjectSummary | null>(null);
 
   useEffect(() => {
@@ -67,7 +67,8 @@ export default function Subjects() {
       } catch (error) {
         if (!isActive) return;
         toast({
-          title: "Gagal memuat data",
+          title: "Data belum bisa dimuat",
+          variant: "destructive",
           description: error instanceof Error ? error.message : "Terjadi kesalahan",
         });
       } finally {
@@ -102,35 +103,33 @@ export default function Subjects() {
       majorIds: data.appliesToAllMajors ? [] : data.majorIds,
     };
 
-    try {
-      if (selectedSubject) {
-        const updated = await updateSubject(selectedSubject.id, payload);
-        setSubjects((prev) =>
-          prev.map((s) => (s.id === updated.id ? updated : s))
-        );
-        toast({ title: "Berhasil", description: "Mata pelajaran berhasil diperbarui" });
-      } else {
-        const created = await createSubject(payload);
-        setSubjects((prev) => [...prev, created]);
-        toast({ title: "Berhasil", description: "Mata pelajaran baru berhasil ditambahkan" });
-      }
-      setSelectedSubject(null);
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan mata pelajaran",
-        description: error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
+    if (selectedSubject) {
+      const updated = await updateSubject(selectedSubject.id, payload);
+      setSubjects((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    } else {
+      const created = await createSubject(payload);
+      setSubjects((prev) =>
+        [...prev, created].sort((x, y) => x.name.localeCompare(y.name)),
+      );
     }
+    toast({
+      title: selectedSubject
+        ? "Mata pelajaran diperbarui"
+        : "Mata pelajaran ditambahkan",
+    });
   };
 
   const handleDelete = async (id: string) => {
     try {
       await deleteSubject(id);
       setSubjects((prev) => prev.filter((s) => s.id !== id));
-      toast({ title: "Berhasil", description: "Mata pelajaran berhasil dihapus" });
+      toast({ title: "Mata pelajaran dihapus" });
     } catch (error) {
       toast({
-        title: "Gagal menghapus mata pelajaran",
+        title: "Mata pelajaran belum terhapus",
+        variant: "destructive",
         description: error instanceof Error ? error.message : "Terjadi kesalahan",
       });
     }
@@ -142,26 +141,17 @@ export default function Subjects() {
   };
 
   const handleAssignTeachers = async (teacherIds: string[]) => {
-    if (selectedSubject) {
-      try {
-        await setSubjectTeachers(selectedSubject.id, teacherIds);
-        const assignedTeachers = teachers.filter((teacher) =>
-          teacherIds.includes(teacher.id)
-        );
-        setSubjects((prev) =>
-          prev.map((s) =>
-            s.id === selectedSubject.id ? { ...s, teachers: assignedTeachers } : s
-          )
-        );
-        toast({ title: "Berhasil", description: "Guru berhasil di-assign" });
-      } catch (error) {
-        toast({
-          title: "Gagal assign guru",
-          description: error instanceof Error ? error.message : "Terjadi kesalahan",
-        });
-      }
-    }
-    setSelectedSubject(null);
+    if (!assigning) return;
+    await setSubjectTeachers(assigning.id, teacherIds);
+    const assigned = teachers.filter((teacher) =>
+      teacherIds.includes(teacher.id),
+    );
+    setSubjects((prev) =>
+      prev.map((item) =>
+        item.id === assigning.id ? { ...item, teachers: assigned } : item,
+      ),
+    );
+    toast({ title: `Guru ${assigning.name} disimpan` });
   };
 
   const isAdmin = role === "ADMIN";
@@ -173,7 +163,7 @@ export default function Subjects() {
         {isAdmin && (
           <Button onClick={() => { setSelectedSubject(null); setFormDialogOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" />
-            Tambah Mata Pelajaran
+            Tambah mata pelajaran
           </Button>
         )}
       </PageHead>
@@ -193,7 +183,7 @@ export default function Subjects() {
       </div>
 
       {/* Tabs by Category */}
-      <Tabs defaultValue="all" onValueChange={setSelectedCategory}>
+      <Tabs value={selectedCategory} onValueChange={setSelectedCategory}>
         <TabsList>
           <TabsTrigger value="all">Semua</TabsTrigger>
           {Object.entries(SUBJECT_CATEGORIES).map(([key, label]) => (
@@ -211,14 +201,17 @@ export default function Subjects() {
                   <SubjectCard
                     key={subject.id}
                     subject={subject}
-                    onEdit={handleEdit}
+                    onEdit={isAdmin ? handleEdit : undefined}
+                    onAssign={setAssigning}
                     onDelete={handleDelete}
                   />
                 ))}
               </List>
               {filteredSubjects.length === 0 && (
                 <div className="text-center py-12 text-muted-foreground">
-                  Tidak ada mata pelajaran ditemukan
+                  {subjects.length
+                    ? "Tidak ada mata pelajaran yang cocok."
+                    : "Belum ada mata pelajaran."}
                 </div>
               )}
             </>
@@ -235,11 +228,10 @@ export default function Subjects() {
         onSubmit={handleSubmit}
       />
       <AssignTeacherDialog
-        open={assignDialogOpen}
-        onOpenChange={setAssignDialogOpen}
-        currentTeacherIds={selectedSubject?.teachers.map(t => t.id) || []}
+        subject={assigning}
         teachers={teachers}
         onSubmit={handleAssignTeachers}
+        onClose={() => setAssigning(null)}
       />
     </div>
   );

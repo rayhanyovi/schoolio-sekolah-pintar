@@ -6,11 +6,18 @@ import type { SubjectSummary } from "@/lib/schemas";
 
 interface SubjectCardProps {
   subject: SubjectSummary;
-  onEdit: (subject: SubjectSummary) => void;
+  /** Kosong untuk yang hanya boleh melihat. */
+  onEdit?: (subject: SubjectSummary) => void;
+  onAssign: (subject: SubjectSummary) => void;
   onDelete: (id: string) => void;
 }
 
-export function SubjectCard({ subject, onEdit, onDelete }: SubjectCardProps) {
+export function SubjectCard({
+  subject,
+  onEdit,
+  onAssign,
+  onDelete,
+}: SubjectCardProps) {
   const majors = subject.appliesToAllMajors
     ? "semua jurusan"
     : subject.majorCodes.length > 0
@@ -34,8 +41,12 @@ export function SubjectCard({ subject, onEdit, onDelete }: SubjectCardProps) {
       <RowMenu
         about={subject.name}
         actions={[
-          { label: "Ubah", onSelect: () => onEdit(subject) },
-          {
+          onEdit && { label: "Ubah", onSelect: () => onEdit(subject) },
+          onEdit && {
+            label: "Atur guru",
+            onSelect: () => onAssign(subject),
+          },
+          onEdit && {
             label: "Hapus",
             onSelect: () => onDelete(subject.id),
             danger: true,

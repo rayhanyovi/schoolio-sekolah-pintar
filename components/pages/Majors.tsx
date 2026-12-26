@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FormFooter } from "@/components/ui/form-footer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -24,6 +25,8 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { useFrozen } from "@/hooks/use-frozen";
+import { useSave } from "@/hooks/use-save";
 import { useRoleContext } from "@/hooks/useRoleContext";
 import { listClasses } from "@/lib/handlers/classes";
 import {
@@ -35,12 +38,10 @@ import {
   updateMajor,
 } from "@/lib/handlers/majors";
 import { listTeachers } from "@/lib/handlers/users";
+import { getErrorMessage as reason } from "@/lib/utils";
 import type { ClassSummary, MajorSummary, UserSummary } from "@/lib/schemas";
 
 type Draft = { id: string | null; code: string; name: string; description: string };
-
-const reason = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message : fallback;
 
 function TeacherPicker({
   teachers,
@@ -54,17 +55,7 @@ function TeacherPicker({
   onClose: () => void;
 }) {
   const [chosen, setChosen] = useState(current);
-  const [isSaving, setIsSaving] = useState(false);
-
-  const save = async () => {
-    setIsSaving(true);
-    try {
-      await onSave(chosen);
-    } catch (error) {
-      toast.error(reason(error, "Guru jurusan belum tersimpan"));
-      setIsSaving(false);
-    }
-  };
+  const { isSaving, problem, save } = useSave("Guru jurusan belum tersimpan.");
 
   return (
     <>
@@ -91,11 +82,14 @@ function TeacherPicker({
           <p className="py-3 text-muted-foreground">Belum ada guru.</p>
         )}
       </ScrollArea>
+      <p role="alert" className="text-destructive empty:hidden">
+        {problem}
+      </p>
       <DialogFooter className="gap-2 sm:space-x-0">
         <Button variant="outline" onClick={onClose}>
           Batal
         </Button>
-        <Button onClick={() => void save()} disabled={isSaving}>
+        <Button onClick={() => void save(() => onSave(chosen))} disabled={isSaving}>
           Simpan
         </Button>
       </DialogFooter>
@@ -112,10 +106,11 @@ export default function Majors() {
   const [teachersOf, setTeachersOf] = useState<Record<string, UserSummary[]>>({});
   const [isLoading, setIsLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [problem, setProblem] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
-  const [open, setOpen] = useState<MajorSummary | null>(null);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [assigning, setAssigning] = useState<MajorSummary | null>(null);
+  const opened = majors.find((item) => item.id === openId) ?? null;
+  const open = useFrozen(opened !== null, opened);
+  const shownAssigning = useFrozen(assigning !== null, assigning);
 
   const load = useCallback(async () => {
     try {
@@ -149,34 +144,13 @@ export default function Majors() {
       (item) => item.major?.toUpperCase() === major.code.toUpperCase(),
     );
 
-  const startDraft = (next: Draft) => {
-    setProblem("");
-    setDraft(next);
-  };
-
-  const save = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!draft) return;
-    const code = draft.code.trim().toUpperCase();
-    const name = draft.name.trim();
-    if (!code || !name) {
-      setProblem("Nama dan singkatannya wajib diisi.");
-      return;
-    }
-    const payload = { code, name, description: draft.description.trim() };
-    setProblem("");
-    setIsSaving(true);
-    try {
-      if (draft.id) await updateMajor(draft.id, payload);
-      else await createMajor(payload);
-      setDraft(null);
-      toast.success(draft.id ? "Jurusan diperbarui" : "Jurusan ditambahkan");
-      await load();
-    } catch (error) {
-      setProblem(reason(error, "Jurusan belum tersimpan."));
-    } finally {
-      setIsSaving(false);
-    }
+  const save = async (next: Draft) => {
+    const { id, ...payload } = next;
+    if (id) await updateMajor(id, payload);
+    else await createMajor(payload);
+    setDraft(null);
+    toast.success(id ? "Jurusan diperbarui" : "Jurusan ditambahkan");
+    await load();
   };
 
   const remove = async (major: MajorSummary) => {
@@ -204,7 +178,7 @@ export default function Majors() {
       >
         <Button
           onClick={() =>
-            startDraft({ id: null, code: "", name: "", description: "" })
+            setDraft({ id: null, code: "", name: "", description: "" })
           }
         >
           Tambah jurusan
@@ -220,7 +194,7 @@ export default function Majors() {
               <Row
                 key={major.id}
                 title={major.name}
-                onOpen={() => setOpen(major)}
+                onOpen={() => setOpenId(major.id)}
                 detail={[
                   major.code,
                   `${teachersOf[major.id]?.length ?? 0} guru`,
@@ -237,7 +211,7 @@ export default function Majors() {
                     {
                       label: "Ubah",
                       onSelect: () =>
-                        startDraft({
+                        setDraft({
                           id: major.id,
                           code: major.code,
                           name: major.name,
@@ -264,7 +238,7 @@ export default function Majors() {
         </List>
       )}
 
-      <Sheet open={open !== null} onOpenChange={(next) => !next && setOpen(null)}>
+      <Sheet open={opened !== null} onOpenChange={(next) => !next && setOpenId(null)}>
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle>{open?.name}</SheetTitle>
@@ -317,76 +291,11 @@ export default function Majors() {
         </SheetContent>
       </Sheet>
 
-      <Dialog open={draft !== null} onOpenChange={(next) => !next && setDraft(null)}>
-        <DialogContent className="sm:max-w-md">
-          <DialogHeader>
-            <DialogTitle>
-              {draft?.id ? "Ubah jurusan" : "Tambah jurusan"}
-            </DialogTitle>
-            <DialogDescription>
-              {draft?.id
-                ? "Kelas di jurusan ini ikut memakai singkatan yang baru."
-                : "Jurusan ini jadi pilihan saat membuat kelas."}
-            </DialogDescription>
-          </DialogHeader>
-          {draft && (
-            <form onSubmit={save} noValidate className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="major-name">Nama</Label>
-                <Input
-                  id="major-name"
-                  value={draft.name}
-                  placeholder="Contoh: Rekayasa Perangkat Lunak"
-                  autoComplete="off"
-                  onChange={(event) =>
-                    setDraft({ ...draft, name: event.target.value })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="major-code">Singkatan</Label>
-                <Input
-                  id="major-code"
-                  className="max-w-40 uppercase placeholder:normal-case"
-                  value={draft.code}
-                  maxLength={10}
-                  placeholder="Contoh: RPL"
-                  autoComplete="off"
-                  onChange={(event) =>
-                    setDraft({ ...draft, code: event.target.value })
-                  }
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="major-description">Keterangan (boleh kosong)</Label>
-                <Input
-                  id="major-description"
-                  value={draft.description}
-                  autoComplete="off"
-                  onChange={(event) =>
-                    setDraft({ ...draft, description: event.target.value })
-                  }
-                />
-              </div>
-              <p role="alert" className="text-destructive empty:hidden">
-                {problem}
-              </p>
-              <DialogFooter className="gap-2 sm:space-x-0">
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setDraft(null)}
-                >
-                  Batal
-                </Button>
-                <Button type="submit" disabled={isSaving}>
-                  Simpan
-                </Button>
-              </DialogFooter>
-            </form>
-          )}
-        </DialogContent>
-      </Dialog>
+      <MajorFormDialog
+        draft={draft}
+        onSave={save}
+        onClose={() => setDraft(null)}
+      />
 
       <Dialog
         open={assigning !== null}
@@ -394,18 +303,18 @@ export default function Majors() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Guru {assigning?.name}</DialogTitle>
+            <DialogTitle>Guru {shownAssigning?.name}</DialogTitle>
             <DialogDescription>
               Satu guru boleh ada di beberapa jurusan.
             </DialogDescription>
           </DialogHeader>
-          {assigning && (
+          {shownAssigning && (
             <TeacherPicker
-              key={assigning.id}
+              key={shownAssigning.id}
               teachers={teachers}
-              current={(teachersOf[assigning.id] ?? []).map((item) => item.id)}
+              current={(teachersOf[shownAssigning.id] ?? []).map((item) => item.id)}
               onSave={async (ids) => {
-                await setMajorTeachers(assigning.id, ids);
+                await setMajorTeachers(shownAssigning.id, ids);
                 setAssigning(null);
                 toast.success("Guru jurusan disimpan");
                 await load();
@@ -416,5 +325,109 @@ export default function Majors() {
         </DialogContent>
       </Dialog>
     </div>
+  );
+}
+
+function MajorFormDialog({
+  draft: current,
+  onSave,
+  onClose,
+}: {
+  /** Null while it is closed. */
+  draft: Draft | null;
+  /** Rejects with the reason when it could not be saved. */
+  onSave: (draft: Draft) => Promise<void>;
+  onClose: () => void;
+}) {
+  const isOpen = current !== null;
+  const draft = useFrozen(isOpen, current);
+  return (
+    <Dialog open={isOpen} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>
+            {draft?.id ? "Ubah jurusan" : "Tambah jurusan"}
+          </DialogTitle>
+          <DialogDescription>
+            {draft?.id
+              ? "Kelas di jurusan ini ikut memakai singkatan yang baru."
+              : "Jurusan ini jadi pilihan saat membuat kelas."}
+          </DialogDescription>
+        </DialogHeader>
+        {draft && (
+          <MajorForm start={draft} onSave={onSave} onClose={onClose} />
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function MajorForm({
+  start,
+  onSave,
+  onClose,
+}: {
+  start: Draft;
+  onSave: (draft: Draft) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [draft, setDraft] = useState(start);
+  const { isSaving, problem, setProblem, save } = useSave(
+    "Jurusan belum tersimpan.",
+  );
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const code = draft.code.trim().toUpperCase();
+    const name = draft.name.trim();
+    if (!code || !name) {
+      setProblem("Nama dan singkatannya wajib diisi.");
+      return;
+    }
+    void save(() =>
+      onSave({
+        id: draft.id,
+        code,
+        name,
+        description: draft.description.trim(),
+      }),
+    );
+  };
+  return (
+    <form onSubmit={submit} noValidate className="space-y-4">
+      <div className="space-y-2">
+        <Label htmlFor="major-name">Nama</Label>
+        <Input
+          id="major-name"
+          value={draft.name}
+          placeholder="Contoh: Rekayasa Perangkat Lunak"
+          autoComplete="off"
+          onChange={(event) => setDraft({ ...draft, name: event.target.value })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="major-code">Singkatan</Label>
+        <Input
+          id="major-code"
+          className="max-w-40 uppercase placeholder:normal-case"
+          value={draft.code}
+          maxLength={10}
+          placeholder="Contoh: RPL"
+          autoComplete="off"
+          onChange={(event) => setDraft({ ...draft, code: event.target.value })}
+        />
+      </div>
+      <div className="space-y-2">
+        <Label htmlFor="major-description">Keterangan (boleh kosong)</Label>
+        <Input
+          id="major-description"
+          value={draft.description}
+          autoComplete="off"
+          onChange={(event) =>
+            setDraft({ ...draft, description: event.target.value })
+          }
+        />
+      </div>
+      <FormFooter problem={problem} isSaving={isSaving} onCancel={onClose} />
+    </form>
   );
 }

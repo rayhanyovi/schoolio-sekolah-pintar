@@ -33,7 +33,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   const allowed = await canViewStudent(auth, studentId);
   if (!allowed) {
-    return jsonError("FORBIDDEN", "Student access out of scope", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak punya akses ke siswa ini", 403);
   }
 
   const rows = await prisma.studentClassEnrollment.findMany({

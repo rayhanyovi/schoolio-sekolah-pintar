@@ -67,7 +67,8 @@ export default function Classes() {
       } catch (error) {
         if (!isActive) return;
         toast({
-          title: "Gagal memuat data",
+          title: "Data belum bisa dimuat",
+          variant: "destructive",
           description:
             error instanceof Error ? error.message : "Terjadi kesalahan",
         });
@@ -113,42 +114,30 @@ export default function Classes() {
       major: data.major || null,
       section: data.section,
       homeroomTeacherId: data.homeroomTeacherId || null,
-      academicYear: data.academicYear || null,
     };
-
-    try {
-      if (selectedClass) {
-        const updated = await updateClass(selectedClass.id, payload);
-        setClasses((prev) =>
-          prev.map((c) => (c.id === updated.id ? updated : c)),
-        );
-        toast({ title: "Berhasil", description: "Kelas berhasil diperbarui" });
-      } else {
-        const created = await createClass(payload);
-        setClasses((prev) => [...prev, created]);
-        toast({
-          title: "Berhasil",
-          description: "Kelas baru berhasil ditambahkan",
-        });
-      }
-      setSelectedClass(null);
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan kelas",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
+    if (selectedClass) {
+      const updated = await updateClass(selectedClass.id, payload);
+      setClasses((prev) =>
+        prev.map((item) => (item.id === updated.id ? updated : item)),
+      );
+    } else {
+      const created = await createClass(payload);
+      setClasses((prev) =>
+        [...prev, created].sort((x, y) => x.name.localeCompare(y.name)),
+      );
     }
+    toast({ title: selectedClass ? "Kelas diperbarui" : "Kelas ditambahkan" });
   };
 
   const handleDelete = async (id: string) => {
     try {
       await deleteClass(id);
       setClasses((prev) => prev.filter((c) => c.id !== id));
-      toast({ title: "Berhasil", description: "Kelas berhasil dihapus" });
+      toast({ title: "Kelas dihapus" });
     } catch (error) {
       toast({
-        title: "Gagal menghapus kelas",
+        title: "Kelas belum terhapus",
+        variant: "destructive",
         description:
           error instanceof Error ? error.message : "Terjadi kesalahan",
       });
@@ -182,7 +171,7 @@ export default function Classes() {
             }}
           >
             <Plus className="h-4 w-4 mr-2" />
-            Tambah Kelas
+            Tambah kelas
           </Button>
         )}
       </PageHead>
@@ -202,7 +191,7 @@ export default function Classes() {
       </div>
 
       {/* Tabs by Grade */}
-      <Tabs defaultValue="all" onValueChange={setSelectedGrade}>
+      <Tabs value={selectedGrade} onValueChange={setSelectedGrade}>
         {isLoading ? (
           <TabsSkeleton />
         ) : (
@@ -226,7 +215,7 @@ export default function Classes() {
                   <ClassCard
                     key={classData.id}
                     classData={classData}
-                    onEdit={handleEdit}
+                    onEdit={isAdmin ? handleEdit : undefined}
                     onDelete={handleDelete}
                     onViewDetails={handleViewDetails}
                   />
@@ -234,7 +223,9 @@ export default function Classes() {
               </List>
               {filteredClasses.length === 0 && (
                 <div className="text-center py-12 text-muted-foreground">
-                  Tidak ada kelas ditemukan
+                  {classes.length
+                    ? "Tidak ada kelas yang cocok."
+                    : "Belum ada kelas di tahun ajaran ini."}
                 </div>
               )}
             </>

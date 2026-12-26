@@ -96,7 +96,7 @@ export async function POST(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.name || !body?.code || !body?.category) {
-    return jsonError("VALIDATION_ERROR", "name, code, and category are required");
+    return jsonError("VALIDATION_ERROR", "Nama, kode, dan kategori wajib diisi");
   }
 
   const teacherIds: string[] = body.teacherIds ?? [];

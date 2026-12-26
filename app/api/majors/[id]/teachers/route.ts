@@ -33,7 +33,7 @@ export async function GET(request: Request, { params }: Params) {
     where: { id, schoolId },
     select: { id: true },
   });
-  if (!major) return jsonError("NOT_FOUND", "Major not found", 404);
+  if (!major) return jsonError("NOT_FOUND", "Jurusan tidak ditemukan", 404);
 
   const rows = await prisma.majorTeacher.findMany({
     where: { majorId: id, major: { schoolId } },
@@ -60,13 +60,13 @@ export async function PUT(request: Request, { params }: Params) {
   const body = parsedRequestBody;
   const teacherIds: string[] = body?.teacherIds ?? [];
   if (!Array.isArray(teacherIds)) {
-    return jsonError("VALIDATION_ERROR", "teacherIds array is required");
+    return jsonError("VALIDATION_ERROR", "Pilih gurunya dulu");
   }
   const major = await prisma.major.findFirst({
     where: { id, schoolId },
     select: { id: true },
   });
-  if (!major) return jsonError("NOT_FOUND", "Major not found", 404);
+  if (!major) return jsonError("NOT_FOUND", "Jurusan tidak ditemukan", 404);
   if (teacherIds.length) {
     const teacherCount = await prisma.user.count({
       where: {

@@ -127,8 +127,12 @@ export default function Analytics() {
       <PageHead
         title="Laporan"
         facts={[
-          `Kehadiran ${percent(attendanceRate)}`,
-          `rata-rata nilai ${decimal(weightedAverage)}`,
+          attendanceTotal
+            ? `Kehadiran ${percent(attendanceRate)}`
+            : "Belum ada absensi",
+          gradeData.length
+            ? `rata-rata nilai ${decimal(weightedAverage)}`
+            : "belum ada nilai",
         ]}
         isLoading={isLoading}
       />
@@ -166,7 +170,10 @@ export default function Analytics() {
           <div className="space-y-6">
             <section>
               <h2 className="mb-3 font-display text-lg font-bold">Kehadiran</h2>
-              <List>
+              {!attendanceTotal && (
+                <p className="text-muted-foreground">Belum ada absensi.</p>
+              )}
+              {attendanceTotal > 0 && <List>
                 {(["PRESENT", "SICK", "PERMIT", "ABSENT"] as const).map(
                   (status) => (
                     <Row
@@ -180,15 +187,13 @@ export default function Analytics() {
                     >
                       <b className="score">
                         {percent(
-                          attendanceTotal
-                            ? (attendanceCounts[status] / attendanceTotal) * 100
-                            : 0,
+                          (attendanceCounts[status] / attendanceTotal) * 100,
                         )}
                       </b>
                     </Row>
                   ),
                 )}
-              </List>
+              </List>}
             </section>
             <section>
               <h2 className="mb-3 font-display text-lg font-bold">
@@ -197,12 +202,16 @@ export default function Analytics() {
               <List>
                 <Row
                   title="Siswa"
-                  detail={[
-                    `${genderCounts.MALE} laki-laki`,
-                    `${genderCounts.FEMALE} perempuan`,
-                    genderCounts.UNKNOWN > 0 &&
-                      `${genderCounts.UNKNOWN} belum diisi`,
-                  ]}
+                  detail={
+                    genderCounts.MALE + genderCounts.FEMALE > 0
+                      ? [
+                          `${genderCounts.MALE} laki-laki`,
+                          `${genderCounts.FEMALE} perempuan`,
+                          genderCounts.UNKNOWN > 0 &&
+                            `${genderCounts.UNKNOWN} belum diisi`,
+                        ]
+                      : []
+                  }
                 >
                   <b className="score">{overview?.totalStudents ?? 0}</b>
                 </Row>

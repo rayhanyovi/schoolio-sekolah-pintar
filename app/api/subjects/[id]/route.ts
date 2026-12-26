@@ -46,7 +46,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockSubjects.find((row) => row.id === routeParams.id);
-    if (!item) return jsonError("NOT_FOUND", "Subject not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
     return jsonOk(item);
   }
 
@@ -58,7 +58,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       majors: { include: { major: { select: { id: true, code: true } } } },
     },
   });
-  if (!row) return jsonError("NOT_FOUND", "Subject not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
 
   const data = {
     id: row.id,
@@ -98,7 +98,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     select: { id: true, appliesToAllMajors: true },
   });
   if (!existingSubject) {
-    return jsonError("NOT_FOUND", "Subject not found", 404);
+    return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
   }
   if (Array.isArray(body.teacherIds) && body.teacherIds.length) {
     const teacherCount = await prisma.user.count({
@@ -209,7 +209,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       majors: { include: { major: { select: { id: true, code: true } } } },
     },
   });
-  if (!finalSubject) return jsonError("NOT_FOUND", "Subject not found", 404);
+  if (!finalSubject) return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
 
   const data = {
     id: finalSubject.id,
@@ -250,7 +250,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     select: { id: true },
   });
   if (!existingSubject) {
-    return jsonError("NOT_FOUND", "Subject not found", 404);
+    return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
   }
   const refused = await removeSubject(routeParams.id);
   if (refused) return refused;
