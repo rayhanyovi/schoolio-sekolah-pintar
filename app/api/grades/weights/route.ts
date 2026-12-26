@@ -116,17 +116,30 @@ export async function PATCH(request: NextRequest) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  if (!body?.subjectId || !body?.classId || !body?.semester) {
+  if (!body?.subjectId || !body?.classId) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Mata pelajaran, kelas, dan semester wajib diisi",
+      "Mata pelajaran dan kelas wajib diisi",
       400
     );
   }
 
-  const semester = toSemester(body.semester);
+  // Kelas selalu milik satu semester, jadi semesternya boleh tidak disebut.
+  const semester = toSemester(
+    body.semester ??
+      (
+        await prisma.class.findFirst({
+          where: { id: body.classId, schoolId },
+          select: { academicYear: { select: { semester: true } } },
+        })
+      )?.academicYear?.semester
+  );
   if (!semester) {
-    return jsonError("VALIDATION_ERROR", "semester harus ODD atau EVEN", 400);
+    return jsonError(
+      "VALIDATION_ERROR",
+      "Kelas ini belum punya tahun ajaran, jadi bobotnya belum bisa disimpan.",
+      400
+    );
   }
 
   const homeworkWeight = toWeight(body.homeworkWeight);
@@ -141,7 +154,7 @@ export async function PATCH(request: NextRequest) {
   ) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Semua bobot harus bilangan bulat >= 0",
+      "Bobot harus angka bulat, paling kecil 0.",
       400
     );
   }

@@ -39,7 +39,7 @@ export type DayOfWeek = keyof typeof DAYS_OF_WEEK;
 
 export const ATTENDANCE_STATUS = {
   PRESENT: "Hadir",
-  ABSENT: "Tidak Hadir",
+  ABSENT: "Tidak hadir",
   SICK: "Sakit",
   PERMIT: "Izin",
 } as const;
@@ -47,7 +47,7 @@ export const ATTENDANCE_STATUS = {
 export type AttendanceStatus = keyof typeof ATTENDANCE_STATUS;
 
 export const ASSIGNMENT_TYPES = {
-  MCQ: "Pilihan Ganda",
+  MCQ: "Pilihan ganda",
   FILE: "Unggah berkas",
   ESSAY: "Esai",
 } as const;

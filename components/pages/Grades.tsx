@@ -1,14 +1,32 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import Link from "next/link";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { ROLES } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import { Card, CardContent } from "@/components/ui/card";
+import { score } from "@/components/grades/ReportCard";
+import { WeightsDialog } from "@/components/grades/WeightsDialog";
+import { Button } from "@/components/ui/button";
 import { List, Row } from "@/components/dash/List";
+import { SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useToast } from "@/hooks/use-toast";
+import {
+  COMPONENTS,
+  COMPONENT_LABEL,
+  gradeOf,
+  toWeights,
+  type Mark,
+  type Weights,
+} from "@/lib/grading";
 import {
   ChildPicker,
   NO_CHILDREN,
@@ -17,7 +35,16 @@ import {
 import { classSubjects } from "@/lib/class-subjects";
 import { getErrorMessage } from "@/lib/utils";
 import { listSchedules } from "@/lib/handlers/schedules";
-import { getGradesSummary, listGrades } from "@/lib/handlers/grades";
+import {
+  getGradesSummary,
+  listGrades,
+  listGradeWeights,
+  listReportCardClasses,
+  upsertGradeWeight,
+} from "@/lib/handlers/grades";
+
+/** Di bawah ini siswa perlu remedial. */
+const PASSING = 75;
 
 const decimal = (value: number) =>
   value.toLocaleString("id-ID", {
@@ -38,7 +65,7 @@ export default function Grades() {
 }
 
 function TeacherGradesView() {
-  const { userId } = useRoleContext();
+  const { role, userId } = useRoleContext();
   const [pickedKey, setPickedKey] = useState("");
   const schedulesQuery = useQuery({
     queryKey: ["schedules", userId],
@@ -62,35 +89,94 @@ function TeacherGradesView() {
   const hasNoLessons = schedulesQuery.isSuccess && !lessons.length;
   const isLoading = !error && !hasNoLessons && summaryQuery.isPending;
 
-  const classAverage = gradeSummary.length
-    ? gradeSummary.reduce((sum, row) => sum + row.average, 0) / gradeSummary.length
-    : 0;
-  const highestAvg = gradeSummary.length
-    ? Math.max(...gradeSummary.map((row) => row.average))
-    : 0;
-  const lowestAvg = gradeSummary.length
-    ? Math.min(...gradeSummary.map((row) => row.average))
-    : 0;
+  const homeroomQuery = useQuery({
+    queryKey: ["report-card-classes", userId],
+    queryFn: () => listReportCardClasses(),
+  });
+  const weightsQuery = useQuery({
+    queryKey: ["grade-weights", userId, lesson?.key],
+    queryFn: () =>
+      listGradeWeights({
+        classId: lesson.classId,
+        subjectId: lesson.subjectId,
+      }),
+    enabled: Boolean(lesson),
+    staleTime: 0,
+  });
+  const weights = toWeights(weightsQuery.data?.[0]);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [isEditing, setIsEditing] = useState(false);
+
+  const saveWeights = async (next: Weights) => {
+    await upsertGradeWeight({
+      classId: lesson.classId,
+      subjectId: lesson.subjectId,
+      homeworkWeight: next.HOMEWORK,
+      quizWeight: next.QUIZ,
+      examWeight: next.EXAM,
+      practicalWeight: next.PRACTICAL,
+    });
+    await Promise.all(
+      ["grades-summary", "grade-weights"].map((key) =>
+        queryClient.invalidateQueries({ queryKey: [key] }),
+      ),
+    );
+    setIsEditing(false);
+    toast({ title: "Bobot nilai disimpan" });
+  };
+
+  const classAverage =
+    gradeSummary.reduce((sum, row) => sum + row.average, 0) /
+    gradeSummary.length;
+  const below = gradeSummary.filter((row) => row.average < PASSING).length;
 
   return (
     <div className="space-y-6">
-      <PageHead title="Penilaian" facts={!gradeSummary.length ? [hasNoLessons ? "Belum ada jadwal mengajar" : "Belum ada nilai"] : [`${gradeSummary.length} siswa punya nilai`, `rata-rata ${decimal(classAverage)}`, `tertinggi ${decimal(highestAvg)}`, `terendah ${decimal(lowestAvg)}`]} isLoading={isLoading}>
+      <PageHead
+        title="Penilaian"
+        facts={
+          gradeSummary.length
+            ? [
+                `Rata-rata kelas ${score(classAverage)}`,
+                below
+                  ? `${below} dari ${gradeSummary.length} siswa perlu remedial`
+                  : `semua ${gradeSummary.length} siswa tuntas`,
+              ]
+            : [hasNoLessons ? "Belum ada jadwal mengajar" : "Belum ada nilai"]
+        }
+        isLoading={isLoading}
+      >
         {lesson && (
-          <Select value={lesson.key} onValueChange={setPickedKey}>
-            <SelectTrigger
-              className="w-full sm:w-[300px]"
-              aria-label="Kelas dan mata pelajaran"
+          <>
+            <Select value={lesson.key} onValueChange={setPickedKey}>
+              <SelectTrigger
+                className="w-full sm:w-[300px]"
+                aria-label="Kelas dan mata pelajaran"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {lessons.map((item) => (
+                  <SelectItem key={item.key} value={item.key}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              variant="outline"
+              disabled={!weightsQuery.isSuccess}
+              onClick={() => setIsEditing(true)}
             >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {lessons.map((item) => (
-                <SelectItem key={item.key} value={item.key}>
-                  {item.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+              Ubah bobot
+            </Button>
+          </>
+        )}
+        {role === ROLES.TEACHER && Boolean(homeroomQuery.data?.length) && (
+          <Button asChild variant="outline">
+            <Link href="/dashboard/report-cards">Rapor kelasku</Link>
+          </Button>
         )}
       </PageHead>
 
@@ -99,46 +185,60 @@ function TeacherGradesView() {
           {getErrorMessage(error, "Nilai belum bisa dimuat.")}
         </p>
       )}
-
-      {!hasNoLessons && !error && <Card>
-        <CardContent className="p-2">
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead className="w-12">No</TableHead>
-                  <TableHead>Nama</TableHead>
-                  <TableHead className="text-center">Tugas dinilai</TableHead>
-                  <TableHead className="text-center">Rata-rata</TableHead>
-                  <TableHead className="text-center">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {gradeSummary.map((student, idx) => (
-                  <TableRow key={student.studentId}>
-                    <TableCell className="text-muted-foreground">{idx + 1}</TableCell>
-                    <TableCell className="font-medium">{student.studentName}</TableCell>
-                    <TableCell className="text-center">{student.assignments}</TableCell>
-                    <TableCell className="text-center">
-                      <b>{decimal(student.average)}</b>
-                    </TableCell>
-                    <TableCell className="text-center">
-                      {student.average >= 75 ? "Tuntas" : <b className="text-destructive">Perlu remedial</b>}
-                    </TableCell>
-                  </TableRow>
+      {summaryQuery.isSuccess && gradeSummary.length === 0 && (
+        <p className="py-10 text-center text-muted-foreground">
+          Nilai muncul di sini begitu ada tugas yang dinilai.
+        </p>
+      )}
+      {gradeSummary.length > 0 && (
+        <div
+          className="list scroll"
+          tabIndex={0}
+          role="region"
+          aria-label="Nilai siswa"
+        >
+          <table className="marks">
+            <thead>
+              <tr>
+                <th scope="col">Siswa</th>
+                {COMPONENTS.map((key) => (
+                  <th key={key} scope="col">
+                    {COMPONENT_LABEL[key]}
+                    <small>{weights[key]}%</small>
+                  </th>
                 ))}
-                {gradeSummary.length === 0 && (
-                  <TableRow>
-                    <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                      {isLoading ? "Memuat nilai..." : "Belum ada tugas yang dinilai di kelas ini."}
-                    </TableCell>
-                  </TableRow>
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-      </Card>}
+                <th scope="col">Nilai akhir</th>
+              </tr>
+            </thead>
+            <tbody>
+              {gradeSummary.map((row) => (
+                <tr key={row.studentId}>
+                  <th scope="row">{row.studentName}</th>
+                  {COMPONENTS.map((key) => (
+                    <td key={key} data-label={COMPONENT_LABEL[key]}>
+                      {score(row.componentAverages[key])}
+                    </td>
+                  ))}
+                  <td>
+                    <b>{score(row.average)}</b>
+                    {row.average < PASSING && (
+                      <small className="low">Perlu remedial</small>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      {isEditing && lesson && (
+        <WeightsDialog
+          subject={lesson.label}
+          weights={weights}
+          onSave={saveWeights}
+          onClose={() => setIsEditing(false)}
+        />
+      )}
     </div>
   );
 }
@@ -158,9 +258,22 @@ function StudentGradesView({ title }: { title: string }) {
     enabled: Boolean(studentId),
     staleTime: 0,
   });
-  const error = viewed.error ?? gradesQuery.error;
-  const isLoading = !error && !hasNoChildren && gradesQuery.isPending;
-  const schedules = useMemo(() => schedulesQuery.data ?? [], [schedulesQuery.data]);
+  // Bobotnya sama dengan yang dipakai guru, jadi angkanya juga sama.
+  const weightsQuery = useQuery({
+    queryKey: ["grade-weights", userId],
+    queryFn: () => listGradeWeights(),
+    staleTime: 0,
+  });
+  const error = viewed.error ?? gradesQuery.error ?? weightsQuery.error;
+  const isLoading =
+    !error &&
+    !hasNoChildren &&
+    (gradesQuery.isPending || weightsQuery.isPending);
+  const weights = useMemo(() => weightsQuery.data ?? [], [weightsQuery.data]);
+  const schedules = useMemo(
+    () => schedulesQuery.data ?? [],
+    [schedulesQuery.data],
+  );
   const grades = useMemo(() => gradesQuery.data ?? [], [gradesQuery.data]);
   const teacherBySubject = useMemo(() => {
     const map = new Map<string, string>();
@@ -175,38 +288,43 @@ function StudentGradesView({ title }: { title: string }) {
   }, [schedules, classId]);
 
   const subjectGrades = useMemo(() => {
-    const buckets = new Map<
-      string,
-      { subjectId: string; subjectName: string; total: number; count: number }
-    >();
+    const bySubject = new Map<string, { name: string; marks: Mark[] }>();
     grades.forEach((entry) => {
       if (entry.grade === null || entry.grade === undefined) return;
-      const existing = buckets.get(entry.subjectId);
-      if (existing) {
-        existing.total += entry.grade;
-        existing.count += 1;
-      } else {
-        buckets.set(entry.subjectId, {
-          subjectId: entry.subjectId,
-          subjectName: entry.subjectName,
-          total: entry.grade,
-          count: 1,
-        });
-      }
+      const subject = bySubject.get(entry.subjectId) ?? {
+        name: entry.subjectName,
+        marks: [],
+      };
+      subject.marks.push({
+        component: entry.gradeComponent,
+        grade: entry.grade,
+      });
+      bySubject.set(entry.subjectId, subject);
     });
-    return Array.from(buckets.values()).map((entry) => ({
-      subjectId: entry.subjectId,
-      subjectName: entry.subjectName,
-      assignments: entry.count,
-      average: entry.count ? entry.total / entry.count : 0,
-      teacherName: teacherBySubject.get(entry.subjectId) ?? "-",
-    }));
-  }, [grades, teacherBySubject]);
+    return [...bySubject].map(([subjectId, { name, marks }]) => {
+      const saved = weights.find(
+        (item) =>
+          item.subjectId === subjectId &&
+          (!classId || item.classId === classId),
+      );
+      return {
+        subjectId,
+        subjectName: name,
+        assignments: marks.length,
+        average: gradeOf(marks, toWeights(saved)).final ?? 0,
+        teacherName: teacherBySubject.get(subjectId) ?? "-",
+      };
+    });
+  }, [grades, teacherBySubject, weights, classId]);
 
   const overallAverage = subjectGrades.length
-    ? subjectGrades.reduce((sum, subject) => sum + subject.average, 0) / subjectGrades.length
+    ? subjectGrades.reduce((sum, subject) => sum + subject.average, 0) /
+      subjectGrades.length
     : 0;
-  const totalAssignments = subjectGrades.reduce((sum, subject) => sum + subject.assignments, 0);
+  const totalAssignments = subjectGrades.reduce(
+    (sum, subject) => sum + subject.assignments,
+    0,
+  );
 
   const recentGrades = grades
     .filter((grade) => grade.grade !== null && grade.grade !== undefined)
@@ -214,7 +332,17 @@ function StudentGradesView({ title }: { title: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHead title={title} facts={[hasNoChildren ? NO_CHILDREN : subjectGrades.length ? `Rata-rata ${decimal(overallAverage)} dari ${totalAssignments} tugas di ${subjectGrades.length} mata pelajaran` : "Belum ada nilai"]} isLoading={isLoading}>
+      <PageHead
+        title={title}
+        facts={[
+          hasNoChildren
+            ? NO_CHILDREN
+            : subjectGrades.length
+              ? `Rata-rata ${decimal(overallAverage)} dari ${totalAssignments} tugas di ${subjectGrades.length} mata pelajaran`
+              : "Belum ada nilai",
+        ]}
+        isLoading={isLoading}
+      >
         <ChildPicker {...viewed} />
       </PageHead>
 
@@ -230,12 +358,13 @@ function StudentGradesView({ title }: { title: string }) {
         </p>
       )}
 
-      {subjectGrades.length > 0 && (
+      {!isLoading && subjectGrades.length > 0 && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <List>
             {subjectGrades.map((subject) => (
               <Row
                 key={subject.subjectId}
+                before={<SubjectMark name={subject.subjectName} />}
                 title={subject.subjectName}
                 detail={[
                   subject.teacherName !== "-" && subject.teacherName,
@@ -250,11 +379,12 @@ function StudentGradesView({ title }: { title: string }) {
             ))}
           </List>
           <section>
-            <h2 className="mb-3 font-display text-lg font-bold">Baru dinilai</h2>
+            <h2 className="list-title">Baru dinilai</h2>
             <List>
               {recentGrades.map((grade) => (
                 <Row
                   key={grade.id}
+                  before={<SubjectMark name={grade.subjectName} />}
                   title={grade.assignmentTitle}
                   detail={[grade.subjectName]}
                   text={grade.feedback}

@@ -37,7 +37,6 @@ export const listGradeWeights = async (params?: {
 export const upsertGradeWeight = async (payload: {
   subjectId: string;
   classId: string;
-  semester: string;
   homeworkWeight: number;
   quizWeight: number;
   examWeight: number;
