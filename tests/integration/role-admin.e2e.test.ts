@@ -16,6 +16,7 @@ vi.mock("@/lib/prisma", () => ({
       findFirst: vi.fn(),
     },
     class: {
+      findFirst: vi.fn(),
       create: vi.fn(),
     },
     uploadScanJob: {

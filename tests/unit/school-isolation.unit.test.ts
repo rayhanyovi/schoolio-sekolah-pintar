@@ -826,11 +826,11 @@ describe("id berbentuk objek", () => {
       params: { id },
       body: { subjectId: sneaky },
     });
-    expect(result.status).toBe(403);
+    expect(result.status).toBe(400);
     expect(db.snapshot()).toEqual(before);
   });
 
-  it("diabaikan di jadwal dan sesi absensi", async () => {
+  it("ditolak di jadwal dan sesi absensi", async () => {
     const body = { subjectId: sneaky, classId: { set: "b-class" }, ...OVERRIDE };
     await call(schedule.PATCH, ADMIN, "PATCH", "/x", { params: { id: "a-schedule" }, body });
     await call(attendanceSession.PATCH, ADMIN, "PATCH", "/x", {

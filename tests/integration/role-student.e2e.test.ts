@@ -131,7 +131,7 @@ describe("E2E role journey - STUDENT", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           status: "SUBMITTED",
-          response: { essay: "Jawaban saya" },
+          response: { text: "Jawaban saya" },
         }),
       }
     );
