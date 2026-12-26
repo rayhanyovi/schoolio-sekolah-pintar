@@ -1,17 +1,17 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { List } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, School, Users, Sigma } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { ClassCard } from "@/components/classes/ClassCard";
 import { ClassFormDialog } from "@/components/classes/ClassFormDialog";
 import { ClassDetailSheet } from "@/components/classes/ClassDetailSheet";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
 import {
   ContentCardsSkeleton,
-  StatCardsSkeleton,
   TabsSkeleton,
 } from "@/components/dashboard/PageSkeletons";
 import {
@@ -105,9 +105,6 @@ export default function Classes() {
   }, [availableGrades, selectedGrade]);
 
   const totalStudents = classes.reduce((acc, c) => acc + c.studentCount, 0);
-  const avgStudentsPerClass = classes.length
-    ? Math.round(totalStudents / classes.length)
-    : 0;
 
   const handleSubmit = async (data: ClassFormValues) => {
     const payload = {
@@ -171,58 +168,28 @@ export default function Classes() {
   const isAdmin = role === "ADMIN";
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section>
-        <div className="flex justify-end">
-          {isLoading ? (
-            <StatCardsSkeleton count={3} className="w-full lg:max-w-4xl lg:grid-cols-3" />
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-3">
-              <InfoStatCard
-                title="Total Kelas"
-                value={classes.length}
-                caption="Unit kelas aktif"
-                icon={School}
-              />
-              <InfoStatCard
-                title="Total Siswa"
-                value={totalStudents}
-                caption="Populasi siswa"
-                icon={Users}
-                iconColor="text-success"
-                iconBackground="bg-success/10"
-              />
-              <InfoStatCard
-                title="Rata-rata Siswa"
-                value={avgStudentsPerClass}
-                caption="Per kelas"
-                icon={Sigma}
-                iconColor="text-warning"
-                iconBackground="bg-warning/10"
-              />
-            </div>
-          )}
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6">
+      <PageHead
+        title="Kelas"
+        facts={[`${classes.length} kelas`, `${totalStudents} siswa`]}
+        isLoading={isLoading}
+      >
         {isAdmin && (
           <Button
             onClick={() => {
               setSelectedClass(null);
               setFormDialogOpen(true);
             }}
-            className="sm:ml-auto"
           >
             <Plus className="h-4 w-4 mr-2" />
             Tambah Kelas
           </Button>
         )}
-      </div>
+      </PageHead>
 
       {/* Search and Filter */}
       <div className="flex flex-col sm:flex-row gap-4">
-        <div className="dashboard-panel relative flex-1 p-3">
+        <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
           <Input
             aria-label="Cari kelas atau wali kelas"
@@ -239,7 +206,7 @@ export default function Classes() {
         {isLoading ? (
           <TabsSkeleton />
         ) : (
-          <TabsList className="flex-wrap rounded-2xl border border-border/80 bg-card/70 p-1">
+          <TabsList>
             <TabsTrigger value="all">Semua</TabsTrigger>
             {availableGrades.map((grade) => (
               <TabsTrigger key={grade} value={grade.toString()}>
@@ -254,7 +221,7 @@ export default function Classes() {
             <ContentCardsSkeleton />
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <List>
                 {filteredClasses.map((classData) => (
                   <ClassCard
                     key={classData.id}
@@ -264,7 +231,7 @@ export default function Classes() {
                     onViewDetails={handleViewDetails}
                   />
                 ))}
-              </div>
+              </List>
               {filteredClasses.length === 0 && (
                 <div className="text-center py-12 text-muted-foreground">
                   Tidak ada kelas ditemukan

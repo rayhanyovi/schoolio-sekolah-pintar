@@ -3,31 +3,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { ROLES } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { Card, CardContent } from "@/components/ui/card";
+import { List, Row } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import {
-  TrendingUp,
-  TrendingDown,
-  Award,
-  BookOpen,
-  Download,
-  Users,
-  Calculator,
-  FileText,
-  User,
-} from "lucide-react";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
-import { cn } from "@/lib/utils";
-import { Bar, BarChart, ResponsiveContainer, XAxis, YAxis, Tooltip, CartesianGrid, Cell } from "recharts";
+import { User } from "lucide-react";
 import { listSchedules } from "@/lib/handlers/schedules";
 import { getGradesSummary, listGrades } from "@/lib/handlers/grades";
 import { listParentChildren, listStudents } from "@/lib/handlers/users";
@@ -38,14 +19,11 @@ import {
   UserSummary,
 } from "@/lib/schemas";
 
-const chartColors = [
-  "var(--primary)",
-  "var(--secondary)",
-  "var(--accent)",
-  "var(--info)",
-  "var(--success)",
-  "var(--warning)",
-];
+const decimal = (value: number) =>
+  value.toLocaleString("id-ID", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
 
 export default function Grades() {
   const { role } = useRoleContext();
@@ -115,77 +93,9 @@ function TeacherGradesView() {
     : 0;
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Grade Summary
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Penilaian</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Rekap nilai siswa berdasarkan pengumpulan tugas dengan tampilan yang lebih mudah dipindai.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {gradeSummary.length} siswa diringkas
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Pilih jadwal untuk melihat ringkasan nilai per kelas dan mata pelajaran.
-        </div>
-        <Button variant="outline">
-          <Download className="h-4 w-4 mr-2" />
-          Export Rekap
-        </Button>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <InfoStatCard
-          title="Total Siswa"
-          value={gradeSummary.length}
-          caption="Siswa dalam rekap"
-          icon={Users}
-        />
-        <InfoStatCard
-          title="Rata-rata Kelas"
-          value={classAverage.toFixed(1)}
-          caption="Mean nilai"
-          icon={Calculator}
-          iconColor="text-success"
-          iconBackground="bg-success/10"
-        />
-        <InfoStatCard
-          title="Tertinggi"
-          value={highestAvg.toFixed(1)}
-          caption="Nilai terbaik"
-          icon={TrendingUp}
-          iconColor="text-info"
-          iconBackground="bg-info/10"
-        />
-        <InfoStatCard
-          title="Terendah"
-          value={lowestAvg.toFixed(1)}
-          caption="Nilai terendah"
-          icon={TrendingDown}
-          iconColor="text-warning"
-          iconBackground="bg-warning/10"
-        />
-      </div>
-
-      <Card className="dashboard-panel border-border/80">
-        <CardContent className="p-4">
-          <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
+    <div className="space-y-6">
+      <PageHead title="Penilaian" facts={[`${gradeSummary.length} siswa`, `rata-rata ${decimal(classAverage)}`, `tertinggi ${decimal(highestAvg)}`, `terendah ${decimal(lowestAvg)}`]} isLoading={isLoading}>
+        <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
             <SelectTrigger className="w-full sm:w-[300px]" aria-label="Pilih jadwal penilaian">
               <SelectValue placeholder={isLoading ? "Memuat jadwal…" : "Pilih jadwal…"} />
             </SelectTrigger>
@@ -197,15 +107,10 @@ function TeacherGradesView() {
               ))}
             </SelectContent>
           </Select>
-        </CardContent>
-      </Card>
+      </PageHead>
 
-      <Card className="dashboard-panel">
-        <CardHeader>
-          <CardTitle className="text-lg">Daftar Nilai</CardTitle>
-          <CardDescription>Rekap rata-rata nilai per siswa</CardDescription>
-        </CardHeader>
-        <CardContent>
+      <Card>
+        <CardContent className="p-2">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -224,26 +129,10 @@ function TeacherGradesView() {
                     <TableCell className="font-medium">{student.studentName}</TableCell>
                     <TableCell className="text-center">{student.assignments}</TableCell>
                     <TableCell className="text-center">
-                      <Badge
-                        variant="secondary"
-                        className={cn(
-                          "font-bold",
-                          student.average >= 85
-                            ? "bg-success/20 text-success"
-                            : student.average >= 70
-                            ? "bg-warning/20 text-warning"
-                            : "bg-destructive/20 text-destructive"
-                        )}
-                      >
-                        {student.average.toFixed(1)}
-                      </Badge>
+                      <b>{decimal(student.average)}</b>
                     </TableCell>
                     <TableCell className="text-center">
-                      {student.average >= 75 ? (
-                        <Badge className="bg-success text-success-foreground">Lulus</Badge>
-                      ) : (
-                        <Badge variant="destructive">Remedial</Badge>
-                      )}
+                      {student.average >= 75 ? "Tuntas" : <b className="text-destructive">Perlu remedial</b>}
                     </TableCell>
                   </TableRow>
                 ))}
@@ -369,49 +258,13 @@ function StudentGradesView({ title, allowStudentSelect }: StudentGradesViewProps
     : 0;
   const totalAssignments = subjectGrades.reduce((sum, subject) => sum + subject.assignments, 0);
 
-  const chartData = subjectGrades.map((subject) => ({
-    name: subject.subjectName.slice(0, 3),
-    fullName: subject.subjectName,
-    value: subject.average,
-  }));
-
   const recentGrades = grades
     .filter((grade) => grade.grade !== null && grade.grade !== undefined)
     .slice(0, 4);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Grade Overview
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">{title}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Lihat ringkasan nilai dan perkembangan belajar dalam tampilan yang lebih mudah dipindai.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {subjectGrades.length} mata pelajaran
-            </div>
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              {totalAssignments} tugas dinilai
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Pantau ringkasan per mapel dan nilai tugas terbaru.
-        </div>
+    <div className="space-y-6">
+      <PageHead title={title} facts={[`Rata-rata ${decimal(overallAverage)} dari ${totalAssignments} tugas di ${subjectGrades.length} mata pelajaran`]}>
         {allowStudentSelect && (
           <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
             <SelectTrigger className="w-full sm:w-[200px]" aria-label="Pilih siswa">
@@ -434,10 +287,10 @@ function StudentGradesView({ title, allowStudentSelect }: StudentGradesViewProps
             </SelectContent>
           </Select>
         )}
-      </div>
+      </PageHead>
 
       {showNoStudents && (
-        <Card className="dashboard-panel border-dashed p-8">
+        <Card className="border-dashed p-8">
           <div className="text-center text-muted-foreground">
             <User className="h-10 w-10 mx-auto mb-3 opacity-50" />
             <p>Belum ada siswa terdaftar</p>
@@ -446,220 +299,46 @@ function StudentGradesView({ title, allowStudentSelect }: StudentGradesViewProps
         </Card>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card className="bg-gradient-to-br from-primary/10 to-primary/5 border-primary/20">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-12 w-12 rounded-full bg-primary/20 flex items-center justify-center">
-                <Award className="h-6 w-6 text-primary" />
-              </div>
-              <div>
-                <p className="text-sm text-muted-foreground">Rata-rata Keseluruhan</p>
-                <p className="text-2xl font-bold text-primary">{overallAverage.toFixed(1)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="dashboard-panel">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-secondary/10 flex items-center justify-center">
-                <BookOpen className="h-5 w-5 text-secondary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Mata Pelajaran</p>
-                <p className="text-xl font-bold">{subjectGrades.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="dashboard-panel">
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-success/10 flex items-center justify-center">
-                <FileText className="h-5 w-5 text-success" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Tugas Dinilai</p>
-                <p className="text-xl font-bold">{totalAssignments}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-info/10 flex items-center justify-center">
-                <TrendingUp className="h-5 w-5 text-info" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Status</p>
-                <p className="text-xl font-bold">
-                  {overallAverage >= 75 ? "Baik" : "Perlu" }
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <div className="grid md:grid-cols-2 gap-6">
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Nilai per Mata Pelajaran</CardTitle>
-            <CardDescription>Perbandingan rata-rata nilai</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-64">
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={chartData} margin={{ top: 10, right: 10, left: -10, bottom: 0 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
-                  <XAxis
-                    dataKey="name"
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                  />
-                  <YAxis
-                    domain={[0, 100]}
-                    axisLine={false}
-                    tickLine={false}
-                    tick={{ fill: "var(--muted-foreground)", fontSize: 12 }}
-                  />
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (active && payload && payload.length) {
-                        return (
-                          <div className="bg-popover border rounded-lg p-2 shadow-lg">
-                            <p className="text-sm font-medium">{payload[0].payload.fullName}</p>
-                            <p className="text-sm text-muted-foreground">Nilai: {payload[0].value}</p>
-                          </div>
-                        );
-                      }
-                      return null;
-                    }}
-                  />
-                  <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                    {chartData.map((_, index) => (
-                      <Cell key={`cell-${index}`} fill={chartColors[index % chartColors.length]} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">Ringkasan per Mapel</CardTitle>
-            <CardDescription>Detail nilai masing-masing mata pelajaran</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {subjectGrades.map((subject, i) => (
-                <div key={subject.subjectId} className="flex items-center gap-4 p-3 rounded-lg bg-muted/30">
-                  <div
-                    className="h-10 w-10 rounded-lg flex items-center justify-center text-white font-bold text-sm"
-                    style={{ backgroundColor: chartColors[i % chartColors.length] }}
-                  >
-                    {subject.subjectName.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-medium truncate">{subject.subjectName}</p>
-                    <p className="text-xs text-muted-foreground">{subject.teacherName}</p>
-                  </div>
-                  <div className="text-right">
-                    <div className="flex items-center gap-1">
-                      <span className="text-lg font-bold">{subject.average.toFixed(1)}</span>
-                      {subject.average >= 85 && <TrendingUp className="h-4 w-4 text-success" />}
-                      {subject.average < 70 && <TrendingDown className="h-4 w-4 text-destructive" />}
-                    </div>
-                    <p className="text-xs text-muted-foreground">{subject.assignments} tugas</p>
-                  </div>
-                </div>
-              ))}
-              {subjectGrades.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  Belum ada nilai untuk ditampilkan
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="dashboard-panel">
-        <CardHeader>
-          <CardTitle className="text-lg">Nilai Tugas Terbaru</CardTitle>
-          <CardDescription>Daftar nilai dari tugas yang sudah dinilai</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {recentGrades.map((grade) => {
-              const gradeValue = grade.grade ?? 0;
-              return (
-              <div key={grade.id} className="flex items-center justify-between p-3 rounded-lg border">
-                <div className="flex items-center gap-3">
-                  <div
-                    className={cn(
-                      "h-10 w-10 rounded-lg flex items-center justify-center",
-                      gradeValue >= 85
-                        ? "bg-success/10"
-                        : gradeValue >= 70
-                        ? "bg-warning/10"
-                        : "bg-destructive/10"
-                    )}
-                  >
-                    <FileText
-                      className={cn(
-                        "h-5 w-5",
-                        gradeValue >= 85
-                          ? "text-success"
-                          : gradeValue >= 70
-                          ? "text-warning"
-                          : "text-destructive"
-                      )}
-                    />
-                  </div>
-                  <div>
-                    <p className="font-medium">{grade.assignmentTitle}</p>
-                    <p className="text-sm text-muted-foreground">
-                      {grade.subjectName}
-                    </p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p
-                    className={cn(
-                      "text-2xl font-bold",
-                      gradeValue >= 85
-                        ? "text-success"
-                        : gradeValue >= 70
-                        ? "text-warning"
-                        : "text-destructive"
-                    )}
-                  >
-                    {grade.grade ?? "-"}
-                  </p>
-                  <p className="text-xs text-muted-foreground">/ 100</p>
-                </div>
-              </div>
-              );
-            })}
-            {recentGrades.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                Belum ada nilai yang dipublikasikan
-              </p>
-            )}
-          </div>
-        </CardContent>
-      </Card>
-
-      {isLoading && (
-        <p aria-live="polite" className="inline-flex rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
-          Memuat data nilai…
+      {!isLoading && !showNoStudents && subjectGrades.length === 0 && (
+        <p className="py-10 text-center text-muted-foreground">
+          Belum ada tugas yang dinilai.
         </p>
+      )}
+
+      {subjectGrades.length > 0 && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <List>
+            {subjectGrades.map((subject) => (
+              <Row
+                key={subject.subjectId}
+                title={subject.subjectName}
+                detail={[
+                  subject.teacherName !== "-" && subject.teacherName,
+                  `${subject.assignments} tugas`,
+                ]}
+              >
+                <span className="bar" aria-hidden>
+                  <i style={{ width: `${subject.average}%` }} />
+                </span>
+                <b className="score">{decimal(subject.average)}</b>
+              </Row>
+            ))}
+          </List>
+          <section>
+            <h2 className="mb-3 font-display text-lg font-bold">Baru dinilai</h2>
+            <List>
+              {recentGrades.map((grade) => (
+                <Row
+                  key={grade.id}
+                  title={grade.assignmentTitle}
+                  detail={[grade.subjectName]}
+                >
+                  <b className="score">{grade.grade}</b>
+                </Row>
+              ))}
+            </List>
+          </section>
+        </div>
       )}
     </div>
   );

@@ -4,28 +4,23 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
-import { ArrowLeft, Calendar, ClipboardList, FileText, Upload } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { ASSIGNMENT_TYPES, AssignmentType, ROLES } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import { createAssignmentSubmission, getAssignment } from "@/lib/handlers/assignments";
+import {
+  createAssignmentSubmission,
+  getAssignment,
+  submitAssignmentFile,
+} from "@/lib/handlers/assignments";
 import { AssignmentSummary } from "@/lib/schemas";
-import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+import { getUploadProblem, UPLOAD_ACCEPT, UPLOAD_HINT } from "@/lib/upload-rules";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-
-const typeConfig: Record<
-  AssignmentType,
-  { icon: typeof FileText; color: string; bgColor: string }
-> = {
-  MCQ: { icon: ClipboardList, color: "text-primary", bgColor: "bg-primary/10" },
-  FILE: { icon: Upload, color: "text-secondary", bgColor: "bg-secondary/10" },
-  ESSAY: { icon: FileText, color: "text-accent", bgColor: "bg-accent/10" },
-};
 
 const getDeliveryType = (assignment: AssignmentSummary): AssignmentType => {
   const candidate = assignment.deliveryType ?? assignment.type ?? "FILE";
@@ -80,9 +75,9 @@ export default function AssignmentWork() {
   }, [assignmentId, router]);
 
   const deliveryType = assignment ? getDeliveryType(assignment) : "FILE";
-  const config = typeConfig[deliveryType];
-  const Icon = config.icon;
   const canSubmit = role === ROLES.STUDENT;
+  const fileProblem =
+    deliveryType === "FILE" && selectedFile ? getUploadProblem(selectedFile) : null;
 
   const handleBack = () => {
     router.push("/dashboard/assignments");
@@ -100,26 +95,26 @@ export default function AssignmentWork() {
       return;
     }
     if (deliveryType === "FILE" && !selectedFile) {
-      toast.error("Pilih file terlebih dahulu.");
+      toast.error("Pilih berkasnya dulu.");
+      return;
+    }
+
+    if (fileProblem) {
+      toast.error(fileProblem);
       return;
     }
 
     setIsSubmitting(true);
     try {
-      const response =
-        deliveryType === "FILE"
-          ? {
-              fileName: selectedFile?.name ?? "",
-              size: selectedFile?.size ?? 0,
-              type: selectedFile?.type ?? "",
-            }
-          : { text: answer.trim() };
-
-      await createAssignmentSubmission(assignment.id, {
-        status: "SUBMITTED",
-        submittedAt: new Date().toISOString(),
-        response,
-      });
+      if (deliveryType === "FILE" && selectedFile) {
+        await submitAssignmentFile(assignment.id, selectedFile);
+      } else {
+        await createAssignmentSubmission(assignment.id, {
+          status: "SUBMITTED",
+          submittedAt: new Date().toISOString(),
+          response: { text: answer.trim() },
+        });
+      }
       toast.success("Tugas berhasil dikumpulkan");
       router.push("/dashboard/assignments");
     } catch (error) {
@@ -139,7 +134,7 @@ export default function AssignmentWork() {
       <div className="space-y-4">
         <Button variant="ghost" onClick={handleBack} className="w-fit">
           <ArrowLeft className="h-4 w-4 mr-2" />
-          Kembali ke Tugas
+          Semua tugas
         </Button>
         <Card>
           <CardContent className="p-6">
@@ -151,40 +146,28 @@ export default function AssignmentWork() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6 animate-fade-in">
+    <div className="mx-auto max-w-3xl space-y-6">
       <Button variant="ghost" onClick={handleBack} className="w-fit">
         <ArrowLeft className="h-4 w-4 mr-2" />
-        Kembali ke Tugas
+        Semua tugas
       </Button>
+
+      <PageHead
+        title={assignment.title}
+        facts={[
+          assignment.subjectName,
+          ASSIGNMENT_TYPES[deliveryType].toLowerCase(),
+          `dikumpulkan paling lambat ${format(assignment.dueDate, "EEEE, d MMMM yyyy", { locale: id })}`,
+        ]}
+      />
+      {assignment.description && (
+        <p className="max-w-prose whitespace-pre-line">
+          {assignment.description}
+        </p>
+      )}
 
       <Card>
         <CardContent className="p-5">
-          <div className="flex items-start gap-4">
-            <div className={cn("h-12 w-12 rounded-lg flex items-center justify-center shrink-0", config.bgColor)}>
-              <Icon className={cn("h-6 w-6", config.color)} />
-            </div>
-            <div className="flex-1">
-              <div className="flex items-center gap-2 mb-2">
-                <Badge variant="outline">{assignment.subjectName}</Badge>
-                <Badge variant="secondary">{ASSIGNMENT_TYPES[deliveryType]}</Badge>
-              </div>
-              <h1 className="text-xl font-semibold">{assignment.title}</h1>
-              <p className="text-sm text-muted-foreground mt-1">{assignment.description}</p>
-              <p className="text-xs text-muted-foreground mt-3 flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                Deadline: {format(assignment.dueDate, "d MMM yyyy", { locale: id })}
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card>
-        <CardHeader>
-          <CardTitle>Kerjakan Tugas</CardTitle>
-          <CardDescription>Kumpulkan jawaban tugas melalui form ini.</CardDescription>
-        </CardHeader>
-        <CardContent>
           <form onSubmit={handleSubmit} className="space-y-4">
             {!canSubmit && (
               <p className="text-sm text-destructive">
@@ -192,22 +175,23 @@ export default function AssignmentWork() {
               </p>
             )}
 
-            <div className="space-y-2">
-              <Label>Mata Pelajaran</Label>
-              <div className="text-sm text-muted-foreground">{assignment.subjectName}</div>
-            </div>
-
             {deliveryType === "FILE" ? (
               <div className="space-y-2">
-                <Label>Upload File</Label>
+                <Label htmlFor="assignment-file">Berkas tugas</Label>
                 <Input
+                  id="assignment-file"
                   type="file"
-                  aria-label="Unggah file tugas"
+                  accept={UPLOAD_ACCEPT}
+                  aria-describedby="assignment-file-hint"
                   onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
                 />
-                {selectedFile && (
-                  <p className="text-xs text-muted-foreground">{selectedFile.name}</p>
-                )}
+                <p
+                  id="assignment-file-hint"
+                  aria-live="polite"
+                  className={`text-sm ${fileProblem ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {fileProblem ?? UPLOAD_HINT}
+                </p>
               </div>
             ) : (
               <div className="space-y-2">

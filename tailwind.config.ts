@@ -19,6 +19,7 @@ export default {
     extend: {
       fontFamily: {
         sans: ['"Plus Jakarta Sans"', 'system-ui', 'sans-serif'],
+        display: ['var(--font-gabarito)', 'system-ui', 'sans-serif'],
       },
       colors: {
         border: withOpacity("--border"),

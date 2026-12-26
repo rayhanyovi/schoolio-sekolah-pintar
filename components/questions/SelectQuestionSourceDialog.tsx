@@ -65,7 +65,7 @@ export function SelectQuestionSourceDialog({
           {sources.map((source) => (
             <Card
               key={source.id}
-              className="p-4 cursor-pointer transition-all hover:border-primary hover:shadow-md group"
+              className="p-4 cursor-pointer transition-all hover:border-primary group"
               onClick={() => handleSelect(source.id)}
             >
               <div className="flex items-center gap-4">

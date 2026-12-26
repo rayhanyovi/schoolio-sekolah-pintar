@@ -48,7 +48,7 @@ export type AttendanceStatus = keyof typeof ATTENDANCE_STATUS;
 
 export const ASSIGNMENT_TYPES = {
   MCQ: "Pilihan Ganda",
-  FILE: "Upload File",
+  FILE: "Unggah berkas",
   ESSAY: "Esai",
 } as const;
 
@@ -89,7 +89,7 @@ export const EVENT_TYPES = {
   ACADEMIC: "Akademik",
   HOLIDAY: "Libur",
   ACTIVITY: "Kegiatan",
-  DEADLINE: "Deadline",
+  DEADLINE: "Tenggat",
 } as const;
 
 export type EventType = keyof typeof EVENT_TYPES;

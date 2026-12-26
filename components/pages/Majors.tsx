@@ -19,19 +19,13 @@ import {
   ScheduleSummary,
   UserSummary,
 } from "@/lib/schemas";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { UserCard } from "@/components/admin/UserCard";
 import {
   ContentCardsSkeleton,
   UserCardsSkeleton,
 } from "@/components/dashboard/PageSkeletons";
-import { Badge } from "@/components/ui/badge";
+import { List, Row } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -52,7 +46,6 @@ import {
 } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { UserCircle, Plus, GraduationCap, BookOpen } from "lucide-react";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
 
 const normalizeMajor = (value?: string | null) => {
   const trimmed = value?.trim();
@@ -352,38 +345,16 @@ export default function Majors() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section>
-        <div className="flex justify-end">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <InfoStatCard
-              title="Kelas"
-              value={filteredClasses.length}
-              caption="Dalam jurusan"
-              icon={GraduationCap}
-            />
-            <InfoStatCard
-              title="Siswa"
-              value={filteredStudents.length}
-              caption="Populasi jurusan"
-              icon={UserCircle}
-              iconColor="text-success"
-              iconBackground="bg-success/10"
-            />
-            <InfoStatCard
-              title="Guru"
-              value={filteredTeachers.length}
-              caption="Pengampu aktif"
-              icon={BookOpen}
-              iconColor="text-info"
-              iconBackground="bg-info/10"
-            />
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+    <div className="space-y-6">
+      <PageHead
+        title="Jurusan"
+        facts={[
+          `${filteredClasses.length} kelas`,
+          `${filteredStudents.length} siswa`,
+          `${filteredTeachers.length} guru`,
+        ]}
+        isLoading={isLoading}
+      >
           <Button onClick={() => setMajorDialogOpen(true)}>
             <Plus className="h-4 w-4 mr-2" />
             Tambah Jurusan
@@ -413,15 +384,14 @@ export default function Majors() {
               ))}
             </SelectContent>
           </Select>
-        </div>
-      </div>
+        </PageHead>
 
       <Tabs
         defaultValue="classes"
         value={activeTab}
         onValueChange={(value) => setActiveTab(value as typeof activeTab)}
       >
-        <TabsList className="flex-wrap rounded-2xl border border-border/80 bg-card/70 p-1">
+        <TabsList>
           <TabsTrigger value="classes">Kelas</TabsTrigger>
           <TabsTrigger value="students">Siswa</TabsTrigger>
           <TabsTrigger value="teachers">Guru</TabsTrigger>
@@ -431,7 +401,7 @@ export default function Majors() {
           {isLoading ? (
             <ContentCardsSkeleton />
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <List>
               {filteredClasses.map((item) => {
                 const majorCode = normalizeMajor(item.major);
                 const majorLabel =
@@ -439,28 +409,20 @@ export default function Majors() {
                     ? (majorLabelMap.get(majorCode) ?? majorCode)
                     : "";
                 return (
-                  <Card key={item.id}>
-                    <CardHeader className="pb-2">
-                      <CardTitle className="text-lg">{item.name}</CardTitle>
-                      <CardDescription>
-                        Kelas {item.grade}
-                        {majorLabel ? ` • ${majorLabel}` : ""}
-                      </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-2">
-                      <div className="text-sm text-muted-foreground">
-                        Wali kelas: {item.homeroomTeacher || "-"}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <Badge variant="outline">
-                          Siswa {item.studentCount}
-                        </Badge>
-                        <Badge variant="outline">
-                          L/P {item.maleCount}/{item.femaleCount}
-                        </Badge>
-                      </div>
-                    </CardContent>
-                  </Card>
+                  <Row
+                    key={item.id}
+                    title={item.name}
+                    detail={[
+                      majorLabel,
+                      item.homeroomTeacher &&
+                        `Wali kelas ${item.homeroomTeacher}`,
+                    ]}
+                  >
+                    <span className="count">
+                      <b>{item.studentCount} siswa</b>
+                      {item.maleCount} laki-laki, {item.femaleCount} perempuan
+                    </span>
+                  </Row>
                 );
               })}
               {filteredClasses.length === 0 && (
@@ -468,7 +430,7 @@ export default function Majors() {
                   Tidak ada kelas untuk jurusan ini
                 </div>
               )}
-            </div>
+            </List>
           )}
         </TabsContent>
 
@@ -482,7 +444,7 @@ export default function Majors() {
               <p className="text-sm">Belum ada siswa untuk jurusan ini</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <List>
               {filteredStudents.map((student) => {
                 const className = getClassName(student.studentProfile?.classId);
                 return (
@@ -492,11 +454,11 @@ export default function Majors() {
                     name={student.name}
                     email={student.email ?? ""}
                     role={ROLES.STUDENT}
-                    linkedTo={className ? `Kelas: ${className}` : undefined}
+                    linkedTo={className ? `Kelas ${className}` : undefined}
                   />
                 );
               })}
-            </div>
+            </List>
           )}
         </TabsContent>
 
@@ -510,7 +472,7 @@ export default function Majors() {
               <p className="text-sm">Belum ada guru untuk jurusan ini</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <List>
               {filteredTeachers.map((teacher) => (
                 <UserCard
                   key={teacher.id}
@@ -520,7 +482,7 @@ export default function Majors() {
                   role={ROLES.TEACHER}
                 />
               ))}
-            </div>
+            </List>
           )}
         </TabsContent>
       </Tabs>

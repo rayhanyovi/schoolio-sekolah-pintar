@@ -126,6 +126,7 @@ export function DashboardLayout({
             schoolio
           </Link>
           <p>{format(new Date(), "EEEE, d MMMM", { locale: indonesian })}</p>
+          {shouldShowDemoRibbon && <DemoWaitlistRibbon />}
           <HelpMenu role={role} />
           <Bell userId={selectedUserId} />
         </header>
@@ -136,12 +137,7 @@ export function DashboardLayout({
           userName={selectedUserName}
         >
           <main id="dashboard-main" tabIndex={-1}>
-            {shouldShowDemoRibbon && (
-              <div className="mb-4 flex justify-end">
-                <DemoWaitlistRibbon />
-              </div>
-            )}
-            <div className="mx-auto w-full max-w-7xl">{children}</div>
+            <div className="inner">{children}</div>
           </main>
         </RoleProvider>
       </div>

@@ -1,12 +1,12 @@
 'use client';
 
 import { useEffect, useState } from "react";
+import { List } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Plus, Search, BookOpen, Users } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { SubjectCard } from "@/components/subjects/SubjectCard";
 import { SubjectFormDialog } from "@/components/subjects/SubjectFormDialog";
 import { AssignTeacherDialog } from "@/components/subjects/AssignTeacherDialog";
@@ -167,71 +167,16 @@ export default function Subjects() {
   const isAdmin = role === "ADMIN";
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Subject Library
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Manajemen Mata Pelajaran</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Kelola katalog mata pelajaran, kategori, dan guru pengampu dengan struktur yang lebih rapi.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {subjects.length} mata pelajaran
-            </div>
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              {totalTeachers} guru terhubung
-            </div>
-          </div>
-        </div>
-      </section>
+    <div className="space-y-6">
+      <PageHead title="Mata pelajaran" facts={[`${subjects.length} mata pelajaran`, `${totalTeachers} guru pengampu`]} isLoading={isLoading}>
 
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Gunakan pencarian dan kategori untuk mempersempit daftar mata pelajaran.
-        </div>
         {isAdmin && (
           <Button onClick={() => { setSelectedSubject(null); setFormDialogOpen(true); }}>
             <Plus className="h-4 w-4 mr-2" />
             Tambah Mata Pelajaran
           </Button>
         )}
-      </div>
-
-      {/* Stats */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <Card>
-          <CardContent className="flex items-center gap-4 p-4">
-            <div className="h-12 w-12 rounded-full bg-primary/10 flex items-center justify-center">
-              <BookOpen className="h-6 w-6 text-primary" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Total Mata Pelajaran</p>
-              <p className="text-2xl font-bold">{subjects.length}</p>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="flex items-center gap-4 p-4">
-            <div className="h-12 w-12 rounded-full bg-secondary/10 flex items-center justify-center">
-              <Users className="h-6 w-6 text-secondary" />
-            </div>
-            <div>
-              <p className="text-sm text-muted-foreground">Guru Pengampu</p>
-              <p className="text-2xl font-bold">{totalTeachers}</p>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
+      </PageHead>
 
       {/* Search */}
       <div className="relative max-w-md">
@@ -249,7 +194,7 @@ export default function Subjects() {
 
       {/* Tabs by Category */}
       <Tabs defaultValue="all" onValueChange={setSelectedCategory}>
-        <TabsList className="flex-wrap rounded-2xl border border-border/80 bg-card/70 p-1">
+        <TabsList>
           <TabsTrigger value="all">Semua</TabsTrigger>
           {Object.entries(SUBJECT_CATEGORIES).map(([key, label]) => (
             <TabsTrigger key={key} value={key}>{label}</TabsTrigger>
@@ -261,7 +206,7 @@ export default function Subjects() {
             <ContentCardsSkeleton />
           ) : (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+              <List>
                 {filteredSubjects.map((subject) => (
                   <SubjectCard
                     key={subject.id}
@@ -270,7 +215,7 @@ export default function Subjects() {
                     onDelete={handleDelete}
                   />
                 ))}
-              </div>
+              </List>
               {filteredSubjects.length === 0 && (
                 <div className="text-center py-12 text-muted-foreground">
                   Tidak ada mata pelajaran ditemukan

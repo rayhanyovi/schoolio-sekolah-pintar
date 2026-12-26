@@ -1,45 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import {
-  Card,
-  CardContent,
-  CardHeader,
-  CardTitle,
-  CardDescription,
-} from "@/components/ui/card";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
-import {
-  Users,
-  Calendar,
-  Award,
-  AlertTriangle,
-  CheckCircle,
-  BarChart3,
-  PieChart,
-} from "lucide-react";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
-import {
-  ChartCardSkeleton,
-  ContentCardsSkeleton,
-  StatCardsSkeleton,
-  TabsSkeleton,
-} from "@/components/dashboard/PageSkeletons";
+import { List, Row } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  PieChart as RechartsPie,
-  Pie,
-  Cell,
-  Legend,
-} from "recharts";
 import {
   getAnalyticsAttendance,
   getAnalyticsDemographics,
@@ -54,18 +18,12 @@ import {
 } from "@/lib/schemas";
 import { ATTENDANCE_STATUS } from "@/lib/constants";
 
-const STATUS_COLORS: Record<string, string> = {
-  PRESENT: "hsl(142, 76%, 36%)",
-  SICK: "hsl(38, 92%, 50%)",
-  PERMIT: "hsl(199, 89%, 48%)",
-  ABSENT: "hsl(0, 84%, 60%)",
-};
-
-const GENDER_COLORS = [
-  "hsl(221, 83%, 53%)",
-  "hsl(330, 81%, 60%)",
-  "hsl(45, 93%, 47%)",
-];
+const decimal = (value: number) =>
+  value.toLocaleString("id-ID", {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  });
+const percent = (value: number) => `${decimal(value)}%`;
 
 type AttendanceCounts = {
   PRESENT: number;
@@ -126,19 +84,6 @@ export default function Analytics() {
     ? Math.round((attendanceCounts.PRESENT / attendanceTotal) * 1000) / 10
     : 0;
 
-  const attendanceChartData = (
-    Object.entries(attendanceCounts) as [
-      keyof typeof attendanceCounts,
-      number,
-    ][]
-  ).map(([key, count]) => ({
-    key,
-    label: ATTENDANCE_STATUS[key],
-    count,
-    fill: STATUS_COLORS[key],
-    percent: attendanceTotal ? (count / attendanceTotal) * 100 : 0,
-  }));
-
   const gradeData = useMemo(() => grades?.data ?? [], [grades]);
   const weightedAverage = useMemo(() => {
     if (gradeData.length === 0) return 0;
@@ -157,36 +102,11 @@ export default function Analytics() {
     return totalScore / totalSubmissions;
   }, [gradeData]);
 
-  const gradeChartData = gradeData.map((row) => ({
-    subject: row.subjectName,
-    short: row.subjectName.slice(0, 3).toUpperCase(),
-    average: row.average,
-    submissions: row.submissions,
-  }));
-
-  const topSubjects = [...gradeData]
-    .sort((a, b) => b.average - a.average)
-    .slice(0, 5);
-  const bottomSubjects = [...gradeData]
-    .sort((a, b) => a.average - b.average)
-    .slice(0, 5);
-
   const genderCounts = demographics?.gender ?? {
     MALE: 0,
     FEMALE: 0,
     UNKNOWN: 0,
   };
-  const genderData = [
-    { name: "Laki-laki", value: genderCounts.MALE, fill: GENDER_COLORS[0] },
-    { name: "Perempuan", value: genderCounts.FEMALE, fill: GENDER_COLORS[1] },
-    {
-      name: "Belum Diisi",
-      value: genderCounts.UNKNOWN,
-      fill: GENDER_COLORS[2],
-    },
-  ];
-  const totalGender = genderData.reduce((sum, item) => sum + item.value, 0);
-
   if (role !== "ADMIN") {
     return (
       <div className="flex items-center justify-center h-[60vh]">
@@ -203,448 +123,103 @@ export default function Analytics() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      {/* Summary Stats */}
-      {isLoading ? (
-        <StatCardsSkeleton />
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <InfoStatCard
-            title="Total Siswa"
-            value={overview?.totalStudents ?? 0}
-            caption="Total data siswa"
-            icon={Users}
-          />
-          <InfoStatCard
-            title="Rata-rata Nilai"
-            value={weightedAverage.toFixed(1)}
-            caption="Rata-rata pengumpulan"
-            icon={Award}
-            iconColor="text-info"
-            iconBackground="bg-info/10"
-          />
-          <InfoStatCard
-            title="Tingkat Kehadiran"
-            value={`${attendanceRate}%`}
-            caption="Rasio hadir"
-            icon={CheckCircle}
-            iconColor="text-success"
-            iconBackground="bg-success/10"
-          />
-          <InfoStatCard
-            title="Catatan Tidak Hadir"
-            value={attendanceCounts.ABSENT}
-            caption="Rekap absensi"
-            icon={AlertTriangle}
-            iconColor="text-warning"
-            iconBackground="bg-warning/10"
-          />
+    <div className="space-y-6">
+      <PageHead
+        title="Laporan"
+        facts={[
+          `Kehadiran ${percent(attendanceRate)}`,
+          `rata-rata nilai ${decimal(weightedAverage)}`,
+        ]}
+        isLoading={isLoading}
+      />
+
+      {!isLoading && (
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <section>
+            <h2 className="mb-3 font-display text-lg font-bold">
+              Rata-rata nilai per mata pelajaran
+            </h2>
+            {gradeData.length > 0 ? (
+              <List>
+                {[...gradeData]
+                  .sort((a, b) => b.average - a.average)
+                  .map((subject) => (
+                    <Row
+                      key={subject.subjectId}
+                      title={subject.subjectName}
+                      detail={[
+                        `${subject.submissions.toLocaleString("id-ID")} jawaban dinilai`,
+                      ]}
+                    >
+                      <span className="bar" aria-hidden>
+                        <i style={{ width: `${subject.average}%` }} />
+                      </span>
+                      <b className="score">{decimal(subject.average)}</b>
+                    </Row>
+                  ))}
+              </List>
+            ) : (
+              <p className="text-muted-foreground">Belum ada nilai.</p>
+            )}
+          </section>
+
+          <div className="space-y-6">
+            <section>
+              <h2 className="mb-3 font-display text-lg font-bold">Kehadiran</h2>
+              <List>
+                {(["PRESENT", "SICK", "PERMIT", "ABSENT"] as const).map(
+                  (status) => (
+                    <Row
+                      key={status}
+                      title={
+                        status === "ABSENT" ? "Alpa" : ATTENDANCE_STATUS[status]
+                      }
+                      detail={[
+                        `${attendanceCounts[status].toLocaleString("id-ID")} catatan`,
+                      ]}
+                    >
+                      <b className="score">
+                        {percent(
+                          attendanceTotal
+                            ? (attendanceCounts[status] / attendanceTotal) * 100
+                            : 0,
+                        )}
+                      </b>
+                    </Row>
+                  ),
+                )}
+              </List>
+            </section>
+            <section>
+              <h2 className="mb-3 font-display text-lg font-bold">
+                Warga sekolah
+              </h2>
+              <List>
+                <Row
+                  title="Siswa"
+                  detail={[
+                    `${genderCounts.MALE} laki-laki`,
+                    `${genderCounts.FEMALE} perempuan`,
+                    genderCounts.UNKNOWN > 0 &&
+                      `${genderCounts.UNKNOWN} belum diisi`,
+                  ]}
+                >
+                  <b className="score">{overview?.totalStudents ?? 0}</b>
+                </Row>
+                <Row title="Guru">
+                  <b className="score">{overview?.totalTeachers ?? 0}</b>
+                </Row>
+                <Row title="Orang tua">
+                  <b className="score">{overview?.totalParents ?? 0}</b>
+                </Row>
+                <Row title="Kelas">
+                  <b className="score">{overview?.totalClasses ?? 0}</b>
+                </Row>
+              </List>
+            </section>
+          </div>
         </div>
       )}
-
-      <Tabs defaultValue="attendance" className="space-y-6">
-        {isLoading ? (
-          <TabsSkeleton />
-        ) : (
-        <TabsList className="rounded-2xl border border-border/80 bg-card/70 p-1">
-          <TabsTrigger value="attendance" className="flex items-center gap-2">
-            <Calendar className="h-4 w-4" />
-            Kehadiran
-          </TabsTrigger>
-          <TabsTrigger value="grades" className="flex items-center gap-2">
-            <BarChart3 className="h-4 w-4" />
-            Nilai
-          </TabsTrigger>
-          <TabsTrigger value="demographics" className="flex items-center gap-2">
-            <PieChart className="h-4 w-4" />
-            Demografi
-          </TabsTrigger>
-        </TabsList>
-        )}
-
-        {/* Attendance Tab */}
-        <TabsContent value="attendance" className="space-y-6">
-          {isLoading ? (
-            <>
-              <ChartCardSkeleton />
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <ChartCardSkeleton height={240} />
-                <ContentCardsSkeleton count={4} className="grid-cols-1" compact />
-              </div>
-            </>
-          ) : (
-          <>
-          <Card>
-            <CardHeader>
-              <CardTitle>Rekap Status Kehadiran</CardTitle>
-              <CardDescription>
-                Jumlah status kehadiran berdasarkan catatan absensi
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="h-[300px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={attendanceChartData}>
-                    <CartesianGrid
-                      strokeDasharray="3 3"
-                      className="stroke-muted"
-                    />
-                    <XAxis dataKey="label" className="text-xs" />
-                    <YAxis className="text-xs" allowDecimals={false} />
-                    <Tooltip
-                      contentStyle={{
-                        backgroundColor: "var(--card)",
-                        border: "1px solid var(--border)",
-                        borderRadius: "8px",
-                      }}
-                    />
-                    <Bar dataKey="count" name="Jumlah">
-                      {attendanceChartData.map((entry) => (
-                        <Cell key={entry.key} fill={entry.fill} />
-                      ))}
-                    </Bar>
-                  </BarChart>
-                </ResponsiveContainer>
-              </div>
-            </CardContent>
-          </Card>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Ringkasan Kehadiran</CardTitle>
-                <CardDescription>
-                  Persentase status dari total catatan
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {attendanceChartData.map((row) => (
-                    <div
-                      key={row.key}
-                      className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div
-                          className="h-3 w-3 rounded-full"
-                          style={{ backgroundColor: row.fill }}
-                        />
-                        <span className="font-medium">{row.label}</span>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="w-32 bg-muted rounded-full h-2">
-                          <div
-                            className="h-2 rounded-full"
-                            style={{
-                              width: `${row.percent}%`,
-                              backgroundColor: row.fill,
-                            }}
-                          />
-                        </div>
-                        <span className="font-semibold w-12 text-right">
-                          {row.count}
-                        </span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Distribusi Kehadiran</CardTitle>
-                <CardDescription>Komposisi status kehadiran</CardDescription>
-              </CardHeader>
-              <CardContent className="flex items-center justify-center">
-                <div className="h-[250px] w-full">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <RechartsPie>
-                      <Pie
-                        data={attendanceChartData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={60}
-                        outerRadius={90}
-                        paddingAngle={2}
-                        dataKey="count"
-                        nameKey="label"
-                        label={({ label, percent }) =>
-                          `${label} ${(percent * 100).toFixed(0)}%`
-                        }
-                      >
-                        {attendanceChartData.map((entry) => (
-                          <Cell key={entry.key} fill={entry.fill} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </RechartsPie>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-          </>
-          )}
-        </TabsContent>
-
-        {/* Grades Tab */}
-        <TabsContent value="grades" className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Rata-rata Nilai per Mapel</CardTitle>
-                <CardDescription>
-                  Perbandingan nilai antar mata pelajaran
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={gradeChartData} layout="vertical">
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        className="stroke-muted"
-                      />
-                      <XAxis type="number" domain={[0, 100]} />
-                      <YAxis dataKey="short" type="category" width={50} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: "var(--card)",
-                          border: "1px solid var(--border)",
-                          borderRadius: "8px",
-                        }}
-                        formatter={(value, _, entry) => [
-                          value,
-                          entry?.payload?.subject,
-                        ]}
-                      />
-                      <Bar
-                        dataKey="average"
-                        fill="hsl(221, 83%, 53%)"
-                        name="Nilai Rata-rata"
-                        radius={[0, 4, 4, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Pengumpulan per Mapel</CardTitle>
-                <CardDescription>
-                  Jumlah submission yang dinilai
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={gradeChartData}>
-                      <CartesianGrid
-                        strokeDasharray="3 3"
-                        className="stroke-muted"
-                      />
-                      <XAxis dataKey="short" />
-                      <YAxis allowDecimals={false} />
-                      <Tooltip
-                        contentStyle={{
-                          backgroundColor: "var(--card)",
-                          border: "1px solid var(--border)",
-                          borderRadius: "8px",
-                        }}
-                        formatter={(value, _, entry) => [
-                          value,
-                          entry?.payload?.subject,
-                        ]}
-                      />
-                      <Bar
-                        dataKey="submissions"
-                        fill="hsl(199, 89%, 48%)"
-                        name="Jumlah Pengumpulan"
-                        radius={[4, 4, 0, 0]}
-                      />
-                    </BarChart>
-                  </ResponsiveContainer>
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <Award className="h-5 w-5 text-warning" />
-                  Top Mapel
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {topSubjects.map((subject, index) => (
-                    <div
-                      key={subject.subjectId}
-                      className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                    >
-                      <div className="flex items-center gap-3">
-                        <Badge
-                          variant="secondary"
-                          className="w-6 h-6 rounded-full p-0 flex items-center justify-center"
-                        >
-                          {index + 1}
-                        </Badge>
-                        <div>
-                          <p className="font-medium">{subject.subjectName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {subject.submissions} pengumpulan
-                          </p>
-                        </div>
-                      </div>
-                      <Badge className="bg-success text-success-foreground">
-                        {subject.average.toFixed(1)}
-                      </Badge>
-                    </div>
-                  ))}
-                  {topSubjects.length === 0 && (
-                    <p className="text-sm text-muted-foreground text-center py-4">
-                      Belum ada data nilai
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <AlertTriangle className="h-5 w-5 text-warning" />
-                  Mapel Perlu Perhatian
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-3">
-                  {bottomSubjects.map((subject, index) => (
-                    <div
-                      key={`${subject.subjectId}-${index}`}
-                      className="flex items-center justify-between p-3 rounded-lg bg-destructive/5 border border-destructive/20"
-                    >
-                      <div className="flex items-center gap-3">
-                        <AlertTriangle className="h-4 w-4 text-warning" />
-                        <div>
-                          <p className="font-medium">{subject.subjectName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {subject.submissions} pengumpulan
-                          </p>
-                        </div>
-                      </div>
-                      <div className="text-right">
-                        <Badge variant="destructive">
-                          {subject.average.toFixed(1)}
-                        </Badge>
-                      </div>
-                    </div>
-                  ))}
-                  {bottomSubjects.length === 0 && (
-                    <p className="text-sm text-muted-foreground text-center py-4">
-                      Belum ada data nilai
-                    </p>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-
-        {/* Demographics Tab */}
-        <TabsContent value="demographics" className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle>Ringkasan Populasi</CardTitle>
-                <CardDescription>Jumlah pengguna dan kelas</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="grid grid-cols-2 gap-4">
-                  <div className="p-4 rounded-lg border bg-card">
-                    <p className="text-sm text-muted-foreground">Siswa</p>
-                    <p className="text-2xl font-bold">
-                      {overview?.totalStudents ?? 0}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-lg border bg-card">
-                    <p className="text-sm text-muted-foreground">Guru</p>
-                    <p className="text-2xl font-bold">
-                      {overview?.totalTeachers ?? 0}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-lg border bg-card">
-                    <p className="text-sm text-muted-foreground">Orang Tua</p>
-                    <p className="text-2xl font-bold">
-                      {overview?.totalParents ?? 0}
-                    </p>
-                  </div>
-                  <div className="p-4 rounded-lg border bg-card">
-                    <p className="text-sm text-muted-foreground">Kelas</p>
-                    <p className="text-2xl font-bold">
-                      {overview?.totalClasses ?? 0}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Distribusi Gender</CardTitle>
-                <CardDescription>Perbandingan jumlah siswa L/P</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="h-[300px]">
-                  <ResponsiveContainer width="100%" height="100%">
-                    <RechartsPie>
-                      <Pie
-                        data={genderData}
-                        cx="50%"
-                        cy="50%"
-                        innerRadius={70}
-                        outerRadius={100}
-                        paddingAngle={5}
-                        dataKey="value"
-                      >
-                        {genderData.map((entry, index) => (
-                          <Cell key={`cell-${index}`} fill={entry.fill} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                      <Legend />
-                    </RechartsPie>
-                  </ResponsiveContainer>
-                </div>
-                <div className="flex flex-wrap justify-center gap-8 mt-4">
-                  {genderData.map((entry, index) => (
-                    <div key={entry.name} className="text-center">
-                      <p
-                        className="text-2xl font-bold"
-                        style={{ color: GENDER_COLORS[index] }}
-                      >
-                        {entry.value}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {totalGender
-                          ? `${entry.name} (${Math.round(
-                              (entry.value / totalGender) * 100,
-                            )}%)`
-                          : entry.name}
-                      </p>
-                    </div>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          </div>
-        </TabsContent>
-      </Tabs>
     </div>
   );
 }

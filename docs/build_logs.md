@@ -54,6 +54,71 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-26 15:20 WIB - Berkas tugas tersimpan, lampiran bisa diunduh
+
+**Agent:** Claude Code (Opus 5.6)
+**Goal:** Isi berkas tugas siswa benar-benar terkirim dan tersimpan, dan lampiran materi bisa diunduh.
+
+### Changes Made
+- Isi berkas disimpan di tabel baru `StoredFile`. Sebelumnya ditulis ke disk server, yang tidak bertahan di Vercel.
+- Tugas berupa berkas dikirim lewat multipart. Berkas dan jawabannya disimpan dalam satu transaksi. Tanpa isi berkas, pengumpulan ditolak.
+- Siswa hanya bisa mengumpulkan tugas kelasnya sendiri.
+- Unduhan baru untuk lampiran materi dan berkas tugas, dengan aturan akses yang sama seperti halamannya. Orang tua tidak bisa membuka berkas tugas.
+- Kunci berkas selalu diambil dari data server, tidak pernah dari body request.
+- Batas ukuran jadi 4 MB, dan `MAX_UPLOAD_SIZE_BYTES` tidak lagi dibaca dari env. Vercel menolak request di atas 4,5 MB.
+- Menghapus materi yang punya lampiran sekarang ikut membersihkan lampiran dan berkasnya. Sebelumnya tertahan relasi database.
+- Data demo mendapat PDF contoh lewat `prisma/sample-files.ts`, dipanggil juga oleh seed.
+
+### Files Changed
+- `prisma/schema.prisma`, `prisma/migrations/20261226160000_add_stored_files/`, `prisma/seed.ts`, `prisma/sample-files.ts`
+- `lib/`: `object-storage.ts`, `upload-rules.ts`, `upload-intent.ts`, `submission-file.ts`, `file-response.ts`, `authz.ts`, `rate-limit.ts`, `api-client.ts`, `schemas.ts`, `handlers/assignments.ts`, `handlers/materials.ts`
+- `app/api/`: `assignments/[id]/submissions`, `submissions/[id]` (dan `/file`), `materials` (dan `/[id]`, `/attachments/[attachmentId]`, `/file`), `uploads/intents`, `grades`
+- `components/pages/`: `AssignmentWork.tsx`, `Assignments.tsx`, `Materials.tsx`
+- `tests/unit/stored-files.unit.test.ts`, dua tes integrasi disesuaikan
+
+### Validation
+- `npx vitest run` (dengan `DATABASE_URL` tiruan), `npx tsc --noEmit`, dan ESLint.
+- Dicoba di browser pada salinan proyek dengan database sementara: siswa mengirim PDF, guru dan admin mengunduhnya, isinya sama persis (SHA-256). Guru menambah lampiran dan mengunduhnya.
+
+### Follow-ups
+- Produksi: jalankan `prisma migrate deploy` SEBELUM kode ini tayang, karena kolom `fileKey` dibaca di daftar nilai. Lalu `npx tsx prisma/sample-files.ts` untuk sekolah demo.
+- Belum ada pemindai virus. Berkas dikirim sebagai unduhan, tidak pernah dibuka di dalam halaman.
+- Kalau berkas makin banyak, pindahkan `lib/object-storage.ts` ke penyimpanan khusus seperti Vercel Blob.
+- Belum ada halaman untuk memberi nilai: `updateSubmission` tidak dipakai di komponen mana pun, dan jawaban tertulis belum tampil untuk guru.
+
+---
+
+## 2026-12-26 15:15 WIB - Data demo satu tahun dan dashboard yang lebih tenang
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Mengisi database lokal seperti sekolah yang sudah berjalan setahun, dan mengganti tampilan dashboard yang terasa generik dengan susunan yang tenang (acuan: dashboard Olympio).
+
+### Changes Made
+- Seed baru: 96 siswa (24 di antaranya sudah lulus), 12 guru, dua tahun ajaran, 765 tugas, sekitar 8.400 pengumpulan, 46.000 catatan hadir.
+- Penyalinan sekolah demo per pengunjung kini berkelompok, supaya sanggup menyalin data sebanyak itu.
+- Semua halaman dashboard memakai `PageHead` (judul, satu kalimat fakta, tombol) dan `List`/`Row` (baris dalam satu kartu putih). Panel hero, kartu angka, lencana, bayangan, dan garis tepi berwarna dihapus.
+- Jadwal kini tabel sepekan; Absensi memakai tombol Hadir/Alpa/Sakit/Izin; kalender kehadiran dipakai bersama (`AttendanceMonth`); Laporan satu halaman tanpa grafik lingkaran.
+- Panel detail kelas, forum, materi, dan tugas ditulis ulang.
+
+### Bug yang Ikut Diperbaiki
+- Forum dan Catatan gagal dimuat untuk siswa (403).
+- Guru melihat jumlah jawaban menunggu dinilai milik seluruh sekolah.
+- Detail kelas menulis jenis kelamin semua siswa "Tidak diketahui".
+- Jumlah siswa per jenis kelamin di Laporan ikut menghitung alumni; jumlah kelas per mapel ikut menghitung tahun lalu.
+- Pencarian tugas guru tidak berfungsi.
+- Kontrol tanpa fungsi dihapus: Import/Export pengguna, Export Rekap, pensil tugas, jempol forum, Unduh lampiran.
+
+### Verification
+- `npx vitest run` (dengan `DATABASE_URL` tiruan): 46 berkas, 571 tes lolos.
+- `npx tsc --noEmit`: bersih di luar error lama di `tests/`. ESLint bersih untuk berkas yang diubah.
+- Dicek di browser: admin, guru, dan siswa di desktop; orang tua, guru, dan siswa di 390px; Jadwal di 820px. Belum dicek: admin di HP, orang tua di desktop (selain beranda), dan sebagian besar formulir.
+
+### Follow-ups
+- Lampiran materi tersimpan tetapi belum ada route untuk mengunduhnya.
+- Pengumpulan tugas berupa berkas hanya menyimpan nama, ukuran, dan tipe berkas; isinya tidak ikut terkirim.
+
+---
+
 ## 2026-12-25 02:28 WIB - Batasi semua API ke sekolah sendiri
 
 **Agent:** Claude Opus 5.6 (Claude Code)

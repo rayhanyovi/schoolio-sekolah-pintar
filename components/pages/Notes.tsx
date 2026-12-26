@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { RowMenu } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -21,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Search, StickyNote, Pin, Pencil, Trash2 } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import {
   createNote,
   deleteNote,
@@ -30,14 +30,12 @@ import {
   updateNote,
 } from "@/lib/handlers/notes";
 import { listSubjects } from "@/lib/handlers/subjects";
-import { listStudents, listTeachers } from "@/lib/handlers/users";
 import { NoteSummary, SubjectSummary } from "@/lib/schemas";
 import { NOTE_VISIBILITY, NoteVisibility } from "@/lib/constants";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
 import { ContentCardsSkeleton } from "@/components/dashboard/PageSkeletons";
 
 const NOTE_COLORS = [
@@ -50,11 +48,10 @@ const NOTE_COLORS = [
 ];
 
 export default function Notes() {
-  const { role } = useRoleContext();
+  const { role, userId: currentUserId } = useRoleContext();
   const { toast } = useToast();
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [subjects, setSubjects] = useState<SubjectSummary[]>([]);
-  const [currentUserId, setCurrentUserId] = useState<string | undefined>();
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [activeTab, setActiveTab] = useState("my");
@@ -74,22 +71,12 @@ export default function Notes() {
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [noteData, subjectData, teacherData, studentData] =
-        await Promise.all([
-          listNotes(),
-          listSubjects(),
-          listTeachers(),
-          listStudents(),
-        ]);
+      const [noteData, subjectData] = await Promise.all([
+        listNotes(),
+        listSubjects(),
+      ]);
       setNotes(noteData);
       setSubjects(subjectData);
-      const defaultUser =
-        role === "TEACHER"
-          ? teacherData[0]?.id
-          : role === "STUDENT"
-            ? studentData[0]?.id
-            : (teacherData[0]?.id ?? studentData[0]?.id);
-      setCurrentUserId(defaultUser);
     } catch (error) {
       toast({
         title: "Gagal memuat catatan",
@@ -99,7 +86,7 @@ export default function Notes() {
     } finally {
       setIsLoading(false);
     }
-  }, [role, toast]);
+  }, [toast]);
 
   useEffect(() => {
     loadData();
@@ -221,44 +208,22 @@ export default function Notes() {
   });
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section>
-        <div className="flex justify-end">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <InfoStatCard
-              title="Total Catatan"
-              value={notes.length}
-              caption="Semua catatan"
-              icon={StickyNote}
-            />
-            <InfoStatCard
-              title="Tersimpan Pin"
-              value={notes.filter((note) => note.isPinned).length}
-              caption="Catatan prioritas"
-              icon={Pin}
-              iconColor="text-warning"
-              iconBackground="bg-warning/10"
-            />
-            <InfoStatCard
-              title="Mode Aktif"
-              value={activeTab === "my" ? "Saya" : "Kelas"}
-              caption={activeTab === "my" ? "Catatan pribadi" : "Catatan bersama"}
-              icon={Pencil}
-              iconColor="text-info"
-              iconBackground="bg-info/10"
-            />
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <Button onClick={openNewNote} className="sm:ml-auto">
+    <div className="space-y-6">
+      <PageHead
+        title="Catatan"
+        facts={[
+          `${notes.filter((note) => note.visibility === "PRIVATE").length} catatan pribadi`,
+          `${notes.filter((note) => note.visibility === "CLASS").length} catatan kelas`,
+        ]}
+        isLoading={isLoading}
+      >
+        <Button onClick={openNewNote}>
           <Plus className="h-4 w-4 mr-2" />
           Buat Catatan
         </Button>
-      </div>
+      </PageHead>
 
-      <div className="dashboard-panel relative max-w-md p-3">
+      <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           aria-label="Cari catatan"
@@ -270,7 +235,7 @@ export default function Notes() {
       </div>
 
       <Tabs defaultValue="my" onValueChange={setActiveTab}>
-        <TabsList className="rounded-2xl border border-border/80 bg-card/70 p-1">
+        <TabsList>
           <TabsTrigger value="my">Catatan Saya</TabsTrigger>
           <TabsTrigger value="class">Catatan Kelas</TabsTrigger>
         </TabsList>
@@ -281,73 +246,47 @@ export default function Notes() {
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {sortedNotes.map((note) => (
-                <Card
-                  key={note.id}
-                  className={`group hover:shadow-lg transition-all ${note.color}`}
-                >
-                  <CardHeader className="pb-2">
-                    <div className="flex items-start justify-between">
-                      <div className="flex items-center gap-2">
-                        {note.isPinned && (
-                          <Pin className="h-4 w-4 text-primary" />
-                        )}
-                        <h3 className="font-semibold">{note.title}</h3>
-                      </div>
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label={`Sematkan ${note.title}`}
-                          onClick={() => handleTogglePin(note.id)}
-                        >
-                          <Pin className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7"
-                          aria-label={`Edit ${note.title}`}
-                          onClick={() => handleEdit(note)}
-                        >
-                          <Pencil className="h-3 w-3" />
-                        </Button>
-                        <Button
-                          variant="ghost"
-                          size="icon"
-                          className="h-7 w-7 text-destructive"
-                          aria-label={`Hapus ${note.title}`}
-                          onClick={() => handleDelete(note.id)}
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </Button>
-                      </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <p className="text-sm text-muted-foreground line-clamp-4 whitespace-pre-wrap">
-                      {note.content}
-                    </p>
-                    <div className="flex items-center justify-between mt-4 pt-2 border-t">
-                      {note.subjectName && (
-                        <Badge variant="outline" className="text-xs">
-                          {note.subjectName}
-                        </Badge>
-                      )}
-                      <span className="text-xs text-muted-foreground">
-                        {format(note.updatedAt, "d MMM", { locale: id })}
-                      </span>
-                    </div>
-                  </CardContent>
-                </Card>
+                <article key={note.id} className={`note ${note.color ?? ""}`}>
+                  <header>
+                    <h2>{note.title}</h2>
+                    {note.authorId === currentUserId && (
+                      <RowMenu
+                        about={note.title}
+                        actions={[
+                          {
+                            label: note.isPinned ? "Lepas sematan" : "Sematkan",
+                            onSelect: () => handleTogglePin(note.id),
+                          },
+                          { label: "Ubah", onSelect: () => handleEdit(note) },
+                          {
+                            label: "Hapus",
+                            onSelect: () => handleDelete(note.id),
+                            danger: true,
+                          },
+                        ]}
+                      />
+                    )}
+                  </header>
+                  <p>{note.content}</p>
+                  <small>
+                    {[
+                      note.subjectName,
+                      format(note.updatedAt, "d MMMM", { locale: id }),
+                      note.isPinned && "disematkan",
+                    ]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </small>
+                </article>
               ))}
             </div>
           )}
           {!isLoading && sortedNotes.length === 0 && (
-            <div className="text-center py-12 text-muted-foreground">
-              <StickyNote className="h-12 w-12 mx-auto mb-4 opacity-50" />
-              <p>Belum ada catatan</p>
-            </div>
+            <p className="py-10 text-center text-muted-foreground">
+              {activeTab === "my"
+                ? "Belum ada catatan pribadi."
+                : "Belum ada catatan kelas."}
+            </p>
           )}
         </TabsContent>
       </Tabs>

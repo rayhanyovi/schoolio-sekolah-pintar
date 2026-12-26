@@ -3,7 +3,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { id as indonesian } from "date-fns/locale";
-import { Bell as BellIcon } from "lucide-react";
 import {
   Popover,
   PopoverContent,
@@ -13,6 +12,7 @@ import {
   listNotifications,
   markAllNotificationsAsRead,
 } from "@/lib/handlers/notifications";
+import { BellIcon } from "./icons";
 
 /**
  * The newest notifications. The dot is there only when one is unread. The text
@@ -39,7 +39,7 @@ export function Bell({ userId }: { userId: string }) {
           unread ? `Notifikasi, ${unread} belum dibaca` : "Notifikasi"
         }
       >
-        <BellIcon aria-hidden="true" />
+        <BellIcon />
         {unread > 0 && <i />}
       </PopoverTrigger>
       <PopoverContent align="end" className="lp inbox">

@@ -16,49 +16,54 @@ import type {
 import {
   clock,
   dateKey,
+  dayRange,
   dueLabel,
   isLate,
   statusOn,
   STATUS_WORDS,
   weekOf,
   type Lesson,
+  type Status,
 } from "./day";
+import { useEvents } from "./useHome";
 
-/* ---- the big panel on top ---- */
+/* ---- the top of the page ---- */
+
+export function Hello({ name, text }: { name: string; text: string }) {
+  return (
+    <header className="hello">
+      <h1>Halo, {name}</h1>
+      <p>{text}</p>
+    </header>
+  );
+}
 
 export type News = {
-  /** What matters most today, said by the person. */
+  /** Why this is on top, in a few words. */
+  why?: string;
   says: string;
   text: string;
   pose?: Pose;
   action?: { label: string; href: string };
 };
 
-export function Today({
+/** The one coloured card: the thing to do first, with the page's one button. */
+export function First({
   who,
   poses,
-  name,
   news,
 }: {
   who: Person;
   poses: readonly Pose[];
-  name: string;
   /** Null while it is still loading. */
   news: News | null;
 }) {
   return (
-    <section className="panel" aria-busy={!news}>
-      <div className="words">
-        <h1 key={news?.says ?? ""}>
-          {news?.says ? (
-            <>
-              <small>Halo, {name}.</small> {news.says}
-            </>
-          ) : (
-            `Halo, ${name}.`
-          )}
-        </h1>
-        <p>{news?.text ?? "Sebentar, kabar hari ini sedang dimuat."}</p>
+    <section className="first" aria-busy={!news}>
+      <div>
+        {news?.why && <p>{news.why}</p>}
+        <h2>{news?.says ?? "Sebentar..."}</h2>
+        {news?.text && <p>{news.text}</p>}
         {news?.action && (
           <Link className="btn" href={news.action.href}>
             {news.action.label}
@@ -91,7 +96,7 @@ export function Box({
   const id = useId();
   return (
     <section className={`box ${className}`} aria-labelledby={id}>
-      <div className="row">
+      <div className="head">
         <h2 id={id}>{title}</h2>
         {link && (
           <Link className="plain" href={link.href}>
@@ -155,21 +160,24 @@ export function Lessons({
     return <p className="none">Tidak ada pelajaran hari ini.</p>;
   }
   return (
-    <ol className="lessons">
+    <ol className="rows lessons">
       {lessons.map((lesson) => (
         <li
           key={lesson.id}
           className={lesson.state}
           aria-current={lesson.state === "now" ? "time" : undefined}
         >
-          <time>{clock(lesson.startTime)}</time>
+          <time>
+            {clock(lesson.startTime)}
+            <small>{clock(lesson.endTime)}</small>
+          </time>
           <div>
             <b>{lesson.subjectName}</b>
             <span>{detail(lesson)}</span>
           </div>
           {tag?.(lesson) ??
             (lesson.state === "now" ? (
-              <em className="dark">Sekarang</em>
+              <em>Sekarang</em>
             ) : lesson.state === "next" ? (
               <em>Berikutnya</em>
             ) : null)}
@@ -183,22 +191,33 @@ export function Tasks({
   tasks,
   now,
   none,
-  limit = 4,
+  limit = 5,
+  href,
+  detail = (task) => task.subjectName,
 }: {
   tasks: AssignmentSummary[];
   now: Date;
   none: string;
   limit?: number;
+  /** Where a title leads, for people who can open the assignment. */
+  href?: (task: AssignmentSummary) => string;
+  detail?: (task: AssignmentSummary) => string;
 }) {
   if (!tasks.length) return <p className="none">{none}</p>;
   return (
     <>
-      <ul className="tasks">
+      <ul className="rows">
         {tasks.slice(0, limit).map((task) => (
           <li key={task.id}>
             <div>
-              <b>{task.title}</b>
-              <span>{task.subjectName}</span>
+              <b>
+                {href ? (
+                  <Link href={href(task)}>{task.title}</Link>
+                ) : (
+                  task.title
+                )}
+              </b>
+              <span>{detail(task)}</span>
             </div>
             <em className={isLate(task.dueDate, now) ? "late" : undefined}>
               {dueLabel(task.dueDate, now)}
@@ -217,25 +236,58 @@ export const Rest = ({ count }: { count: number }) =>
 export function Marks({ grades }: { grades: GradeSummary[] }) {
   if (!grades.length) return <p className="none">Belum ada nilai.</p>;
   return (
-    <ul className="marks">
-      {grades.slice(0, 3).map((item) => (
+    <ul className="rows">
+      {grades.slice(0, 4).map((item) => (
         <li key={item.id}>
-          <strong>
-            {item.grade?.toLocaleString("id-ID", { maximumFractionDigits: 1 })}
-          </strong>
           <div>
             <b>{item.assignmentTitle}</b>
             <span>{item.subjectName}</span>
           </div>
+          <strong>
+            {item.grade?.toLocaleString("id-ID", { maximumFractionDigits: 1 })}
+          </strong>
         </li>
       ))}
     </ul>
   );
 }
 
+/** What is coming up in the school calendar. */
+export function Coming({ userId, now }: { userId: string; now: Date }) {
+  const events = useEvents(userId, now);
+  return (
+    <Box
+      title="Segera datang"
+      link={{ label: "Kalender", href: "/dashboard/calendar" }}
+    >
+      <Loaded from={[events]}>
+        {() =>
+          events.data?.length ? (
+            <ul className="rows coming">
+              {[...events.data]
+                .sort((a, b) => a.date.getTime() - b.date.getTime())
+                .slice(0, 4)
+                .map((event) => (
+                  <li key={event.id}>
+                    <div>
+                      <b>{event.title}</b>
+                      <span>{dayRange(event.date, event.endDate)}</span>
+                    </div>
+                  </li>
+                ))}
+            </ul>
+          ) : (
+            <p className="none">Belum ada acara sampai sebulan ke depan.</p>
+          )
+        }
+      </Loaded>
+    </Box>
+  );
+}
+
 const STATUS_ICONS = { PRESENT: Check, PERMIT: Minus, SICK: Plus, ABSENT: X };
 
-/** Monday to Saturday, one mark a day. */
+/** Monday to Saturday, one mark a day, with the total in words. */
 export function Week({
   records,
   now,
@@ -243,32 +295,43 @@ export function Week({
   records: AttendanceRecordSummary[];
   now: Date;
 }) {
+  const days = weekOf(now).map((day) => ({
+    day,
+    status: statusOn(records, day),
+  }));
+  const totals = (Object.keys(STATUS_WORDS) as Status[])
+    .map((status) => ({
+      status,
+      count: days.filter((item) => item.status === status).length,
+    }))
+    .filter((item) => item.count);
   return (
-    <ol className="week">
-      {weekOf(now).map((day) => {
-        const status = statusOn(records, day);
-        const Icon = status && STATUS_ICONS[status];
-        return (
-          <li
-            key={dateKey(day)}
-            className={status?.toLowerCase()}
-            aria-current={dateKey(day) === dateKey(now) ? "date" : undefined}
-          >
-            <b>{format(day, "EEE", { locale: indonesian })}</b>
-            <i>{Icon && <Icon aria-hidden="true" />}</i>
-            <span>
-              {status ? (
-                STATUS_WORDS[status]
-              ) : (
-                <>
-                  <span aria-hidden="true">–</span>
-                  <span className="vh">Belum ada data</span>
-                </>
-              )}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
+    <>
+      <ol className="week">
+        {days.map(({ day, status }) => {
+          const Icon = status && STATUS_ICONS[status];
+          return (
+            <li
+              key={dateKey(day)}
+              className={status?.toLowerCase()}
+              aria-current={dateKey(day) === dateKey(now) ? "date" : undefined}
+            >
+              <span>{format(day, "EEE", { locale: indonesian })}</span>
+              <i>{Icon && <Icon aria-hidden="true" />}</i>
+              <span className="vh">
+                {status ? STATUS_WORDS[status] : "Belum ada data"}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+      <p className="sum">
+        {totals.length
+          ? `${totals
+              .map((item) => `${STATUS_WORDS[item.status]} ${item.count} hari`)
+              .join(", ")}.`
+          : "Belum ada absensi minggu ini."}
+      </p>
+    </>
   );
 }

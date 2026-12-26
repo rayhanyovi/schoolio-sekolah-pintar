@@ -1,8 +1,8 @@
 "use client";
 
-import { differenceInCalendarDays } from "date-fns";
 import { POSES } from "@/components/landing/art";
 import {
+  dueLabel,
   isLate,
   lessonLine,
   openTasks,
@@ -13,11 +13,13 @@ import {
 } from "./day";
 import {
   Box,
+  Coming,
+  First,
+  Hello,
   Lessons,
   Loaded,
   Marks,
   Tasks,
-  Today,
   Week,
   type News,
 } from "./parts";
@@ -29,7 +31,7 @@ import {
 } from "./useHome";
 
 const { studentSigh, studentHandin, studentCool } = POSES;
-const TASKS = { label: "Buka tugas", href: "/dashboard/assignments" };
+const work = (task: { id: string }) => `/dashboard/assignments/${task.id}/work`;
 
 export function StudentHome({
   userId,
@@ -48,48 +50,31 @@ export function StudentHome({
   const open = openTasks(tasks.data ?? [], submissions.data ?? [], now);
 
   const news = (): News | null => {
-    if ([schedules, tasks, submissions].some((query) => query.isPending)) {
-      return null;
-    }
-    const text = schedules.isError ? "" : lessonLine(lessons, now);
+    if (tasks.isPending || submissions.isPending) return null;
     if (tasks.isError || submissions.isError) {
-      return { says: "", text: text || "Sebagian kabar belum bisa dimuat." };
-    }
-    const late = open.filter((task) => isLate(task.dueDate, now)).length;
-    if (late) {
       return {
-        says: `${late} tugas lewat tenggat.`,
-        text: `Masih bisa dikumpulkan. ${text}`,
-        pose: studentSigh,
-        action: TASKS,
+        says: "Tugas belum bisa dimuat.",
+        text: "Coba buka lagi sebentar lagi.",
       };
     }
-    const dueIn = (days: number) =>
-      open.filter(
-        (task) => differenceInCalendarDays(task.dueDate, now) === days,
-      ).length;
-    if (dueIn(0) || dueIn(1)) {
+    const [task] = open;
+    if (task) {
+      const late = isLate(task.dueDate, now);
       return {
-        says: dueIn(0)
-          ? `${dueIn(0)} tugas harus dikumpulkan hari ini.`
-          : `${dueIn(1)} tugas harus dikumpulkan besok.`,
-        text,
-        pose: studentHandin,
-        action: TASKS,
+        why: late ? "Lewat tenggat, masih diterima" : "Tenggat paling dekat",
+        says: task.title,
+        text: `${task.subjectName}. ${dueLabel(task.dueDate, now)}.`,
+        pose: late ? studentSigh : studentHandin,
+        action: { label: "Kerjakan", href: work(task) },
       };
     }
-    if (open.length) {
-      return {
-        says: `Ada ${open.length} tugas menunggu.`,
-        text,
-        action: TASKS,
-      };
-    }
-    return {
-      says: tasks.data?.length ? "Semua tugas beres." : "Belum ada tugas.",
-      text,
-      pose: tasks.data?.length ? studentCool : undefined,
-    };
+    return tasks.data.length
+      ? {
+          says: "Semua tugas sudah dikumpulkan.",
+          text: "Tinggal menunggu nilainya.",
+          pose: studentCool,
+        }
+      : { says: "Belum ada tugas.", text: "Tugas baru akan muncul di sini." };
   };
 
   const detail = (lesson: Lesson) =>
@@ -98,60 +83,57 @@ export function StudentHome({
 
   return (
     <div className="lp today">
-      <Today
-        who="student"
-        poses={[studentSigh, studentHandin, studentCool]}
+      <Hello
         name={name}
-        news={news()}
+        text={
+          schedules.data
+            ? lessonLine(lessons, now)
+            : "Jadwal hari ini sedang dimuat."
+        }
       />
-      <div className="cols">
-        <div className="stack">
+      <div className="main">
+        <First
+          who="student"
+          poses={[studentSigh, studentHandin, studentCool]}
+          news={news()}
+        />
+        <Box
+          title="Pelajaran hari ini"
+          link={{ label: "Jadwal seminggu", href: "/dashboard/schedules" }}
+        >
+          <Loaded from={[schedules]}>
+            {() => <Lessons lessons={lessons} detail={detail} />}
+          </Loaded>
+        </Box>
+        {/* The first one is already on top. */}
+        {open.length > 1 && (
           <Box
-            title="Pelajaran hari ini"
-            link={{ label: "Jadwal", href: "/dashboard/schedules" }}
-          >
-            <Loaded from={[schedules]}>
-              {() => <Lessons lessons={lessons} detail={detail} />}
-            </Loaded>
-          </Box>
-          <Box
-            title="Kehadiran minggu ini"
-            link={{ label: "Riwayat", href: "/dashboard/attendance" }}
-          >
-            <Loaded from={[attendance]}>
-              {() => <Week records={attendance.data ?? []} now={now} />}
-            </Loaded>
-          </Box>
-        </div>
-        <div className="stack">
-          <Box
-            title="Tugas"
+            title="Tugas lainnya"
             link={{ label: "Semua tugas", href: "/dashboard/assignments" }}
           >
-            <Loaded from={[tasks, submissions]}>
-              {() => (
-                <Tasks
-                  tasks={open}
-                  now={now}
-                  none={
-                    tasks.data?.length
-                      ? "Tidak ada yang perlu dikumpulkan."
-                      : "Belum ada tugas."
-                  }
-                />
-              )}
-            </Loaded>
+            <Tasks tasks={open.slice(1)} now={now} none="" href={work} />
           </Box>
-          <Box
-            title="Nilai terbaru"
-            link={{ label: "Semua nilai", href: "/dashboard/grades" }}
-          >
-            <Loaded from={[submissions]}>
-              {() => <Marks grades={recentGrades(submissions.data ?? [])} />}
-            </Loaded>
-          </Box>
-        </div>
+        )}
       </div>
+      <aside className="side">
+        <Box
+          title="Kehadiran minggu ini"
+          link={{ label: "Riwayat", href: "/dashboard/attendance" }}
+        >
+          <Loaded from={[attendance]}>
+            {() => <Week records={attendance.data ?? []} now={now} />}
+          </Loaded>
+        </Box>
+        <Box
+          title="Nilai terbaru"
+          link={{ label: "Semua nilai", href: "/dashboard/grades" }}
+        >
+          <Loaded from={[submissions]}>
+            {() => <Marks grades={recentGrades(submissions.data ?? [])} />}
+          </Loaded>
+        </Box>
+        <Coming userId={userId} now={now} />
+      </aside>
     </div>
   );
 }

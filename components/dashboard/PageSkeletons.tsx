@@ -16,7 +16,7 @@ export function StatCardsSkeleton({
   return (
     <div className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4", className)}>
       {items(count).map((index) => (
-        <Card key={index} className="overflow-hidden border-border/80 bg-card shadow-sm shadow-primary/5">
+        <Card key={index} className="overflow-hidden bg-card">
           <CardContent className="p-4">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1 space-y-3">
@@ -65,15 +65,16 @@ export function TabsSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cn("flex flex-wrap gap-2 rounded-2xl border border-border/80 bg-card/70 p-1", className)}>
+    <div className={cn("flex flex-wrap gap-5 border-b pb-3", className)}>
       {items(count).map((index) => (
-        <Skeleton key={index} className="h-9 w-28 rounded-xl" />
+        <Skeleton key={index} className="h-4 w-20" />
       ))}
     </div>
   );
 }
 
-export function UserCardsSkeleton({
+/** Rows in one white card, the way every list on these pages looks. */
+function RowsSkeleton({
   count = 6,
   className,
 }: {
@@ -81,100 +82,23 @@ export function UserCardsSkeleton({
   className?: string;
 }) {
   return (
-    <div className={cn("grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3", className)}>
+    <Card className={cn("divide-y", className)}>
       {items(count).map((index) => (
-        <Card key={index}>
-          <CardContent className="p-4">
-            <div className="flex items-start gap-4">
-              <Skeleton className="h-12 w-12 rounded-full" />
-              <div className="min-w-0 flex-1 space-y-3">
-                <div className="space-y-2">
-                  <Skeleton className="h-5 w-36" />
-                  <Skeleton className="h-4 w-44" />
-                </div>
-                <div className="flex items-center gap-2">
-                  <Skeleton className="h-6 w-20 rounded-full" />
-                  <Skeleton className="h-4 w-24" />
-                </div>
-              </div>
-              <Skeleton className="h-8 w-8 rounded-lg" />
-            </div>
-          </CardContent>
-        </Card>
+        <div key={index} className="flex items-center gap-4 px-5 py-4">
+          <div className="flex-1 space-y-2">
+            <Skeleton className="h-4 w-2/5" />
+            <Skeleton className="h-4 w-1/4" />
+          </div>
+          <Skeleton className="h-4 w-20" />
+        </div>
       ))}
-    </div>
+    </Card>
   );
 }
 
-export function ContentCardsSkeleton({
-  count = 6,
-  className,
-  compact = false,
-}: {
-  count?: number;
-  className?: string;
-  compact?: boolean;
-}) {
-  return (
-    <div className={cn("grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3", className)}>
-      {items(count).map((index) => (
-        <Card key={index}>
-          <CardHeader className={cn("space-y-3", compact && "pb-3")}>
-            <div className="flex items-start justify-between gap-3">
-              <div className="space-y-2">
-                <Skeleton className="h-5 w-36" />
-                <Skeleton className="h-4 w-24" />
-              </div>
-              <Skeleton className="h-7 w-7 rounded-lg" />
-            </div>
-          </CardHeader>
-          <CardContent className="space-y-3 pt-0">
-            <Skeleton className="h-4 w-full" />
-            <Skeleton className="h-4 w-5/6" />
-            <div className="flex items-center justify-between gap-3 pt-2">
-              <Skeleton className="h-6 w-20 rounded-full" />
-              <Skeleton className="h-4 w-16" />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-export function ThreadCardsSkeleton({
-  count = 5,
-  className,
-}: {
-  count?: number;
-  className?: string;
-}) {
-  return (
-    <div className={cn("space-y-3", className)}>
-      {items(count).map((index) => (
-        <Card key={index}>
-          <CardContent className="p-4">
-            <div className="flex items-start gap-4">
-              <Skeleton className="h-11 w-11 rounded-xl" />
-              <div className="flex-1 space-y-3">
-                <div className="space-y-2">
-                  <Skeleton className="h-5 w-2/5" />
-                  <Skeleton className="h-4 w-full" />
-                  <Skeleton className="h-4 w-3/4" />
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  <Skeleton className="h-6 w-20 rounded-full" />
-                  <Skeleton className="h-4 w-28" />
-                  <Skeleton className="h-4 w-20" />
-                </div>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
+export const UserCardsSkeleton = RowsSkeleton;
+export const ContentCardsSkeleton = RowsSkeleton;
+export const ThreadCardsSkeleton = RowsSkeleton;
 
 export function AssignmentCardsSkeleton({
   count = 3,
@@ -306,7 +230,7 @@ export function CalendarSkeleton({
       <div className="lg:col-span-2">{calendar}</div>
       <div className="space-y-6">
         <ChartCardSkeleton height={220} />
-        <ContentCardsSkeleton count={3} className="grid-cols-1" compact />
+        <ContentCardsSkeleton count={3} />
       </div>
     </div>
   );

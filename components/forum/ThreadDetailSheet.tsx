@@ -2,22 +2,12 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { 
-  ThumbsUp, 
-  Pin, 
-  Lock, 
-  CheckCircle, 
-  Send,
-  MessageSquare
-} from "lucide-react";
+import { CheckCircle } from "lucide-react";
 import { createReply, listReplies } from "@/lib/handlers/forum";
 import { ForumReplySummary, ForumThreadSummary } from "@/lib/schemas";
-import { THREAD_STATUS, THREAD_STATUS_COLORS, ThreadStatus } from "@/lib/constants";
+import { THREAD_STATUS, ThreadStatus } from "@/lib/constants";
 import { formatDistanceToNow } from "date-fns";
 import { id } from "date-fns/locale";
 import { useToast } from "@/hooks/use-toast";
@@ -101,158 +91,114 @@ export function ThreadDetailSheet({
   if (!thread) return null;
 
   const threadReplies = replies.filter((r) => r.threadId === thread.id);
-  const statusColor = THREAD_STATUS_COLORS[thread.status as ThreadStatus];
   const isLocked = thread.status === "LOCKED";
+
+  const about = (post: { authorName: string; authorRole: string; createdAt: Date; upvotes: number }) =>
+    [
+      post.authorRole === "TEACHER" ? "Guru" : null,
+      formatDistanceToNow(post.createdAt, { addSuffix: true, locale: id }),
+      post.upvotes > 0 ? `${post.upvotes} suka` : null,
+    ]
+      .filter(Boolean)
+      .join(", ");
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-xl">
-        <SheetHeader>
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                {thread.isPinned && <Pin className="h-4 w-4 text-primary" />}
-                <SheetTitle className="text-left">{thread.title}</SheetTitle>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">{thread.subjectName}</Badge>
-                <Badge className={statusColor}>
-                  {thread.status === "LOCKED" && <Lock className="h-3 w-3 mr-1" />}
-                  {THREAD_STATUS[thread.status as ThreadStatus]}
-                </Badge>
-              </div>
-            </div>
-          </div>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        <SheetHeader className="pr-10 text-left">
+          <SheetTitle>{thread.title}</SheetTitle>
+          <p className="text-muted-foreground">
+            {[
+              thread.subjectName,
+              THREAD_STATUS[thread.status as ThreadStatus].toLowerCase(),
+              thread.isPinned ? "disematkan" : null,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
         </SheetHeader>
 
-        <div className="mt-6 space-y-6">
-          {/* Original Post */}
-          <div className="p-4 rounded-lg bg-muted/50">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <span className={`font-medium ${thread.authorRole === "TEACHER" ? "text-primary" : ""}`}>
-                  {thread.authorName}
-                </span>
-                {thread.authorRole === "TEACHER" && (
-                  <Badge variant="secondary" className="text-xs">Guru</Badge>
+        <article className="mt-6">
+          <p>
+            <b className="font-semibold">{thread.authorName}</b>{" "}
+            <span className="text-sm text-muted-foreground">
+              {about(thread)}
+            </span>
+          </p>
+          <p className="mt-1 whitespace-pre-wrap">{thread.content}</p>
+        </article>
+
+        {canModerate && (
+          <div className="mt-4 flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onTogglePin(thread.id)}
+            >
+              {thread.isPinned ? "Lepas sematan" : "Sematkan"}
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onToggleLock(thread.id)}
+            >
+              {isLocked ? "Buka kunci" : "Kunci diskusi"}
+            </Button>
+          </div>
+        )}
+
+        <section className="mt-6 border-t pt-5">
+          <h3 className="font-display text-lg font-bold">
+            {threadReplies.length > 0
+              ? `${threadReplies.length} balasan`
+              : "Balasan"}
+          </h3>
+          {isLoadingReplies ? (
+            <p className="py-4 text-muted-foreground" aria-live="polite">
+              Memuat balasan…
+            </p>
+          ) : threadReplies.length > 0 ? (
+            threadReplies.map((reply) => (
+              <article key={reply.id} className="border-b py-4 last:border-0">
+                <p>
+                  <b className="font-semibold">{reply.authorName}</b>{" "}
+                  <span className="text-sm text-muted-foreground">
+                    {about(reply)}
+                  </span>
+                </p>
+                <p className="mt-1 whitespace-pre-wrap">{reply.content}</p>
+                {reply.isAcceptedAnswer && (
+                  <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-[#2f6b4c]">
+                    <CheckCircle className="h-4 w-4" />
+                    Jawaban terbaik
+                  </p>
                 )}
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {formatDistanceToNow(thread.createdAt, { addSuffix: true, locale: id })}
-              </span>
-            </div>
-            <p className="text-sm whitespace-pre-wrap">{thread.content}</p>
-            <div className="flex items-center gap-4 mt-4">
-              <Button variant="ghost" size="sm" className="h-8">
-                <ThumbsUp className="h-4 w-4 mr-1" />
-                {thread.upvotes}
-              </Button>
-            </div>
+              </article>
+            ))
+          ) : (
+            <p className="py-4 text-muted-foreground">Belum ada balasan.</p>
+          )}
+        </section>
+
+        {isLocked ? (
+          <p className="mt-4 text-muted-foreground">
+            Diskusi ini sudah dikunci.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            <Textarea
+              name="reply"
+              aria-label="Balasan"
+              value={newReply}
+              onChange={(e) => setNewReply(e.target.value)}
+              placeholder="Tulis balasan…"
+              rows={3}
+            />
+            <Button onClick={handleSubmitReply} disabled={!newReply.trim()}>
+              Kirim balasan
+            </Button>
           </div>
-
-          {/* Moderation Actions */}
-          {canModerate && (
-            <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => onTogglePin(thread.id)}
-              >
-                <Pin className="h-4 w-4 mr-1" />
-                {thread.isPinned ? "Unpin" : "Pin"}
-              </Button>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => onToggleLock(thread.id)}
-              >
-                <Lock className="h-4 w-4 mr-1" />
-                {isLocked ? "Unlock" : "Lock"}
-              </Button>
-            </div>
-          )}
-
-          <Separator />
-
-          {/* Replies */}
-          <div className="space-y-3">
-            <h4 className="font-semibold flex items-center gap-2">
-              <MessageSquare className="h-4 w-4" />
-              Balasan ({threadReplies.length})
-            </h4>
-            <ScrollArea className="h-[250px]">
-              {isLoadingReplies ? (
-                <div className="text-center py-8 text-muted-foreground" aria-live="polite">
-                  Memuat balasan…
-                </div>
-              ) : threadReplies.length > 0 ? (
-                <div className="space-y-3 pr-4">
-                  {threadReplies.map((reply) => (
-                    <div 
-                      key={reply.id} 
-                      className={`p-3 rounded-lg ${reply.isAcceptedAnswer ? "border-2 border-success bg-success/5" : "bg-muted/30"}`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className={`font-medium text-sm ${reply.authorRole === "TEACHER" ? "text-primary" : ""}`}>
-                            {reply.authorName}
-                          </span>
-                          {reply.authorRole === "TEACHER" && (
-                            <Badge variant="secondary" className="text-xs">Guru</Badge>
-                          )}
-                          {reply.isAcceptedAnswer && (
-                            <Badge className="bg-success text-success-foreground text-xs">
-                              <CheckCircle className="h-3 w-3 mr-1" />
-                              Jawaban Terbaik
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {formatDistanceToNow(reply.createdAt, { addSuffix: true, locale: id })}
-                        </span>
-                      </div>
-                      <p className="text-sm">{reply.content}</p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-xs">
-                          <ThumbsUp className="h-3 w-3 mr-1" />
-                          {reply.upvotes}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8 text-muted-foreground">
-                  Belum ada balasan
-                </div>
-              )}
-            </ScrollArea>
-          </div>
-
-          {/* Reply Form */}
-          {!isLocked && (
-            <div className="space-y-3">
-              <Textarea
-                name="reply"
-                value={newReply}
-                onChange={(e) => setNewReply(e.target.value)}
-                placeholder="Tulis balasan…"
-                rows={3}
-              />
-              <Button onClick={handleSubmitReply} disabled={!newReply.trim()}>
-                <Send className="h-4 w-4 mr-2" />
-                Kirim Balasan
-              </Button>
-            </div>
-          )}
-
-          {isLocked && (
-            <div className="text-center py-4 text-muted-foreground text-sm">
-              <Lock className="h-4 w-4 inline mr-2" />
-              Diskusi ini telah dikunci
-            </div>
-          )}
-        </div>
+        )}
       </SheetContent>
     </Sheet>
   );

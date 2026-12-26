@@ -3,15 +3,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { ROLES } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { List, Row, RowMenu } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -26,21 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Label } from "@/components/ui/label";
-import {
-  BookOpen,
-  Plus,
-  Search,
-  FileText,
-  Download,
-  Eye,
-  Pencil,
-  Trash2,
-  Calendar,
-  Clock,
-  User,
-  Upload,
-  Loader2,
-} from "lucide-react";
+import { BookOpen, Plus, Search, User } from "lucide-react";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
 import {
@@ -48,6 +29,7 @@ import {
   createMaterial,
   deleteMaterial,
   getMaterial,
+  materialFileUrl,
   listMaterials,
   updateMaterial,
 } from "@/lib/handlers/materials";
@@ -66,14 +48,13 @@ import {
   SubjectSummary,
   UserSummary,
 } from "@/lib/schemas";
+import {
+  getUploadMimeType,
+  getUploadProblem,
+  UPLOAD_ACCEPT,
+  UPLOAD_HINT,
+} from "@/lib/upload-rules";
 
-const fileTypeIcons: Record<string, string> = {
-  pdf: "ðŸ“„",
-  pptx: "ðŸ“Š",
-  docx: "ðŸ“",
-  video: "ðŸŽ¥",
-  default: "ðŸ“Ž",
-};
 
 export default function Materials() {
   const { role } = useRoleContext();
@@ -86,7 +67,6 @@ export default function Materials() {
     return (
       <StudentMaterialsView
         title="Materi Pembelajaran Anak"
-        description="Lihat materi yang diberikan kepada anak Anda"
         allowStudentSelect
       />
     );
@@ -95,7 +75,6 @@ export default function Materials() {
   return (
     <StudentMaterialsView
       title="Materi Pembelajaran"
-      description="Akses materi dari semua mata pelajaran"
       allowStudentSelect={false}
     />
   );
@@ -201,16 +180,19 @@ function TeacherMaterialsView() {
       .join("");
   };
 
+  const attachmentProblem = selectedAttachmentFile
+    ? getUploadProblem(selectedAttachmentFile)
+    : null;
+
   const handleUploadAttachment = async () => {
-    if (!detailMaterial || !selectedAttachmentFile) {
+    if (!detailMaterial || !selectedAttachmentFile || attachmentProblem) {
       return;
     }
 
     setIsUploadingAttachment(true);
     try {
       const checksumSha256 = await toSha256Hex(selectedAttachmentFile);
-      const fileType =
-        selectedAttachmentFile.type?.trim() || "application/octet-stream";
+      const fileType = getUploadMimeType(selectedAttachmentFile.name) ?? "";
       const intent = await createUploadIntent({
         materialId: detailMaterial.id,
         fileName: selectedAttachmentFile.name,
@@ -235,16 +217,16 @@ function TeacherMaterialsView() {
       );
       setSelectedAttachmentFile(null);
       toast({
-        title: "Upload berhasil",
-        description: "Lampiran materi berhasil ditambahkan.",
+        title: "Lampiran ditambahkan",
+        description: "Berkas sudah bisa diunduh siswa.",
       });
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
-          : "Upload lampiran gagal. Coba lagi.";
+          : "Lampiran belum tersimpan. Coba lagi.";
       toast({
-        title: "Upload gagal",
+        title: "Gagal mengunggah",
         description: message,
       });
     } finally {
@@ -253,38 +235,9 @@ function TeacherMaterialsView() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Learning Materials
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Materi Pembelajaran</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Kelola materi, lampiran, dan distribusi konten untuk kelas Anda dalam satu ruang kerja.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {materials.length} materi aktif
-            </div>
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              {subjects.length} mata pelajaran
-            </div>
-          </div>
-        </div>
-      </section>
+    <div className="space-y-6">
+      <PageHead title="Materi" facts={[`${materials.length} materi`, `${new Set(materials.map((item) => item.subjectId)).size} mata pelajaran`]} isLoading={isLoading}>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Tambahkan materi baru atau rapikan materi per jadwal pelajaran.
-        </div>
         <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
           <DialogTrigger asChild>
             <Button onClick={() => setEditingMaterial(null)}>
@@ -314,11 +267,9 @@ function TeacherMaterialsView() {
             />
           </DialogContent>
         </Dialog>
-      </div>
+      </PageHead>
 
-      <Card className="dashboard-panel border-border/80">
-        <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row gap-4">
+      <div className="flex flex-col sm:flex-row gap-4">
             <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
               <SelectTrigger className="w-full sm:w-[300px]" aria-label="Filter materi berdasarkan jadwal">
                 <SelectValue placeholder="Filter berdasarkan jadwal..." />
@@ -345,10 +296,8 @@ function TeacherMaterialsView() {
               />
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {materials.length > 0 && <List>
         {materials.map((material) => (
           <MaterialCard
             key={material.id}
@@ -359,10 +308,10 @@ function TeacherMaterialsView() {
             showActions
           />
         ))}
-      </div>
+      </List>}
 
       {materials.length === 0 && (
-        <Card className="dashboard-panel border-dashed p-12">
+        <Card className="border-dashed p-12">
           <div className="text-center text-muted-foreground">
             <BookOpen className="h-12 w-12 mx-auto mb-4 opacity-50" />
             <p className="text-lg font-medium">Belum ada materi</p>
@@ -372,105 +321,47 @@ function TeacherMaterialsView() {
       )}
 
       <Sheet open={!!detailMaterial} onOpenChange={() => setDetailMaterial(null)}>
-        <SheetContent className="sm:max-w-lg overflow-y-auto">
+        <SheetContent className="overflow-y-auto sm:max-w-lg">
           {detailMaterial && (
             <>
-              <SheetHeader>
-                <SheetTitle>{detailMaterial.title}</SheetTitle>
-                <SheetDescription>
-                  {detailMaterial.className} • {detailMaterial.subject}
-                </SheetDescription>
-              </SheetHeader>
-              <div className="mt-6 space-y-6">
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Deskripsi</h4>
-                  <p className="text-sm">{detailMaterial.description}</p>
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Tanggal Upload</h4>
-                  <p className="text-sm flex items-center gap-2">
-                    <Calendar className="h-4 w-4" />
-                    {format(detailMaterial.createdAt, "EEEE, d MMMM yyyy", {
-                      locale: id,
-                    })}
-                  </p>
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Lampiran</h4>
-                  <div className="space-y-3 mb-4 rounded-lg border border-dashed p-3">
-                    <Label htmlFor="material-attachment" className="text-xs text-muted-foreground">
-                      Tambah lampiran (flow intent/upload/confirm)
-                    </Label>
-                    <Input
-                      id="material-attachment"
-                      type="file"
-                      name="material_attachment"
-                      onChange={(event) =>
-                        setSelectedAttachmentFile(event.target.files?.[0] ?? null)
-                      }
-                    />
-                    <div className="flex items-center justify-between gap-3">
-                      <p className="text-xs text-muted-foreground truncate">
-                        {selectedAttachmentFile
-                          ? `${selectedAttachmentFile.name} (${Math.round(
-                              selectedAttachmentFile.size / 1024
-                            )} KB)`
-                          : "Belum ada file dipilih"}
-                      </p>
-                      <Button
-                        size="sm"
-                        onClick={handleUploadAttachment}
-                        disabled={!selectedAttachmentFile || isUploadingAttachment}
-                      >
-                        {isUploadingAttachment ? (
-                          <>
-                            <Loader2 className="h-4 w-4 mr-2 animate-spin" />
-                            Upload…
-                          </>
-                        ) : (
-                          <>
-                            <Upload className="h-4 w-4 mr-2" />
-                            Upload
-                          </>
-                        )}
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="space-y-2">
-                    {detailMaterial.attachments.map((file) => (
-                      <div
-                        key={file.id}
-                        className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="text-xl">
-                            {fileTypeIcons[file.type] || fileTypeIcons.default}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium">{file.name}</p>
-                            <p className="text-xs text-muted-foreground">{file.size}</p>
-                          </div>
-                        </div>
-                        <Button variant="ghost" size="icon" aria-label={`Unduh lampiran ${file.name}`}>
-                          <Download className="h-4 w-4" />
-                        </Button>
-                      </div>
-                    ))}
-                    {detailMaterial.attachments.length === 0 && (
-                      <p className="text-sm text-muted-foreground">
-                        Belum ada lampiran
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <MaterialDetail material={detailMaterial} from={detailMaterial.className} />
+              <section className="mt-6 border-t pt-5">
+                <Label htmlFor="material-attachment">Tambah lampiran</Label>
+                <Input
+                  // Kolom dikosongkan lagi setelah satu berkas berhasil masuk.
+                  key={`${detailMaterial.id}-${detailMaterial.attachments.length}`}
+                  id="material-attachment"
+                  type="file"
+                  name="material_attachment"
+                  accept={UPLOAD_ACCEPT}
+                  aria-describedby="material-attachment-hint"
+                  className="mt-2"
+                  onChange={(event) =>
+                    setSelectedAttachmentFile(event.target.files?.[0] ?? null)
+                  }
+                />
+                <p
+                  id="material-attachment-hint"
+                  aria-live="polite"
+                  className={`mt-2 text-sm ${attachmentProblem ? "text-destructive" : "text-muted-foreground"}`}
+                >
+                  {attachmentProblem ?? UPLOAD_HINT}
+                </p>
+                <Button
+                  className="mt-3"
+                  onClick={handleUploadAttachment}
+                  disabled={!selectedAttachmentFile || Boolean(attachmentProblem) || isUploadingAttachment}
+                >
+                  {isUploadingAttachment ? "Mengunggah…" : "Unggah"}
+                </Button>
+              </section>
             </>
           )}
         </SheetContent>
       </Sheet>
 
       {isLoading && (
-        <p aria-live="polite" className="inline-flex rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
+        <p aria-live="polite" className="inline-flex rounded-full border bg-background/70 px-4 py-2 text-sm text-muted-foreground">
           Memuat materi…
         </p>
       )}
@@ -480,13 +371,11 @@ function TeacherMaterialsView() {
 
 type StudentMaterialsViewProps = {
   title: string;
-  description: string;
   allowStudentSelect: boolean;
 };
 
 function StudentMaterialsView({
   title,
-  description,
   allowStudentSelect,
 }: StudentMaterialsViewProps) {
   const [materials, setMaterials] = useState<MaterialSummary[]>([]);
@@ -549,33 +438,8 @@ function StudentMaterialsView({
   }, [materials, selectedSubjectId, searchQuery, studentClassId, allowStudentSelect, selectedStudentId]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Material Overview
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">{title}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">{description}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {filteredMaterials.length} materi sesuai filter
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Gunakan filter mata pelajaran dan pencarian untuk mempersempit daftar materi.
-        </div>
+    <div className="space-y-6">
+      <PageHead title={title} facts={[`${filteredMaterials.length} materi`]} isLoading={isLoading}>
         {allowStudentSelect && (
           <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
             <SelectTrigger className="w-full sm:w-[200px]" aria-label="Pilih siswa">
@@ -598,10 +462,10 @@ function StudentMaterialsView({
             </SelectContent>
           </Select>
         )}
-      </div>
+      </PageHead>
 
       {showNoStudents && (
-        <Card className="dashboard-panel border-dashed p-10">
+        <Card className="border-dashed p-10">
           <div className="text-center text-muted-foreground">
             <User className="h-12 w-12 mx-auto mb-3 opacity-50" />
             <p className="text-lg font-medium">Belum ada siswa terhubung</p>
@@ -610,66 +474,7 @@ function StudentMaterialsView({
         </Card>
       )}
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <BookOpen className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Materi</p>
-                <p className="text-xl font-bold">{materials.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-secondary/10 flex items-center justify-center">
-                <FileText className="h-5 w-5 text-secondary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Mata Pelajaran</p>
-                <p className="text-xl font-bold">{subjects.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-success/10 flex items-center justify-center">
-                <Download className="h-5 w-5 text-success" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Lampiran</p>
-                <p className="text-xl font-bold">
-                  {materials.reduce((sum, material) => sum + material.attachments.length, 0)}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-warning/10 flex items-center justify-center">
-                <Clock className="h-5 w-5 text-warning" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Materi Baru</p>
-                <p className="text-xl font-bold">{filteredMaterials.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="dashboard-panel border-border/80">
-        <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row gap-4">
+      <div className="flex flex-col sm:flex-row gap-4">
             <Select value={selectedSubjectId} onValueChange={setSelectedSubjectId}>
               <SelectTrigger className="w-full sm:w-[250px]" aria-label="Pilih mata pelajaran">
                 <SelectValue placeholder="Pilih mata pelajaran..." />
@@ -701,10 +506,8 @@ function StudentMaterialsView({
               />
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+      {filteredMaterials.length > 0 && <List>
         {filteredMaterials.map((material) => (
           <MaterialCard
             key={material.id}
@@ -712,10 +515,10 @@ function StudentMaterialsView({
             onView={() => setDetailMaterial(material)}
           />
         ))}
-      </div>
+      </List>}
 
       {!isLoading && !showNoStudents && filteredMaterials.length === 0 && (
-        <Card className="dashboard-panel border-dashed p-10">
+        <Card className="border-dashed p-10">
           <div className="text-center text-muted-foreground">
             <BookOpen className="h-12 w-12 mx-auto mb-3 opacity-50" />
             <p className="text-lg font-medium">
@@ -733,67 +536,17 @@ function StudentMaterialsView({
       )}
 
       <Sheet open={!!detailMaterial} onOpenChange={() => setDetailMaterial(null)}>
-        <SheetContent className="sm:max-w-lg overflow-y-auto">
+        <SheetContent className="overflow-y-auto sm:max-w-lg">
           {detailMaterial && (
             <>
-              <SheetHeader>
-                <SheetTitle>{detailMaterial.title}</SheetTitle>
-                <SheetDescription>
-                  {detailMaterial.subject} • {detailMaterial.teacher}
-                </SheetDescription>
-              </SheetHeader>
-              <div className="mt-6 space-y-6">
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Deskripsi</h4>
-                  <p className="text-sm">{detailMaterial.description}</p>
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-2">Tanggal Upload</h4>
-                  <p className="text-sm flex items-center gap-2">
-                    <Calendar className="h-4 w-4" />
-                    {format(detailMaterial.createdAt, "EEEE, d MMMM yyyy", {
-                      locale: id,
-                    })}
-                  </p>
-                </div>
-                <div>
-                  <h4 className="text-sm font-medium text-muted-foreground mb-3">
-                    Lampiran ({detailMaterial.attachments.length})
-                  </h4>
-                  <div className="space-y-2">
-                    {detailMaterial.attachments.map((file) => (
-                      <div
-                        key={file.id}
-                        className="flex items-center justify-between p-3 rounded-lg bg-muted/50"
-                      >
-                        <div className="flex items-center gap-3">
-                          <span className="text-xl">
-                            {fileTypeIcons[file.type] || fileTypeIcons.default}
-                          </span>
-                          <div>
-                            <p className="text-sm font-medium">{file.name}</p>
-                            <p className="text-xs text-muted-foreground">{file.size}</p>
-                          </div>
-                        </div>
-                        <Button size="sm">
-                          <Download className="h-4 w-4 mr-2" />
-                          Unduh
-                        </Button>
-                      </div>
-                    ))}
-                    {detailMaterial.attachments.length === 0 && (
-                      <p className="text-sm text-muted-foreground">Belum ada lampiran</p>
-                    )}
-                  </div>
-                </div>
-              </div>
+              <MaterialDetail material={detailMaterial} from={detailMaterial.teacher} />
             </>
           )}
         </SheetContent>
       </Sheet>
 
       {isLoading && (
-        <p aria-live="polite" className="inline-flex rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
+        <p aria-live="polite" className="inline-flex rounded-full border bg-background/70 px-4 py-2 text-sm text-muted-foreground">
           Memuat materi…
         </p>
       )}
@@ -810,56 +563,28 @@ interface MaterialCardProps {
 }
 
 function MaterialCard({ material, onView, onEdit, onDelete, showActions }: MaterialCardProps) {
+  const files = material.attachments.length;
   return (
-    <Card className="group hover:shadow-md transition-shadow">
-      <CardHeader className="pb-2">
-        <div className="flex items-start justify-between gap-2">
-          <Badge variant="secondary" className="text-xs">
-            {material.subject}
-          </Badge>
-          {showActions && (
-            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7"
-                onClick={onEdit}
-                aria-label={`Edit materi ${material.title}`}
-              >
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-destructive"
-                onClick={onDelete}
-                aria-label={`Hapus materi ${material.title}`}
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </div>
-          )}
-        </div>
-        <CardTitle className="text-base line-clamp-2">{material.title}</CardTitle>
-        <CardDescription className="line-clamp-2">{material.description}</CardDescription>
-      </CardHeader>
-      <CardContent className="pt-0">
-        <div className="flex items-center justify-between text-xs text-muted-foreground mb-3">
-          <span className="flex items-center gap-1">
-            <Calendar className="h-3 w-3" />
-            {format(material.createdAt, "d MMM yyyy", { locale: id })}
-          </span>
-          <span className="flex items-center gap-1">
-            <FileText className="h-3 w-3" />
-            {material.attachments.length} file
-          </span>
-        </div>
-        <Button variant="outline" size="sm" className="w-full" onClick={onView}>
-          <Eye className="h-4 w-4 mr-2" />
-          Lihat Detail
-        </Button>
-      </CardContent>
-    </Card>
+    <Row
+      title={material.title}
+      onOpen={onView}
+      detail={[
+        material.subject,
+        format(material.createdAt, "d MMMM yyyy", { locale: id }),
+        files > 0 && `${files} lampiran`,
+      ]}
+      text={material.description}
+    >
+      {showActions && (
+        <RowMenu
+          about={material.title}
+          actions={[
+            onEdit && { label: "Ubah", onSelect: onEdit },
+            onDelete && { label: "Hapus", onSelect: onDelete, danger: true },
+          ]}
+        />
+      )}
+    </Row>
   );
 }
 
@@ -979,3 +704,64 @@ function MaterialForm({
   );
 }
 
+/** What a material holds: the text, then its files. */
+function MaterialDetail({
+  material,
+  from,
+}: {
+  material: MaterialSummary;
+  from: string;
+}) {
+  return (
+    <>
+      <SheetHeader className="pr-10 text-left">
+        <SheetTitle>{material.title}</SheetTitle>
+        <SheetDescription className="text-base">
+          {[
+            material.subject,
+            from,
+            format(material.createdAt, "d MMMM yyyy", { locale: id }),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </SheetDescription>
+      </SheetHeader>
+      {material.description && (
+        <p className="mt-5 whitespace-pre-line">{material.description}</p>
+      )}
+      <section className="mt-6">
+        <h3 className="font-display text-lg font-bold">Lampiran</h3>
+        {material.attachments.length > 0 ? (
+          <ul>
+            {material.attachments.map((file) => (
+              <li
+                key={file.id}
+                className="flex items-center gap-3 border-b py-3 last:border-0"
+              >
+                <span className="min-w-0 flex-1">
+                  <b className="block break-words font-medium">{file.name}</b>
+                  <span className="text-sm text-muted-foreground">
+                    {file.hasFile ? file.size : "Berkas tidak tersedia"}
+                  </span>
+                </span>
+                {file.hasFile && (
+                  <Button asChild variant="outline" size="sm">
+                    <a
+                      href={materialFileUrl(material.id, file.id)}
+                      download
+                      aria-label={`Unduh ${file.name}`}
+                    >
+                      Unduh
+                    </a>
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="py-3 text-muted-foreground">Belum ada lampiran.</p>
+        )}
+      </section>
+    </>
+  );
+}

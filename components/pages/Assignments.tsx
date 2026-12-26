@@ -4,12 +4,10 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ROLES, ASSIGNMENT_TYPES, AssignmentType } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import {
-  Card,
-  CardContent,
-} from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
+import { List, Row, RowMenu } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -30,30 +28,11 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
-import { Progress } from "@/components/ui/progress";
 import { SelectQuestionSourceDialog } from "@/components/questions/SelectQuestionSourceDialog";
 import { SelectPackageDialog } from "@/components/questions/SelectPackageDialog";
 import { SelectQuestionsDialog } from "@/components/questions/SelectQuestionsDialog";
-import {
-  FileText,
-  Plus,
-  Search,
-  Clock,
-  CheckCircle2,
-  Calendar,
-  Upload,
-  Eye,
-  Pencil,
-  Trash2,
-  Send,
-  User,
-  Users,
-  ClipboardList,
-  Award,
-  Library,
-} from "lucide-react";
-import { cn } from "@/lib/utils";
-import { format, isPast, differenceInDays } from "date-fns";
+import { FileText, Plus, Search, User, Library } from "lucide-react";
+import { format, isPast, differenceInCalendarDays } from "date-fns";
 import { id } from "date-fns/locale";
 import { toast } from "sonner";
 import {
@@ -63,6 +42,7 @@ import {
   setAssignmentQuestions,
   updateAssignment,
   listAssignmentSubmissions,
+  submissionFileUrl,
 } from "@/lib/handlers/assignments";
 import { listSchedules } from "@/lib/handlers/schedules";
 import { listClasses } from "@/lib/handlers/classes";
@@ -81,15 +61,6 @@ import {
   SubjectSummary,
   UserSummary,
 } from "@/lib/schemas";
-
-const typeConfig: Record<
-  AssignmentType,
-  { icon: typeof FileText; color: string; bgColor: string }
-> = {
-  MCQ: { icon: ClipboardList, color: "text-primary", bgColor: "bg-primary/10" },
-  FILE: { icon: Upload, color: "text-secondary", bgColor: "bg-secondary/10" },
-  ESSAY: { icon: FileText, color: "text-accent", bgColor: "bg-accent/10" },
-};
 
 const ASSIGNMENT_KIND_LABELS: Record<string, string> = {
   HOMEWORK: "PR",
@@ -117,7 +88,6 @@ export default function Assignments() {
     return (
       <StudentAssignmentsView
         title="Tugas Anak"
-        description="Pantau status tugas anak Anda"
         allowStudentSelect
         allowWork={false}
       />
@@ -127,7 +97,6 @@ export default function Assignments() {
   return (
     <StudentAssignmentsView
       title="Tugas Saya"
-      description="Kerjakan dan kumpulkan tugas Anda"
       allowStudentSelect={false}
       allowWork
     />
@@ -143,6 +112,7 @@ function TeacherAssignmentsView() {
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
   const [packages, setPackages] = useState<QuestionPackageSummary[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
   const [detailAssignment, setDetailAssignment] = useState<AssignmentSummary | null>(null);
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
   const [packageDialogOpen, setPackageDialogOpen] = useState(false);
@@ -183,7 +153,9 @@ function TeacherAssignmentsView() {
 
       const submissionMap: Record<string, number> = {};
       const gradedMap: Record<string, number> = {};
+      const own = new Set(assignmentData.map((item) => item.id));
       gradeData.forEach((grade) => {
+        if (!own.has(grade.assignmentId)) return;
         submissionMap[grade.assignmentId] =
           (submissionMap[grade.assignmentId] ?? 0) + 1;
         if (grade.status === "GRADED") {
@@ -209,16 +181,26 @@ function TeacherAssignmentsView() {
 
   const selectedSchedule = schedules.find((s) => s.id === selectedScheduleId);
 
-  const filteredAssignments =
-    selectedScheduleId !== "all" && selectedSchedule
-      ? assignments.filter(
-          (assignment) =>
-            assignment.classIds.includes(selectedSchedule.classId) &&
-            assignment.subjectId === selectedSchedule.subjectId
-        )
-      : assignments;
+  const isOpen = (assignment: AssignmentSummary) => !isPast(assignment.dueDate);
+  const query = searchQuery.trim().toLowerCase();
+  const filteredAssignments = assignments
+    .filter(
+      (assignment) =>
+        !selectedSchedule ||
+        (assignment.classIds.includes(selectedSchedule.classId) &&
+          assignment.subjectId === selectedSchedule.subjectId),
+    )
+    .filter((assignment) => assignment.title.toLowerCase().includes(query))
+    // running ones first, the nearest deadline on top; then the latest closed
+    .sort((a, b) => {
+      if (isOpen(a) !== isOpen(b)) return isOpen(a) ? -1 : 1;
+      const gap = a.dueDate.getTime() - b.dueDate.getTime();
+      return isOpen(a) ? gap : -gap;
+    });
   const emptyAssignmentsMessage =
-    selectedScheduleId === "all"
+    query
+      ? "Tidak ada tugas yang cocok"
+      : selectedScheduleId === "all"
       ? "Belum ada tugas untuk ditampilkan"
       : "Tidak ada tugas untuk jadwal ini";
 
@@ -287,38 +269,9 @@ function TeacherAssignmentsView() {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Assignment Studio
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Tugas</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Kelola ritme tugas, pengumpulan, dan penilaian dalam satu alur kerja yang lebih rapi.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              {assignments.length} total tugas
-            </div>
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {assignments.filter((assignment) => assignment.status === "ACTIVE").length} masih aktif
-            </div>
-          </div>
-        </div>
-      </section>
+    <div className="space-y-6">
+      <PageHead title="Tugas" facts={[`${assignments.filter(isOpen).length} tugas berjalan`, `${Math.max(totalSubmissions - totalGraded, 0)} jawaban menunggu dinilai`]} isLoading={isLoading}>
 
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Pilih sumber soal lalu atur jadwal dan kelas tujuan.
-        </div>
         <div className="flex gap-2">
           <Button variant="outline" onClick={() => router.push("/dashboard/question-bank")}>
             <Library className="h-4 w-4 mr-2" />
@@ -329,7 +282,7 @@ function TeacherAssignmentsView() {
             Buat Tugas
           </Button>
         </div>
-      </div>
+      </PageHead>
 
       <SelectQuestionSourceDialog
         open={sourceDialogOpen}
@@ -382,66 +335,7 @@ function TeacherAssignmentsView() {
         </DialogContent>
       </Dialog>
 
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
-                <FileText className="h-5 w-5 text-primary" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Total Tugas</p>
-                <p className="text-xl font-bold">{assignments.length}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-warning/10 flex items-center justify-center">
-                <Clock className="h-5 w-5 text-warning" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Aktif</p>
-                <p className="text-xl font-bold">
-                  {assignments.filter((assignment) => assignment.status === "ACTIVE").length}
-                </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-success/10 flex items-center justify-center">
-                <CheckCircle2 className="h-5 w-5 text-success" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Sudah Dinilai</p>
-                <p className="text-xl font-bold">{totalGraded}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-lg bg-info/10 flex items-center justify-center">
-                <Users className="h-5 w-5 text-info" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Pengumpulan</p>
-                <p className="text-xl font-bold">{totalSubmissions}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="dashboard-panel border-border/80">
-        <CardContent className="p-4">
-          <div className="flex flex-col sm:flex-row gap-4">
+      <div className="flex flex-col sm:flex-row gap-4">
             <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
               <SelectTrigger className="w-full sm:w-[300px]" aria-label="Filter berdasarkan jadwal">
                 <SelectValue placeholder="Filter berdasarkan jadwal…" />
@@ -462,13 +356,17 @@ function TeacherAssignmentsView() {
             </Select>
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input aria-label="Cari tugas" placeholder="Cari tugas…" className="pl-10" />
+              <Input
+                aria-label="Cari tugas"
+                placeholder="Cari tugas…"
+                className="pl-10"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
             </div>
           </div>
-        </CardContent>
-      </Card>
 
-      <div className="space-y-4">
+      <List>
         {filteredAssignments.map((assignment) => {
           const classNames = assignment.classIds
             .map((classId) => classMap.get(classId)?.name)
@@ -487,20 +385,19 @@ function TeacherAssignmentsView() {
               submissions={submissions}
               totalStudents={totalStudents}
               onView={() => setDetailAssignment(assignment)}
-              onEdit={() => {}}
               onDelete={() => handleDelete(assignment.id)}
             />
           );
         })}
         {!isLoading && filteredAssignments.length === 0 && (
-          <Card className="dashboard-panel border-dashed p-8">
+          <Card className="border-dashed p-8">
             <div className="text-center text-muted-foreground">
               <FileText className="h-10 w-10 mx-auto mb-3 opacity-50" />
               <p>{emptyAssignmentsMessage}</p>
             </div>
           </Card>
         )}
-      </div>
+      </List>
 
       <Sheet open={!!detailAssignment} onOpenChange={() => setDetailAssignment(null)}>
         <SheetContent className="sm:max-w-xl overflow-y-auto">
@@ -511,7 +408,7 @@ function TeacherAssignmentsView() {
       </Sheet>
 
       {isLoading && (
-        <p className="rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground inline-flex">
+        <p className="rounded-full border bg-background/70 px-4 py-2 text-sm text-muted-foreground inline-flex">
           Memuat data tugas…
         </p>
       )}
@@ -521,14 +418,12 @@ function TeacherAssignmentsView() {
 
 type StudentAssignmentsViewProps = {
   title: string;
-  description: string;
   allowStudentSelect: boolean;
   allowWork: boolean;
 };
 
 function StudentAssignmentsView({
   title,
-  description,
   allowStudentSelect,
   allowWork,
 }: StudentAssignmentsViewProps) {
@@ -611,6 +506,7 @@ function StudentAssignmentsView({
             ...assignment,
             status,
             submittedAt: submission?.submittedAt,
+            fileUrl: submission?.file ? submissionFileUrl(submission.id) : null,
             grade: submission?.grade ?? null,
           };
         })
@@ -620,38 +516,8 @@ function StudentAssignmentsView({
     assignmentsWithStatus.filter((assignment) => assignment.status === status);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Assignment Overview
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">{title}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                {description}
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-warning/30 bg-warning/12 px-4 py-2 text-sm font-medium text-foreground">
-              {filterAssignments("pending").length} perlu dikerjakan
-            </div>
-            <div className="rounded-full border border-success/20 bg-success/10 px-4 py-2 text-sm font-medium text-success">
-              {filterAssignments("graded").length} sudah dinilai
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <div className="text-sm text-muted-foreground">
-          Pantau status tugas per tahap dari tab di bawah.
-        </div>
+    <div className="space-y-6">
+      <PageHead title={title} facts={[`${filterAssignments("pending").length} perlu dikerjakan`, `${filterAssignments("submitted").length} menunggu dinilai`, `${filterAssignments("graded").length} sudah dinilai`]} isLoading={isLoading}>
         {allowStudentSelect && (
           <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
             <SelectTrigger className="w-full sm:w-[200px]">
@@ -674,10 +540,10 @@ function StudentAssignmentsView({
             </SelectContent>
           </Select>
         )}
-      </div>
+      </PageHead>
 
       {showNoStudents && (
-        <Card className="dashboard-panel border-dashed p-8">
+        <Card className="border-dashed p-8">
           <div className="text-center text-muted-foreground">
             <User className="h-10 w-10 mx-auto mb-3 opacity-50" />
             <p>Belum ada siswa terdaftar</p>
@@ -686,85 +552,52 @@ function StudentAssignmentsView({
         </Card>
       )}
 
-      <div className="grid grid-cols-3 gap-4">
-        <Card className="border-l-4 border-l-warning">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Belum Dikerjakan</p>
-                <p className="text-2xl font-bold">{filterAssignments("pending").length}</p>
-              </div>
-              <Clock className="h-8 w-8 text-warning" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-info">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Sudah Dikumpulkan</p>
-                <p className="text-2xl font-bold">{filterAssignments("submitted").length}</p>
-              </div>
-              <Send className="h-8 w-8 text-info" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-l-4 border-l-success">
-          <CardContent className="p-4">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Sudah Dinilai</p>
-                <p className="text-2xl font-bold">{filterAssignments("graded").length}</p>
-              </div>
-              <Award className="h-8 w-8 text-success" />
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
       <Tabs value={activeTab} onValueChange={setActiveTab}>
-        <TabsList className="grid w-full grid-cols-3">
-          <TabsTrigger value="pending" className="gap-2">
-            <Clock className="h-4 w-4" />
-            Pending
+        <TabsList>
+          <TabsTrigger value="pending">
+            Perlu dikerjakan
           </TabsTrigger>
-          <TabsTrigger value="submitted" className="gap-2">
-            <Send className="h-4 w-4" />
-            Dikumpulkan
+          <TabsTrigger value="submitted">
+            Menunggu dinilai
           </TabsTrigger>
-          <TabsTrigger value="graded" className="gap-2">
-            <Award className="h-4 w-4" />
-            Dinilai
+          <TabsTrigger value="graded">
+            Sudah dinilai
           </TabsTrigger>
         </TabsList>
 
         {["pending", "submitted", "graded"].map((status) => (
-          <TabsContent key={status} value={status} className="space-y-4">
-            {filterAssignments(status).map((assignment) => (
-              <StudentAssignmentCard
-                key={assignment.id}
-                assignment={assignment}
-                onWork={() => {
-                  if (!allowWork) return;
-                  router.push(`/dashboard/assignments/${assignment.id}/work`);
-                }}
-                allowWork={allowWork}
-              />
-            ))}
-            {filterAssignments(status).length === 0 && (
-              <Card className="dashboard-panel border-dashed p-8">
-                <div className="text-center text-muted-foreground">
-                  <FileText className="h-10 w-10 mx-auto mb-2 opacity-50" />
-                  <p>Tidak ada tugas</p>
-                </div>
-              </Card>
+          <TabsContent key={status} value={status}>
+            {filterAssignments(status).length > 0 ? (
+              <List>
+                {filterAssignments(status).map((assignment) => (
+                  <StudentAssignmentCard
+                    key={assignment.id}
+                    assignment={assignment}
+                    onWork={() => {
+                      if (!allowWork) return;
+                      router.push(`/dashboard/assignments/${assignment.id}/work`);
+                    }}
+                    allowWork={allowWork}
+                  />
+                ))}
+              </List>
+            ) : (
+              !isLoading && (
+                <p className="py-10 text-center text-muted-foreground">
+                  {status === "pending"
+                    ? "Tidak ada tugas yang perlu dikerjakan."
+                    : status === "submitted"
+                      ? "Tidak ada tugas yang menunggu dinilai."
+                      : "Belum ada tugas yang dinilai."}
+                </p>
+              )
             )}
           </TabsContent>
         ))}
       </Tabs>
 
       {isLoading && (
-        <p className="inline-flex rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
+        <p className="inline-flex rounded-full border bg-background/70 px-4 py-2 text-sm text-muted-foreground">
           Memuat tugas...
         </p>
       )}
@@ -772,27 +605,11 @@ function StudentAssignmentsView({
   );
 }
 
-function StatusBadge({ status, dueDate }: { status: string; dueDate: Date }) {
-  if (status === "graded") {
-    return <Badge className="bg-success text-success-foreground">Dinilai</Badge>;
-  }
-  if (status === "submitted") {
-    return <Badge className="bg-info text-info-foreground">Dikumpulkan</Badge>;
-  }
-  if (isPast(dueDate)) {
-    return <Badge variant="destructive">Terlambat</Badge>;
-  }
-  const daysLeft = differenceInDays(dueDate, new Date());
-  if (daysLeft <= 2) {
-    return <Badge className="bg-warning text-warning-foreground">Segera</Badge>;
-  }
-  return <Badge variant="outline">Pending</Badge>;
-}
-
 interface StudentAssignmentCardProps {
   assignment: AssignmentSummary & {
     status: "pending" | "submitted" | "graded";
     submittedAt?: Date;
+    fileUrl: string | null;
     grade?: number | null;
   };
   onWork: () => void;
@@ -804,57 +621,49 @@ function StudentAssignmentCard({
   onWork,
   allowWork,
 }: StudentAssignmentCardProps) {
-  const deliveryType = getDeliveryType(assignment);
-  const config = typeConfig[deliveryType];
-  const Icon = config.icon;
+  const { status, dueDate, submittedAt } = assignment;
+  const day = (date: Date) => format(date, "d MMMM", { locale: id });
+  const daysLeft = differenceInCalendarDays(dueDate, new Date());
+  const left =
+    daysLeft < 0
+      ? "Sudah lewat"
+      : daysLeft === 0
+        ? "Hari ini"
+        : daysLeft === 1
+          ? "Besok"
+          : `${daysLeft} hari lagi`;
 
   return (
-    <Card className="hover:shadow-md transition-shadow">
-      <CardContent className="p-4">
-        <div className="flex items-start gap-4">
-          <div className={cn("h-12 w-12 rounded-lg flex items-center justify-center shrink-0", config.bgColor)}>
-            <Icon className={cn("h-6 w-6", config.color)} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <Badge variant="outline">{assignment.subjectName}</Badge>
-              <Badge variant="secondary">{ASSIGNMENT_TYPES[deliveryType]}</Badge>
-              <StatusBadge status={assignment.status} dueDate={assignment.dueDate} />
-            </div>
-            <h3 className="font-semibold">{assignment.title}</h3>
-            <p className="text-sm text-muted-foreground line-clamp-1">{assignment.description}</p>
-            <div className="mt-2 flex items-center gap-4 text-xs text-muted-foreground">
-              <span className="flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                Deadline: {format(assignment.dueDate, "d MMM yyyy", { locale: id })}
-              </span>
-              {assignment.submittedAt && (
-                <span className="flex items-center gap-1">
-                  <CheckCircle2 className="h-3 w-3" />
-                  Dikumpulkan: {format(assignment.submittedAt, "d MMM yyyy", { locale: id })}
-                </span>
-              )}
-            </div>
-          </div>
-          <div className="flex items-center gap-3">
-            {assignment.status === "graded" && (
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground">Nilai</p>
-                <p className="text-2xl font-bold text-success">{assignment.grade}</p>
-              </div>
-            )}
-            {assignment.status === "pending" && allowWork && (
-              <Button onClick={onWork}>Kerjakan</Button>
-            )}
-            {assignment.status === "submitted" && (
-              <Button variant="outline" disabled>
-                Menunggu Nilai
-              </Button>
-            )}
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <Row
+      title={assignment.title}
+      detail={[
+        assignment.subjectName,
+        ASSIGNMENT_TYPES[getDeliveryType(assignment)],
+      ]}
+      text={assignment.description}
+    >
+      {status === "pending" ? (
+        <span className="count">
+          <b className={daysLeft <= 2 ? "soon" : undefined}>{left}</b>
+          {day(dueDate)}
+        </span>
+      ) : (
+        <span className="count">
+          {submittedAt && `Dikumpulkan ${day(submittedAt)}`}
+        </span>
+      )}
+      {status === "pending" && allowWork && (
+        <Button onClick={onWork}>Kerjakan</Button>
+      )}
+      {assignment.fileUrl && (
+        <Button asChild variant="outline">
+          <a href={assignment.fileUrl} download aria-label={`Unduh berkas ${assignment.title}`}>
+            Unduh
+          </a>
+        </Button>
+      )}
+      {status === "graded" && <b className="score">{assignment.grade}</b>}
+    </Row>
   );
 }
 
@@ -864,7 +673,6 @@ interface TeacherAssignmentCardProps {
   submissions: number;
   totalStudents: number;
   onView: () => void;
-  onEdit: () => void;
   onDelete: () => void;
 }
 
@@ -874,60 +682,33 @@ function TeacherAssignmentCard({
   submissions,
   totalStudents,
   onView,
-  onEdit,
   onDelete,
 }: TeacherAssignmentCardProps) {
-  const deliveryType = getDeliveryType(assignment);
-  const config = typeConfig[deliveryType];
-  const Icon = config.icon;
-  const progress = totalStudents > 0 ? (submissions / totalStudents) * 100 : 0;
-
   return (
-    <Card className="hover:shadow-md transition-shadow">
-      <CardContent className="p-4">
-        <div className="flex items-start gap-4">
-          <div className={cn("h-12 w-12 rounded-lg flex items-center justify-center shrink-0", config.bgColor)}>
-            <Icon className={cn("h-6 w-6", config.color)} />
-          </div>
-          <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-1">
-              <Badge variant="outline">{classNames}</Badge>
-              <Badge variant="secondary">{ASSIGNMENT_TYPES[deliveryType]}</Badge>
-            </div>
-            <h3 className="font-semibold truncate">{assignment.title}</h3>
-            <p className="text-sm text-muted-foreground line-clamp-1">{assignment.description}</p>
-            <div className="mt-3 flex items-center gap-4">
-              <div className="flex-1">
-                <div className="flex items-center justify-between text-xs mb-1">
-                  <span className="text-muted-foreground">Pengumpulan</span>
-                  <span className="font-medium">
-                    {submissions}/{totalStudents || 0}
-                  </span>
-                </div>
-                <Progress value={progress} className="h-1.5" />
-              </div>
-              <div className="text-right text-xs">
-                <p className="text-muted-foreground">Deadline</p>
-                <p className={cn("font-medium", isPast(assignment.dueDate) && "text-destructive")}>
-                  {format(assignment.dueDate, "d MMM yyyy", { locale: id })}
-                </p>
-              </div>
-            </div>
-          </div>
-          <div className="flex gap-1">
-            <Button variant="ghost" size="icon" onClick={onView}>
-              <Eye className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="icon" onClick={onEdit}>
-              <Pencil className="h-4 w-4" />
-            </Button>
-            <Button variant="ghost" size="icon" className="text-destructive" onClick={onDelete}>
-              <Trash2 className="h-4 w-4" />
-            </Button>
-          </div>
-        </div>
-      </CardContent>
-    </Card>
+    <Row
+      title={assignment.title}
+      onOpen={onView}
+      detail={[
+        assignment.subjectName,
+        classNames,
+        ASSIGNMENT_TYPES[getDeliveryType(assignment)],
+      ]}
+    >
+      <span className="count">
+        <b>
+          {submissions} dari {totalStudents} mengumpulkan
+        </b>
+        {isPast(assignment.dueDate) ? "Ditutup" : "Sampai"}{" "}
+        {format(assignment.dueDate, "d MMMM", { locale: id })}
+      </span>
+      <RowMenu
+        about={assignment.title}
+        actions={[
+          { label: "Lihat", onSelect: onView },
+          { label: "Hapus", onSelect: onDelete, danger: true },
+        ]}
+      />
+    </Row>
   );
 }
 
@@ -955,7 +736,7 @@ function TeacherAssignmentDetail({
   }, [assignment.id]);
 
   const deliveryType = getDeliveryType(assignment);
-  const kindLabel = assignment.kind ? ASSIGNMENT_KIND_LABELS[assignment.kind] ?? assignment.kind : "-";
+  const kindLabel = assignment.kind ? (ASSIGNMENT_KIND_LABELS[assignment.kind] ?? assignment.kind).toLowerCase() : null;
   const classNames = assignment.classIds
     .map((classId) => classMap.get(classId)?.name)
     .filter(Boolean)
@@ -963,68 +744,77 @@ function TeacherAssignmentDetail({
 
   return (
     <>
-      <SheetHeader>
+      <SheetHeader className="pr-10 text-left">
         <SheetTitle>{assignment.title}</SheetTitle>
-        <SheetDescription>
-          {classNames || "Semua kelas"} • {assignment.subjectName}
+        <SheetDescription className="text-base">
+          {[
+            assignment.subjectName,
+            classNames || "semua kelas",
+            kindLabel,
+            ASSIGNMENT_TYPES[deliveryType].toLowerCase(),
+            `paling lambat ${format(assignment.dueDate, "d MMMM yyyy", { locale: id })}`,
+          ]
+            .filter(Boolean)
+            .join(", ")}
         </SheetDescription>
       </SheetHeader>
-      <div className="mt-6 space-y-6">
-        <div className="flex items-center gap-4">
-          <Badge variant="secondary">{ASSIGNMENT_TYPES[deliveryType]}</Badge>
-          <Badge variant="outline">{kindLabel}</Badge>
-          <span className="text-sm text-muted-foreground">
-            Deadline: {format(assignment.dueDate, "d MMMM yyyy", { locale: id })}
-          </span>
-        </div>
-
-        <div>
-          <h4 className="text-sm font-medium text-muted-foreground mb-2">Deskripsi</h4>
-          <p className="text-sm">{assignment.description}</p>
-        </div>
-
-        <div>
-          <h4 className="text-sm font-medium text-muted-foreground mb-3">
-            Pengumpulan ({submissions.length})
-          </h4>
-          <div className="space-y-2">
-            {submissions.map((sub) => (
-              <div key={sub.id} className="flex items-center justify-between p-3 rounded-lg bg-muted/50">
-                <div className="flex items-center gap-3">
-                  <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
-                    <User className="h-4 w-4 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{sub.studentName}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {sub.submittedAt
-                        ? `Dikumpulkan ${format(sub.submittedAt, "d MMM yyyy", { locale: id })}`
-                        : "Belum mengumpulkan"}
-                    </p>
-                  </div>
-                </div>
-                {sub.status === "GRADED" ? (
-                  <Badge className="bg-success text-success-foreground">
-                    {sub.grade ?? "-"}
-                  </Badge>
-                ) : sub.status === "SUBMITTED" ? (
-                  <Badge variant="secondary">Menunggu</Badge>
-                ) : (
-                  <Badge variant="outline">Pending</Badge>
-                )}
-              </div>
-            ))}
-            {submissions.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-4">
-                Belum ada pengumpulan
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-      {isLoading && (
-        <p className="text-sm text-muted-foreground mt-4">Memuat pengumpulan...</p>
+      {assignment.description && (
+        <p className="mt-5 whitespace-pre-line">{assignment.description}</p>
       )}
+      <section className="mt-6">
+        <h3 className="font-display text-lg font-bold">
+          {submissions.length} mengumpulkan
+        </h3>
+        {isLoading ? (
+          <p className="py-3 text-muted-foreground">Memuat jawaban…</p>
+        ) : submissions.length > 0 ? (
+          <ul>
+            {submissions.map((sub) => (
+              <li
+                key={sub.id}
+                className="flex items-center gap-3 border-b py-3 last:border-0"
+              >
+                <span className="min-w-0 flex-1">
+                  <b className="block font-medium">{sub.studentName}</b>
+                  <span className="block text-sm text-muted-foreground">
+                    {sub.submittedAt
+                      ? format(sub.submittedAt, "d MMMM yyyy", { locale: id })
+                      : "Belum mengumpulkan"}
+                  </span>
+                  {sub.file ? (
+                    <a
+                      href={submissionFileUrl(sub.id)}
+                      download
+                      className="break-all text-sm font-medium underline underline-offset-4"
+                    >
+                      Unduh {sub.file.name}
+                    </a>
+                  ) : (
+                    deliveryType === "FILE" && (
+                      <span className="text-sm text-muted-foreground">
+                        Berkas tidak tersedia
+                      </span>
+                    )
+                  )}
+                </span>
+                {sub.status === "GRADED" ? (
+                  <b className="font-display text-xl">{sub.grade ?? "-"}</b>
+                ) : (
+                  <span className="text-sm text-muted-foreground">
+                    {sub.status === "SUBMITTED"
+                      ? "Menunggu dinilai"
+                      : "Belum dinilai"}
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="py-3 text-muted-foreground">
+            Belum ada yang mengumpulkan.
+          </p>
+        )}
+      </section>
     </>
   );
 }
@@ -1106,7 +896,7 @@ function AssignmentForm({ schedules, onClose, onSave }: AssignmentFormProps) {
       return;
     }
     if (!dueDate) {
-      toast.error("Deadline wajib diisi.");
+      toast.error("Tenggat wajib diisi.");
       return;
     }
 
@@ -1161,7 +951,7 @@ function AssignmentForm({ schedules, onClose, onSave }: AssignmentFormProps) {
           />
         </div>
         <div className="space-y-2">
-          <Label htmlFor="assignment-deadline">Deadline</Label>
+          <Label htmlFor="assignment-deadline">Tenggat</Label>
           <Input
             id="assignment-deadline"
             type="date"

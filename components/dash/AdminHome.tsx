@@ -1,9 +1,8 @@
 "use client";
 
-import type { CSSProperties } from "react";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { POSES } from "@/components/landing/art";
 import { getAnalyticsOverview } from "@/lib/handlers/analytics";
 import { listSchedules } from "@/lib/handlers/schedules";
@@ -11,13 +10,15 @@ import { getSchoolProfile } from "@/lib/handlers/settings";
 import {
   clock,
   dateKey,
+  statusOn,
   STATUS_WORDS,
   toLessons,
   useNow,
   withoutAttendance,
+  type Lesson,
   type Status,
 } from "./day";
-import { Box, Loaded, Rest, Today, type News } from "./parts";
+import { Box, Coming, First, Hello, Loaded, type News } from "./parts";
 import { useAttendance, useLessonsToday } from "./useHome";
 
 const { adminClash, adminReport, adminSaved, adminCalendar } = POSES;
@@ -90,13 +91,17 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
     if (isChecking || attendance.isPending) return null;
     if (todo.length) {
       return {
-        says: "Yuk, lengkapi sekolahnya.",
-        text: `Tinggal ${todo.length} langkah lagi.`,
+        why: `Tinggal ${todo.length} langkah lagi`,
+        says: "Lengkapi data sekolah.",
+        text: "Setelah ini guru dan siswa bisa mulai memakai jadwal dan absensi.",
         action: todo[0],
       };
     }
     if (today.isError) {
-      return { says: "", text: "Sebagian kabar belum bisa dimuat." };
+      return {
+        says: "Jadwal belum bisa dimuat.",
+        text: "Coba buka lagi sebentar lagi.",
+      };
     }
     if (!lessons.length) {
       return {
@@ -136,104 +141,157 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
       : { says: "Absensi sudah terisi semua.", text, pose: adminSaved };
   };
 
+  // A student has one record per lesson; here each student counts once.
+  const byStudent = new Map<string, typeof records>();
+  for (const record of records) {
+    const own = byStudent.get(record.studentId);
+    if (own) own.push(record);
+    else byStudent.set(record.studentId, [record]);
+  }
+  const statuses = [...byStudent.values()].map((own) => statusOn(own, now));
   const count = (status: Status) =>
-    records.filter((record) => record.status === status).length;
+    statuses.filter((item) => item === status).length;
+
+  // For every class the lesson going on, or else the next or the last one.
+  const isMissing = new Set(missing.map((lesson) => lesson.id));
+  const byClass = new Map<string, Lesson[]>();
+  for (const lesson of lessons) {
+    byClass.set(lesson.classId, [
+      ...(byClass.get(lesson.classId) ?? []),
+      lesson,
+    ]);
+  }
+  const classes = [...byClass.values()]
+    .map((own) => ({
+      lesson:
+        own.find((lesson) => lesson.state === "now") ??
+        own.find((lesson) => lesson.state === "next") ??
+        own[own.length - 1],
+      unfilled: own.filter((lesson) => isMissing.has(lesson.id)).length,
+    }))
+    .sort((a, b) =>
+      a.lesson.className.localeCompare(b.lesson.className, "id", {
+        numeric: true,
+      }),
+    );
+  const moment = (lesson: Lesson) =>
+    lesson.state === "now"
+      ? `Sampai ${clock(lesson.endTime)}`
+      : lesson.state === "done"
+        ? "Sudah selesai"
+        : `Mulai ${clock(lesson.startTime)}`;
+
+  const total = (value: number | undefined, word: string) =>
+    `${value?.toLocaleString("id-ID") ?? 0} ${word}`;
 
   return (
     <div className="lp today">
-      <Today
-        who="admin"
-        poses={[adminClash, adminReport, adminSaved, adminCalendar]}
+      <Hello
         name={name}
-        news={news()}
+        text={
+          totals
+            ? `${total(totals.totalClasses, "kelas")}, ${total(totals.totalStudents, "siswa")}, dan ${total(totals.totalTeachers, "guru")} semester ini.`
+            : "Kabar sekolah hari ini."
+        }
       />
+      <div className="main">
+        <First
+          who="admin"
+          poses={[adminClash, adminReport, adminSaved, adminCalendar]}
+          news={news()}
+        />
 
-      {todo.length > 0 && (
-        <Box title="Langkah berikutnya">
-          <ul className="setup">
-            {setup.map((step) => (
-              <li key={step.label}>
-                {step.done ? (
-                  <span className="done">
-                    <Check aria-hidden="true" />
-                    {step.label}
-                    <span className="vh"> (selesai)</span>
-                  </span>
-                ) : (
-                  <Link href={step.href}>
-                    {step.label}
-                    <ArrowRight aria-hidden="true" />
-                  </Link>
-                )}
-              </li>
-            ))}
-          </ul>
-          {school.data?.schoolCode && (
-            <p className="code">
-              Guru dan siswa juga bisa mendaftar sendiri dengan kode sekolah{" "}
-              <b>{school.data.schoolCode}</b>.
-            </p>
-          )}
+        {todo.length > 0 && (
+          <Box title="Yang perlu disiapkan">
+            <ul className="rows">
+              {setup.map((step) => (
+                <li key={step.label}>
+                  <div>
+                    <b>
+                      {step.done ? (
+                        step.label
+                      ) : (
+                        <Link href={step.href}>{step.label}</Link>
+                      )}
+                    </b>
+                  </div>
+                  {step.done && (
+                    <em>
+                      <Check aria-hidden="true" /> Selesai
+                    </em>
+                  )}
+                </li>
+              ))}
+            </ul>
+            {school.data?.schoolCode && (
+              <p className="sum">
+                Guru dan siswa juga bisa mendaftar sendiri dengan kode sekolah{" "}
+                <b>{school.data.schoolCode}</b>.
+              </p>
+            )}
+          </Box>
+        )}
+
+        <Box
+          title="Kelas saat ini"
+          link={{ label: "Jadwal", href: "/dashboard/schedules" }}
+        >
+          <Loaded from={[today, attendance]}>
+            {() =>
+              classes.length ? (
+                <ul className="rows classes">
+                  {classes.map(({ lesson, unfilled }) => (
+                    <li key={lesson.classId} className={lesson.state}>
+                      <strong>{lesson.className}</strong>
+                      <div>
+                        <b>{lesson.subjectName}</b>
+                        <span>
+                          {lesson.teacherName || "Guru belum ditentukan"}
+                        </span>
+                      </div>
+                      <div>
+                        <span>{moment(lesson)}</span>
+                        {unfilled > 0 && (
+                          <em className="late">{unfilled} belum diabsen</em>
+                        )}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="none">Tidak ada pelajaran hari ini.</p>
+              )
+            }
+          </Loaded>
         </Box>
-      )}
+      </div>
 
-      {!overview.isError && (
-        <ul className="counts">
-          {(
-            [
-              ["Siswa", totals?.totalStudents, "users", "green"],
-              ["Guru", totals?.totalTeachers, "users", "sun"],
-              ["Orang tua", totals?.totalParents, "users", "sky"],
-              ["Kelas", totals?.totalClasses, "classes", "pink"],
-            ] as const
-          ).map(([label, value, page, color]) => (
-            <li key={label}>
-              <Link
-                href={`/dashboard/${page}`}
-                style={{ background: `var(--${color})` } as CSSProperties}
-              >
-                <strong>{value?.toLocaleString("id-ID") ?? "–"}</strong>
-                {label}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <div className="cols">
+      <aside className="side">
         <Box
           title="Kehadiran hari ini"
           link={{ label: "Laporan", href: "/dashboard/analytics" }}
         >
           <Loaded from={[attendance]}>
             {() =>
-              records.length ? (
+              statuses.length ? (
                 <div className="share">
-                  <div aria-hidden="true">
-                    {STATUSES.map(
-                      (status) =>
-                        count(status) > 0 && (
-                          <i
-                            key={status}
-                            className={status.toLowerCase()}
-                            style={{ flexGrow: count(status) }}
-                          />
-                        ),
-                    )}
-                  </div>
-                  <dl>
-                    {STATUSES.map((status) => (
-                      <div key={status} className={status.toLowerCase()}>
-                        <dt>{STATUS_WORDS[status]}</dt>
-                        <dd>{count(status).toLocaleString("id-ID")}</dd>
-                      </div>
-                    ))}
-                  </dl>
                   <p>
-                    Dari {records.length.toLocaleString("id-ID")} catatan. Satu
-                    siswa bisa punya beberapa catatan sehari, satu per
-                    pelajaran.
+                    <strong>
+                      {Math.round((count("PRESENT") / statuses.length) * 100)}%
+                    </strong>{" "}
+                    dari {statuses.length.toLocaleString("id-ID")} siswa yang
+                    sudah diabsen hadir penuh.
                   </p>
+                  <dl>
+                    {STATUSES.filter((status) => status !== "PRESENT").map(
+                      (status) => (
+                        <div key={status} className={status.toLowerCase()}>
+                          <dt>{STATUS_WORDS[status]}</dt>
+                          <dd>{count(status).toLocaleString("id-ID")}</dd>
+                        </div>
+                      ),
+                    )}
+                  </dl>
                 </div>
               ) : (
                 <p className="none">Belum ada absensi hari ini.</p>
@@ -241,42 +299,8 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
             }
           </Loaded>
         </Box>
-        <Box
-          title="Belum diabsen"
-          link={{ label: "Absensi", href: "/dashboard/attendance" }}
-        >
-          <Loaded from={[today, attendance]}>
-            {() =>
-              missing.length ? (
-                <>
-                  <ol className="lessons">
-                    {missing.slice(0, 5).map((lesson) => (
-                      <li key={lesson.id}>
-                        <time>{clock(lesson.startTime)}</time>
-                        <div>
-                          <b>
-                            {lesson.className}, {lesson.subjectName}
-                          </b>
-                          <span>
-                            {lesson.teacherName || "Guru belum ditentukan"}
-                          </span>
-                        </div>
-                      </li>
-                    ))}
-                  </ol>
-                  <Rest count={missing.length - 5} />
-                </>
-              ) : (
-                <p className="none">
-                  {lessons.length
-                    ? "Semua pelajaran yang sudah mulai punya absensi."
-                    : "Tidak ada pelajaran hari ini."}
-                </p>
-              )
-            }
-          </Loaded>
-        </Box>
-      </div>
+        <Coming userId={userId} now={now} />
+      </aside>
     </div>
   );
 }

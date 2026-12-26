@@ -22,16 +22,8 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Card } from "@/components/ui/card";
-import {
-  CircleCheck,
-  FileText,
-  Upload,
-  Plus,
-  Trash2,
-  GripVertical,
-} from "lucide-react";
+import { CircleCheck, FileText, Upload, Plus, Trash2 } from "lucide-react";
 import {
   ASSIGNMENT_TYPES,
   AssignmentType,

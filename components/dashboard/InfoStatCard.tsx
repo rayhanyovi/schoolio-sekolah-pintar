@@ -26,7 +26,7 @@ export function InfoStatCard({
   return (
     <Card
       className={cn(
-        "overflow-hidden border-border/80 bg-card shadow-sm shadow-primary/5",
+        "overflow-hidden  bg-card  ",
         className,
       )}
     >

@@ -1,15 +1,34 @@
 "use client";
 
+import Link from "next/link";
 import { POSES } from "@/components/landing/art";
+import type { AssignmentSummary } from "@/lib/schemas";
 import {
+  clock,
   lessonLine,
   toLessons,
   useNow,
   withoutAttendance,
   type Lesson,
 } from "./day";
-import { Box, Lessons, Loaded, Tasks, Today, type News } from "./parts";
-import { useActiveTasks, useAttendance, useLessonsToday } from "./useHome";
+import {
+  Box,
+  Coming,
+  First,
+  Hello,
+  Lessons,
+  Loaded,
+  Rest,
+  Tasks,
+  type News,
+} from "./parts";
+import {
+  useActiveTasks,
+  useAttendance,
+  useClassNames,
+  useLessonsToday,
+  useToMark,
+} from "./useHome";
 
 const { teacherSick, teacherProud } = POSES;
 
@@ -24,6 +43,8 @@ export function TeacherHome({
   const schedules = useLessonsToday(userId, now);
   const attendance = useAttendance(userId, now, "today");
   const tasks = useActiveTasks(userId);
+  const waiting = useToMark(userId);
+  const classNames = useClassNames(userId);
 
   const lessons = toLessons(schedules.data ?? [], now);
   const missing = new Set(
@@ -35,34 +56,56 @@ export function TeacherHome({
     .filter((task) => task.dueDate >= now)
     .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
 
+  const toMark = waiting.data ?? [];
+  const classOf = (task: AssignmentSummary) =>
+    task.classIds
+      .map((id) => classNames.data?.get(id))
+      .filter(Boolean)
+      .join(", ") || task.subjectName;
+
   const news = (): News | null => {
     if (schedules.isPending || attendance.isPending) return null;
     if (schedules.isError) {
-      return { says: "", text: "Sebagian kabar belum bisa dimuat." };
-    }
-    if (!lessons.length) {
       return {
-        says: "Tidak ada jadwal mengajar hari ini.",
-        text: running.length
-          ? `${running.length} tugas sedang berjalan.`
-          : "Selamat beristirahat.",
+        says: "Jadwal belum bisa dimuat.",
+        text: "Coba buka lagi sebentar lagi.",
       };
     }
-    const text = lessonLine(lessons, now, true);
-    if (!attendance.isError && missing.size) {
+    const where = (lesson: Lesson) =>
+      `${lesson.subjectName}, ${lesson.className}`;
+    const when = (lesson: Lesson) =>
+      `${clock(lesson.startTime)}–${clock(lesson.endTime)}${lesson.room ? `, ${lesson.room}` : ""}`;
+    const first = lessons.find((lesson) => missing.has(lesson.id));
+    if (!attendance.isError && first) {
       return {
-        says: `Absensi ${missing.size} pelajaran belum diisi.`,
-        text,
+        why:
+          missing.size > 1
+            ? `${missing.size} pelajaran belum diabsen`
+            : "Belum diabsen",
+        says: where(first),
+        text: when(first),
         pose: teacherSick,
         action: { label: "Isi absensi", href: "/dashboard/attendance" },
       };
     }
-    const hasStarted = lessons.some(
-      (lesson) => lesson.state === "done" || lesson.state === "now",
-    );
-    return !attendance.isError && hasStarted
-      ? { says: "Absensi sudah terisi.", text, pose: teacherProud }
-      : { says: `Ada ${lessons.length} pelajaran hari ini.`, text };
+    const next = lessons.find((lesson) => lesson.state === "next");
+    if (next) {
+      return {
+        why: "Mengajar berikutnya",
+        says: where(next),
+        text: when(next),
+      };
+    }
+    return lessons.length
+      ? {
+          says: "Absensi hari ini sudah lengkap.",
+          text: "Tidak ada pelajaran lagi sesudah ini.",
+          pose: teacherProud,
+        }
+      : {
+          says: "Tidak ada jadwal mengajar hari ini.",
+          text: toMark.length ? "Bisa dipakai untuk menilai tugas." : "",
+        };
   };
 
   const detail = (lesson: Lesson) =>
@@ -78,29 +121,65 @@ export function TeacherHome({
       return null;
     }
     return missing.has(lesson.id) ? (
-      <em className="late">Belum diabsen</em>
+      <Link href="/dashboard/attendance">Isi absensi</Link>
     ) : (
-      <em className="ok">Sudah diabsen</em>
+      <em>Sudah diabsen</em>
     );
   };
 
   return (
     <div className="lp today">
-      <Today
-        who="teacher"
-        poses={[teacherSick, teacherProud]}
+      <Hello
         name={name}
-        news={news()}
+        text={
+          schedules.data
+            ? lessonLine(lessons, now, true)
+            : "Jadwal hari ini sedang dimuat."
+        }
       />
-      <div className="cols">
+      <div className="main">
+        <First
+          who="teacher"
+          poses={[teacherSick, teacherProud]}
+          news={news()}
+        />
         <Box
           title="Mengajar hari ini"
-          link={{ label: "Jadwal", href: "/dashboard/schedules" }}
+          link={{ label: "Jadwal seminggu", href: "/dashboard/schedules" }}
         >
           <Loaded from={[schedules]}>
             {() => <Lessons lessons={lessons} detail={detail} tag={tag} />}
           </Loaded>
         </Box>
+        <Box
+          title="Menunggu dinilai"
+          link={{ label: "Penilaian", href: "/dashboard/grades" }}
+        >
+          <Loaded from={[waiting]}>
+            {() =>
+              toMark.length ? (
+                <>
+                  <ul className="rows">
+                    {toMark.slice(0, 5).map((item) => (
+                      <li key={item.id}>
+                        <div>
+                          <b>{item.title}</b>
+                          <span>{classOf(item)}</span>
+                        </div>
+                        <em>{item.count} jawaban</em>
+                      </li>
+                    ))}
+                  </ul>
+                  <Rest count={toMark.length - 5} />
+                </>
+              ) : (
+                <p className="none">Semua jawaban sudah dinilai.</p>
+              )
+            }
+          </Loaded>
+        </Box>
+      </div>
+      <aside className="side">
         <Box
           title="Tugas berjalan"
           link={{ label: "Semua tugas", href: "/dashboard/assignments" }}
@@ -110,13 +189,14 @@ export function TeacherHome({
               <Tasks
                 tasks={running}
                 now={now}
+                detail={classOf}
                 none="Tidak ada tugas yang sedang berjalan."
-                limit={6}
               />
             )}
           </Loaded>
         </Box>
-      </div>
+        <Coming userId={userId} now={now} />
+      </aside>
     </div>
   );
 }

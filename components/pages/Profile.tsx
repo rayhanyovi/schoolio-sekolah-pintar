@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from "react";
+import { PageHead } from "@/components/dash/PageHead";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -9,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge } from "@/components/ui/badge";
 import { 
   User, 
   Mail, 
@@ -178,7 +178,7 @@ export default function Profile() {
       });
       toast({
         title: "Password diperbarui",
-        description: "Password akun Anda berhasil diganti.",
+        description: "Kata sandi berhasil diganti.",
       });
     } catch (error) {
       toast({
@@ -231,33 +231,11 @@ export default function Profile() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in max-w-4xl mx-auto">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Account Profile
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Profil Saya</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Kelola informasi profil, identitas akun, dan keamanan dari satu tempat.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              Role: {ROLE_LABELS[role]}
-            </div>
-          </div>
-        </div>
-      </section>
+    <div className="space-y-6 max-w-4xl mx-auto">
+      <PageHead title="Profil saya" />
 
       {/* Profile Card */}
-      <Card className="dashboard-panel border-border/80">
+      <Card>
         <CardContent className="pt-6">
           <div className="flex flex-col sm:flex-row items-center gap-6">
             {/* Avatar */}
@@ -284,7 +262,7 @@ export default function Profile() {
             <div className="text-center sm:text-left flex-1">
               <h2 className="text-xl font-bold">{profile.firstName} {profile.lastName}</h2>
               <p className="text-muted-foreground">{profile.email}</p>
-              <Badge className="mt-2">{ROLE_LABELS[role]}</Badge>
+              <p className="text-muted-foreground">{ROLE_LABELS[role]}</p>
               {role === "STUDENT" && userId && (
                 <div className="mt-3 max-w-md space-y-2">
                   <Label htmlFor="student-id">ID Siswa (untuk akun orang tua)</Label>
@@ -316,13 +294,11 @@ export default function Profile() {
       </Card>
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="rounded-2xl border border-border/80 bg-card/70 p-1">
-          <TabsTrigger value="profile" className="flex items-center gap-2">
-            <User className="h-4 w-4" />
+        <TabsList>
+          <TabsTrigger value="profile">
             Informasi Profil
           </TabsTrigger>
-          <TabsTrigger value="security" className="flex items-center gap-2">
-            <Lock className="h-4 w-4" />
+          <TabsTrigger value="security">
             Keamanan
           </TabsTrigger>
         </TabsList>
@@ -332,7 +308,7 @@ export default function Profile() {
           <Card>
             <CardHeader>
               <CardTitle>Informasi Personal</CardTitle>
-              <CardDescription>Update informasi profil Anda</CardDescription>
+              <CardDescription>Nama, kontak, dan data lain di profil ini</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               {/* Name */}
@@ -447,7 +423,7 @@ export default function Profile() {
                     value={profile.bio}
                     onChange={(e) => setProfile({ ...profile, bio: e.target.value })}
                     disabled={!isEditing}
-                    placeholder="Ceritakan sedikit tentang diri Anda…"
+                    placeholder="Ceritakan sedikit tentang diri sendiri…"
                   rows={4}
                 />
               </div>
@@ -469,7 +445,7 @@ export default function Profile() {
           <Card>
             <CardHeader>
               <CardTitle>Ubah Password</CardTitle>
-              <CardDescription>Pastikan password Anda kuat dan aman</CardDescription>
+              <CardDescription>Minimal 8 karakter, jangan dipakai di tempat lain</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">

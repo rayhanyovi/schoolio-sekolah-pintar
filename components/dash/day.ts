@@ -175,7 +175,7 @@ export const dueLabel = (due: Date, now: Date) => {
   if (isLate(due, now))
     return days === 0 ? "Lewat hari ini" : `Lewat ${-days} hari`;
   if (days === 0) return `Hari ini, ${format(due, "HH.mm")}`;
-  if (days === 1) return "Besok";
+  if (days === 1) return `Besok, ${format(due, "HH.mm")}`;
   return format(due, days < 7 ? "EEEE" : "d MMM", { locale: indonesian });
 };
 
@@ -199,4 +199,16 @@ export const recentGrades = (submissions: GradeSummary[], studentId?: string) =>
 export const firstName = (name = "") => {
   const words = name.trim().split(/\s+/);
   return words.find((word) => !word.endsWith(".")) ?? words[0] ?? "";
+};
+
+/* ---- the calendar ---- */
+
+/** "4 Jan" for one day, "4–9 Jan" or "28 Des–2 Jan" for several. */
+export const dayRange = (from: Date, to?: Date | null) => {
+  const day = (date: Date, shape: string) =>
+    format(date, shape, { locale: indonesian });
+  if (!to || dateKey(from) === dateKey(to)) return day(from, "d MMM");
+  return from.getMonth() === to.getMonth()
+    ? `${day(from, "d")}–${day(to, "d MMM")}`
+    : `${day(from, "d MMM")}–${day(to, "d MMM")}`;
 };

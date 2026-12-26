@@ -2,8 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
-import { CircleHelp } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { HelpIcon } from "@/components/dash/icons";
 import {
   Dialog,
   DialogContent,
@@ -157,17 +156,11 @@ export function HelpMenu({ role }: HelpMenuProps) {
 
   return (
     <>
-      <Button
-        variant="ghost"
-        size="icon"
-        onClick={() => setOpen(true)}
-        aria-label="Bantuan"
-        className="text-foreground hover:bg-primary/10 hover:text-primary"
-      >
-        <CircleHelp className="h-5 w-5" />
-      </Button>
+      <button type="button" onClick={() => setOpen(true)} aria-label="Bantuan">
+        <HelpIcon />
+      </button>
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-2xl border-border/80 bg-card/95">
+        <DialogContent className="max-w-2xl bg-card/95">
           <DialogHeader>
             <DialogTitle>Bantuan Fitur</DialogTitle>
             <DialogDescription>
@@ -223,7 +216,7 @@ export function HelpMenu({ role }: HelpMenuProps) {
                       {visibleFeature.steps.map((step, idx) => (
                         <div
                           key={`${visibleFeature.name}-${idx}`}
-                          className="rounded-2xl border border-border/80 bg-background/55 p-3"
+                          className="rounded-2xl border bg-background/55 p-3"
                         >
                           <div className="flex items-start gap-3">
                             <div className="mt-0.5 flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">

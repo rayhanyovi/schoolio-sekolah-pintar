@@ -1,14 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { List } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, MessageSquare, MessagesSquare, MessageCircleMore, CircleCheckBig } from "lucide-react";
+import { Plus, Search, MessageSquare } from "lucide-react";
 import { ThreadCard } from "@/components/forum/ThreadCard";
 import { ThreadFormDialog } from "@/components/forum/ThreadFormDialog";
 import { ThreadDetailSheet } from "@/components/forum/ThreadDetailSheet";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
 import { ThreadCardsSkeleton } from "@/components/dashboard/PageSkeletons";
 import {
   createThread,
@@ -17,17 +18,15 @@ import {
   toggleThreadPin,
 } from "@/lib/handlers/forum";
 import { listSubjects } from "@/lib/handlers/subjects";
-import { listStudents, listTeachers } from "@/lib/handlers/users";
 import { ForumThreadSummary, SubjectSummary } from "@/lib/schemas";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
 
 export default function Forum() {
-  const { role } = useRoleContext();
+  const { role, userId: currentUserId } = useRoleContext();
   const { toast } = useToast();
   const [threads, setThreads] = useState<ForumThreadSummary[]>([]);
   const [subjects, setSubjects] = useState<SubjectSummary[]>([]);
-  const [currentUserId, setCurrentUserId] = useState<string | undefined>();
   const [isLoading, setIsLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedSubject, setSelectedSubject] = useState<string>("all");
@@ -42,22 +41,12 @@ export default function Forum() {
   const loadData = useCallback(async () => {
     try {
       setIsLoading(true);
-      const [threadData, subjectData, teacherData, studentData] =
-        await Promise.all([
-          listThreads(),
-          listSubjects(),
-          listTeachers(),
-          listStudents(),
-        ]);
+      const [threadData, subjectData] = await Promise.all([
+        listThreads(),
+        listSubjects(),
+      ]);
       setThreads(threadData);
       setSubjects(subjectData);
-      const defaultUser =
-        role === "TEACHER"
-          ? teacherData[0]?.id
-          : role === "STUDENT"
-            ? studentData[0]?.id
-            : (teacherData[0]?.id ?? studentData[0]?.id);
-      setCurrentUserId(defaultUser);
     } catch (error) {
       toast({
         title: "Gagal memuat forum",
@@ -67,7 +56,7 @@ export default function Forum() {
     } finally {
       setIsLoading(false);
     }
-  }, [role, toast]);
+  }, [toast]);
 
   useEffect(() => {
     loadData();
@@ -93,7 +82,6 @@ export default function Forum() {
     [filteredThreads],
   );
 
-  const totalReplies = threads.reduce((acc, t) => acc + t.replyCount, 0);
   const resolvedCount = threads.filter((t) => t.status === "RESOLVED").length;
 
   const handleCreateThread = async (data: {
@@ -181,50 +169,22 @@ export default function Forum() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section>
-        <div className="flex justify-end">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <InfoStatCard
-              title="Diskusi Aktif"
-              value={threads.length}
-              caption="Thread terbuka"
-              icon={MessagesSquare}
-            />
-            <InfoStatCard
-              title="Total Balasan"
-              value={totalReplies}
-              caption="Interaksi forum"
-              icon={MessageCircleMore}
-              iconColor="text-info"
-              iconBackground="bg-info/10"
-            />
-            <InfoStatCard
-              title="Sudah Terjawab"
-              value={resolvedCount}
-              caption="Thread resolved"
-              icon={CircleCheckBig}
-              iconColor="text-success"
-              iconBackground="bg-success/10"
-            />
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-6">
+      <PageHead
+        title="Forum"
+        facts={[`${threads.length} diskusi`, `${resolvedCount} sudah terjawab`]}
+        isLoading={isLoading}
+      >
         {canPost && (
-          <Button
-            onClick={() => setFormDialogOpen(true)}
-            className="sm:ml-auto"
-          >
+          <Button onClick={() => setFormDialogOpen(true)}>
             <Plus className="h-4 w-4 mr-2" />
             Buat Diskusi
           </Button>
         )}
-      </div>
+      </PageHead>
 
       {/* Search */}
-      <div className="dashboard-panel relative max-w-md p-3">
+      <div className="relative max-w-md">
         <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
         <Input
           aria-label="Cari diskusi"
@@ -237,7 +197,7 @@ export default function Forum() {
 
       {/* Filter by Subject */}
       <Tabs defaultValue="all" onValueChange={setSelectedSubject}>
-        <TabsList className="flex-wrap h-auto gap-1 rounded-2xl border border-border/80 bg-card/70 p-1">
+        <TabsList>
           <TabsTrigger value="all">Semua</TabsTrigger>
           {subjects.slice(0, 6).map((subject) => (
             <TabsTrigger key={subject.id} value={subject.id}>
@@ -247,21 +207,23 @@ export default function Forum() {
         </TabsList>
 
         <TabsContent value={selectedSubject} className="mt-6">
-          <div className="space-y-3">
-            {isLoading ? (
-              <ThreadCardsSkeleton />
-            ) : (
-              sortedThreads.map((thread) => (
-                <ThreadCard
-                  key={thread.id}
-                  thread={thread}
-                  onClick={() => handleThreadClick(thread)}
-                />
-              ))
-            )}
-          </div>
+          {isLoading ? (
+            <ThreadCardsSkeleton />
+          ) : (
+            sortedThreads.length > 0 && (
+              <List>
+                {sortedThreads.map((thread) => (
+                  <ThreadCard
+                    key={thread.id}
+                    thread={thread}
+                    onClick={() => handleThreadClick(thread)}
+                  />
+                ))}
+              </List>
+            )
+          )}
           {!isLoading && sortedThreads.length === 0 && (
-            <div className="dashboard-panel py-12 text-center text-muted-foreground">
+            <div className="py-12 text-center text-muted-foreground">
               <MessageSquare className="mx-auto mb-4 h-12 w-12 opacity-50" />
               Tidak ada diskusi ditemukan
             </div>

@@ -55,7 +55,8 @@ export async function GET(request: NextRequest) {
     where: where as Prisma.SubjectWhereInput,
     include: {
       teachers: { include: { teacher: true } },
-      classes: true,
+      // only the classes of the running semester, not last year's
+      classes: { where: { class: { academicYear: { isActive: true } } } },
       majors: { include: { major: { select: { id: true, code: true } } } },
     },
     orderBy: { name: "asc" },

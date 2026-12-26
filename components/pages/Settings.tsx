@@ -1,6 +1,8 @@
 'use client';
 
 import { useEffect, useState } from "react";
+import { List, Row } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -182,70 +184,35 @@ export default function Settings() {
   }
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              School Configuration
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Pengaturan</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Kelola profil sekolah, tahun ajaran, template jam pelajaran, dan notifikasi dari satu panel.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {academicYears.length} tahun ajaran
-            </div>
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              {scheduleTemplate.length} slot jadwal
-            </div>
-          </div>
-        </div>
-      </section>
+    <div className="space-y-6">
+      <PageHead title="Pengaturan" />
 
       {onboardingReminders.length > 0 && (
-        <Card className="dashboard-panel border-warning/30 bg-warning/10">
-          <CardHeader>
-            <CardTitle className="text-base">Pengingat Setup Awal</CardTitle>
-            <CardDescription>
-              Anda sempat memilih &quot;Setting nanti&quot; saat onboarding. Item berikut disarankan untuk dilengkapi.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {onboardingReminders.map((reminder) => (
-              <div key={reminder.id} className="rounded-xl border border-warning/30 bg-background/90 p-3">
-                <p className="font-medium">{reminder.title}</p>
-                <p className="text-sm text-muted-foreground">{reminder.description}</p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <List>
+          {onboardingReminders.map((reminder) => (
+            <Row
+              key={reminder.id}
+              title={reminder.title}
+              detail={["Belum dilengkapi"]}
+              text={reminder.description}
+            />
+          ))}
+        </List>
       )}
 
       <Tabs defaultValue="profile" className="space-y-6">
-        <TabsList className="grid w-full max-w-2xl grid-cols-4 rounded-2xl border border-border/80 bg-card/70 p-1">
-          <TabsTrigger value="profile" className="flex items-center gap-2">
-            <Building2 className="h-4 w-4" />
-            <span className="hidden sm:inline">Profil</span>
+        <TabsList>
+          <TabsTrigger value="profile">
+            Profil
           </TabsTrigger>
-          <TabsTrigger value="academic" className="flex items-center gap-2">
-            <Calendar className="h-4 w-4" />
-            <span className="hidden sm:inline">Tahun Ajaran</span>
+          <TabsTrigger value="academic">
+            Tahun Ajaran
           </TabsTrigger>
-          <TabsTrigger value="schedule" className="flex items-center gap-2">
-            <Clock className="h-4 w-4" />
-            <span className="hidden sm:inline">Jam Pelajaran</span>
+          <TabsTrigger value="schedule">
+            Jam Pelajaran
           </TabsTrigger>
-          <TabsTrigger value="notifications" className="flex items-center gap-2">
-            <Bell className="h-4 w-4" />
-            <span className="hidden sm:inline">Notifikasi</span>
+          <TabsTrigger value="notifications">
+            Notifikasi
           </TabsTrigger>
         </TabsList>
 

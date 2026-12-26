@@ -3,15 +3,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ROLES, ATTENDANCE_STATUS, AttendanceStatus } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AttendanceMonth } from "@/components/dash/AttendanceMonth";
+import { List, Row } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -23,27 +19,14 @@ import {
 import {
   CheckCircle2,
   XCircle,
-  TrendingUp,
   Users,
-  ChevronLeft,
-  ChevronRight,
   Check,
   X,
   Thermometer,
   FileText,
   Calendar,
 } from "lucide-react";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
-import { cn } from "@/lib/utils";
-import {
-  endOfMonth,
-  eachDayOfInterval,
-  format,
-  isSameMonth,
-  isToday,
-  isSameDay,
-  startOfMonth,
-} from "date-fns";
+import { endOfMonth, format, startOfMonth } from "date-fns";
 import { id } from "date-fns/locale";
 import {
   createAttendanceSession,
@@ -56,7 +39,11 @@ import {
 } from "@/lib/handlers/attendance";
 import { listSchedules } from "@/lib/handlers/schedules";
 import { listClassStudents } from "@/lib/handlers/classes";
-import { listParentChildren, listStudents, listTeachers } from "@/lib/handlers/users";
+import {
+  listParentChildren,
+  listStudents,
+  listTeachers,
+} from "@/lib/handlers/users";
 import {
   AttendanceRecordSummary,
   AttendanceSessionSummary,
@@ -100,7 +87,6 @@ export default function Attendance() {
     return (
       <StudentAttendanceView
         title="Kehadiran Anak"
-        description="Pantau kehadiran anak Anda di sekolah"
         allowStudentSelect
         role={role}
         userId={userId}
@@ -111,7 +97,6 @@ export default function Attendance() {
   return (
     <StudentAttendanceView
       title="Kehadiran Saya"
-      description="Lihat ringkasan dan riwayat kehadiran Anda"
       allowStudentSelect={false}
       role={role}
       userId={userId}
@@ -232,12 +217,9 @@ function TeacherAttendanceView() {
       }
       const hasAllDayAbsent = data.some(
         (item) =>
-          item.isAllDay &&
-          (item.status === "SICK" || item.status === "PERMIT")
+          item.isAllDay && (item.status === "SICK" || item.status === "PERMIT"),
       );
-      const started = data.some(
-        (item) => item.sessionId === selectedSessionId
-      );
+      const started = data.some((item) => item.sessionId === selectedSessionId);
       const session = sessions.find((item) => item.id === selectedSessionId);
       const takenByOther =
         session?.takenByTeacherId && session.takenByTeacherId !== userId;
@@ -371,7 +353,7 @@ function TeacherAttendanceView() {
 
     if (!isOriginalTeacher && !session.takenByTeacherId) {
       const confirmed = window.confirm(
-        "Anda bukan guru asli untuk sesi ini. Ambil sesi ini sebagai pengganti?"
+        "Pelajaran ini dijadwalkan untuk guru lain. Ambil sebagai guru pengganti?",
       );
       if (!confirmed) return;
     }
@@ -423,43 +405,18 @@ function TeacherAttendanceView() {
   }, [students]);
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Attendance Session
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Absensi Kelas</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Rekam kehadiran siswa untuk setiap sesi pelajaran dengan konteks guru, kelas, dan tanggal.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {sessions.length} sesi ditemukan
-            </div>
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              {students.length} siswa di sesi aktif
-            </div>
-          </div>
-        </div>
-      </section>
+    <div className="space-y-6">
+      <PageHead
+        title="Absensi kelas"
+        facts={[
+          `${sessions.length} pelajaran`,
+          `${students.length} siswa di kelas yang dipilih`,
+        ]}
+      />
 
       {/* Session Picker */}
-      <Card className="dashboard-panel border-border/80">
-        <CardHeader className="pb-3">
-          <CardTitle className="text-lg">Pilih Sesi</CardTitle>
-          <CardDescription>
-            Pilih kelas dan mata pelajaran untuk tanggal tertentu
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
+      <Card>
+        <CardContent className="p-5">
           <div className="flex flex-col md:flex-row gap-3">
             <div className="w-full md:w-[200px]">
               <Label htmlFor="attendance-date">Tanggal</Label>
@@ -472,7 +429,7 @@ function TeacherAttendanceView() {
               />
             </div>
             <div className="flex-1">
-              <Label htmlFor="attendance-session">Sesi</Label>
+              <Label htmlFor="attendance-session">Pelajaran</Label>
               <Select
                 value={selectedSessionId}
                 onValueChange={setSelectedSessionId}
@@ -519,24 +476,25 @@ function TeacherAttendanceView() {
                     session.takenByTeacherId !== userId;
                   return (
                     <div key={session.id} className="flex flex-wrap gap-2">
-                      {session.takenByTeacherId && (
-                        <Badge variant="secondary">
-                          Diambil oleh{" "}
-                          {session.takenByTeacherName || "Guru lain"}
-                        </Badge>
+                      {isTakenByOther && (
+                        <p className="self-center text-muted-foreground">
+                          Diambil {session.takenByTeacherName || "guru lain"}
+                        </p>
                       )}
                       <Button
                         onClick={handleStartSession}
                         disabled={
-                          sessionStarted || isTakenByOther || isAssigningSubstitute
+                          sessionStarted ||
+                          isTakenByOther ||
+                          isAssigningSubstitute
                         }
                         variant={sessionStarted ? "secondary" : "default"}
                       >
                         {sessionStarted
-                          ? "Jam Pelajaran Dimulai"
+                          ? "Pelajaran sudah dimulai"
                           : isAssigningSubstitute
                             ? "Memulai..."
-                            : "Mulai Jam Pelajaran"}
+                            : "Mulai pelajaran"}
                       </Button>
                     </div>
                   );
@@ -550,7 +508,7 @@ function TeacherAttendanceView() {
             </div>
           )}
           {absentOpen && (
-            <div className="mt-4 rounded-2xl border border-border/80 bg-background/60 p-4 space-y-3">
+            <div className="mt-4 rounded-2xl border bg-background/60 p-4 space-y-3">
               <div className="space-y-2">
                 <Label>Status</Label>
                 <Select
@@ -591,10 +549,7 @@ function TeacherAttendanceView() {
                 </Label>
               </div>
               <div className="flex justify-end gap-2">
-                <Button
-                  variant="outline"
-                  onClick={() => setAbsentOpen(false)}
-                >
+                <Button variant="outline" onClick={() => setAbsentOpen(false)}>
                   Batal
                 </Button>
                 <Button onClick={handleSubmitAbsent}>Simpan</Button>
@@ -606,50 +561,12 @@ function TeacherAttendanceView() {
 
       {selectedSessionId && sessionStarted && (
         <>
-          {/* Quick Stats */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-            {(Object.entries(counts) as [AttendanceStatus, number][]).map(
-              ([status, count]) => {
-                const config = statusConfig[status];
-                const Icon = config.icon;
-                return (
-                  <Card
-                    key={status}
-                    className={cn("border-l-4", config.bgColor)}
-                    style={{
-                      borderLeftColor: `hsl(var(--${
-                        status === "PRESENT"
-                          ? "success"
-                          : status === "ABSENT"
-                            ? "destructive"
-                            : status === "SICK"
-                              ? "warning"
-                              : "info"
-                      }))`,
-                    }}
-                  >
-                    <CardContent className="p-4">
-                      <div className="flex items-center justify-between">
-                        <div>
-                          <p className="text-sm text-muted-foreground">
-                            {ATTENDANCE_STATUS[status]}
-                          </p>
-                          <p className="text-2xl font-bold">{count}</p>
-                        </div>
-                        <Icon className={cn("h-8 w-8", config.color)} />
-                      </div>
-                    </CardContent>
-                  </Card>
-                );
-              },
-            )}
-          </div>
-
-          {/* Bulk Actions */}
-          <Card className="dashboard-panel border-border/80">
+          <Card>
             <CardHeader className="pb-3">
-              <div className="flex items-center justify-between">
-                <CardTitle className="text-lg">Daftar Siswa</CardTitle>
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <CardTitle className="text-lg">
+                  Hadir {counts.PRESENT} dari {students.length}
+                </CardTitle>
                 <div className="flex gap-2">
                   <Button
                     variant="outline"
@@ -657,7 +574,7 @@ function TeacherAttendanceView() {
                     onClick={() => handleBulkAction("PRESENT")}
                   >
                     <Check className="h-4 w-4 mr-1" />
-                    Semua Hadir
+                    Semua hadir
                   </Button>
                   <Button
                     variant="outline"
@@ -665,53 +582,38 @@ function TeacherAttendanceView() {
                     onClick={() => handleBulkAction("ABSENT")}
                   >
                     <X className="h-4 w-4 mr-1" />
-                    Semua Tidak Hadir
+                    Semua alpa
                   </Button>
                 </div>
               </div>
             </CardHeader>
             <CardContent>
-              <div className="space-y-2">
+              <div>
                 {students.map((student, index) => (
                   <div
                     key={student.id}
-                    className={cn(
-                      "flex items-center justify-between rounded-xl bg-muted/30 p-3 transition-colors hover:bg-muted/50",
-                      highlightIds.has(student.id) &&
-                        "ring-2 ring-destructive/70 bg-destructive/10",
-                    )}
+                    className="attendance-row"
+                    data-missing={highlightIds.has(student.id) || undefined}
                   >
-                    <div className="flex items-center gap-3">
-                      <span className="text-sm text-muted-foreground w-6">
-                        {index + 1}.
-                      </span>
-                      <span className="font-medium">{student.name}</span>
-                    </div>
-                    <div className="flex gap-1">
+                    <span>{index + 1}</span>
+                    <b>{student.name}</b>
+                    <div role="group" aria-label={`Kehadiran ${student.name}`}>
                       {(Object.keys(statusConfig) as AttendanceStatus[]).map(
-                        (status) => {
-                          const config = statusConfig[status];
-                          const Icon = config.icon;
-                          const isActive = student.status === status;
-                          return (
-                            <Button
-                              key={status}
-                              variant={isActive ? "default" : "ghost"}
-                              size="sm"
-                              className={cn(
-                                "h-8 w-8 p-0",
-                                isActive && config.bgColor,
-                                isActive && config.color,
-                              )}
-                              onClick={() =>
-                                handleStatusChange(student.id, status)
-                              }
-                              title={ATTENDANCE_STATUS[status]}
-                            >
-                              <Icon className="h-4 w-4" />
-                            </Button>
-                          );
-                        },
+                        (status) => (
+                          <button
+                            key={status}
+                            type="button"
+                            data-status={status}
+                            aria-pressed={student.status === status}
+                            onClick={() =>
+                              handleStatusChange(student.id, status)
+                            }
+                          >
+                            {status === "ABSENT"
+                              ? "Alpa"
+                              : ATTENDANCE_STATUS[status]}
+                          </button>
+                        ),
                       )}
                     </div>
                   </div>
@@ -749,7 +651,6 @@ function TeacherAttendanceView() {
 
 type StudentAttendanceViewProps = {
   title: string;
-  description: string;
   allowStudentSelect: boolean;
   role: Role;
   userId?: string;
@@ -757,7 +658,6 @@ type StudentAttendanceViewProps = {
 
 function StudentAttendanceView({
   title,
-  description,
   allowStudentSelect,
   role,
   userId,
@@ -772,10 +672,6 @@ function StudentAttendanceView({
 
   const monthStart = useMemo(() => startOfMonth(currentMonth), [currentMonth]);
   const monthEnd = useMemo(() => endOfMonth(currentMonth), [currentMonth]);
-  const days = useMemo(
-    () => eachDayOfInterval({ start: monthStart, end: monthEnd }),
-    [monthStart, monthEnd],
-  );
 
   useEffect(() => {
     let isActive = true;
@@ -851,64 +747,43 @@ function StudentAttendanceView({
     ? Math.round((stats.present / stats.total) * 100)
     : 0;
 
-  const getStatusForDate = (date: Date): AttendanceStatus | null => {
-    const record = records.find((item) => isSameDay(item.date, date));
-    return (record?.status as AttendanceStatus) ?? null;
-  };
-
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Attendance Overview
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">{title}</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">{description}</p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-primary/15 bg-primary/10 px-4 py-2 text-sm font-medium text-primary">
-              {records.length} catatan bulan ini
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {allowStudentSelect && (
-        <Card className="dashboard-panel border-border/80">
-          <CardContent className="p-4">
-            <Select
-              value={selectedStudentId}
-              onValueChange={setSelectedStudentId}
-            >
-              <SelectTrigger className="w-full md:w-[300px]">
-                <SelectValue placeholder="Pilih siswa..." />
-              </SelectTrigger>
-              <SelectContent>
-                {students.map((student) => (
-                  <SelectItem key={student.id} value={student.id}>
-                    {student.name}
-                  </SelectItem>
-                ))}
-                {students.length === 0 && (
-                  <SelectItem value="none" disabled>
-                    Belum ada siswa
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          </CardContent>
-        </Card>
-      )}
+    <div className="space-y-6">
+      <PageHead
+        title={title}
+        facts={[
+          `Hadir ${attendanceRate}%`,
+          `alpa ${stats.absent}`,
+          `sakit ${stats.sick}`,
+          `izin ${stats.permit} dari ${records.length} catatan bulan ini`,
+        ]}
+      >
+        {allowStudentSelect && (
+          <Select
+            value={selectedStudentId}
+            onValueChange={setSelectedStudentId}
+          >
+            <SelectTrigger className="w-full md:w-[300px]">
+              <SelectValue placeholder="Pilih siswa..." />
+            </SelectTrigger>
+            <SelectContent>
+              {students.map((student) => (
+                <SelectItem key={student.id} value={student.id}>
+                  {student.name}
+                </SelectItem>
+              ))}
+              {students.length === 0 && (
+                <SelectItem value="none" disabled>
+                  Belum ada siswa
+                </SelectItem>
+              )}
+            </SelectContent>
+          </Select>
+        )}
+      </PageHead>
 
       {showNoStudents && (
-        <Card className="dashboard-panel border-dashed p-8">
+        <Card className="border-dashed p-8">
           <div className="text-center text-muted-foreground">
             <Users className="h-10 w-10 mx-auto mb-3 opacity-50" />
             <p>Belum ada siswa terdaftar</p>
@@ -919,205 +794,46 @@ function StudentAttendanceView({
         </Card>
       )}
 
-      {/* Stats Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <InfoStatCard
-          title="Tingkat Kehadiran"
-          value={`${attendanceRate}%`}
-          caption="Persentase hadir"
-          icon={TrendingUp}
-          className="col-span-2 md:col-span-1"
-        />
+      <div className="grid items-start gap-6 md:grid-cols-3">
+        <div className="md:col-span-2">
+          <AttendanceMonth
+            month={currentMonth}
+            onMonthChange={setCurrentMonth}
+            records={records}
+          />
+        </div>
 
-        {(
-          Object.entries({
-            PRESENT: stats.present,
-            ABSENT: stats.absent,
-            SICK: stats.sick,
-            PERMIT: stats.permit,
-          }) as [AttendanceStatus, number][]
-        ).map(([status, count]) => {
-          const config = statusConfig[status];
-          const Icon = config.icon;
-          return (
-            <InfoStatCard
-              key={status}
-              title={ATTENDANCE_STATUS[status]}
-              value={count}
-              caption="Rekap status"
-              icon={Icon}
-              iconColor={config.color}
-              iconBackground={config.bgColor}
-            />
-          );
-        })}
-      </div>
-
-      <div className="grid md:grid-cols-3 gap-6">
-        {/* Calendar View */}
-        <Card className="dashboard-panel md:col-span-2">
-          <CardHeader className="pb-2">
-            <div className="flex items-center justify-between">
-              <CardTitle className="text-lg">Kalender Kehadiran</CardTitle>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() =>
-                    setCurrentMonth(
-                      (prev) =>
-                        new Date(prev.getFullYear(), prev.getMonth() - 1),
-                    )
-                  }
+        {records.some((record) => record.status !== "PRESENT") ? (
+          <List>
+            {records
+              .filter((record) => record.status !== "PRESENT")
+              .map((record) => (
+                <Row
+                  key={record.id}
+                  title={record.subjectName}
+                  detail={[format(record.date, "EEEE, d MMMM", { locale: id })]}
                 >
-                  <ChevronLeft className="h-4 w-4" />
-                </Button>
-                <span className="text-sm font-medium min-w-[120px] text-center">
-                  {format(currentMonth, "MMMM yyyy", { locale: id })}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  onClick={() =>
-                    setCurrentMonth(
-                      (prev) =>
-                        new Date(prev.getFullYear(), prev.getMonth() + 1),
-                    )
-                  }
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </Button>
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="grid grid-cols-7 mb-2">
-              {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((day) => (
-                <div
-                  key={day}
-                  className="text-center text-xs font-medium text-muted-foreground py-2"
-                >
-                  {day}
-                </div>
-              ))}
-            </div>
-
-            <div className="grid grid-cols-7 gap-1">
-              {Array.from({ length: monthStart.getDay() }).map((_, i) => (
-                <div key={`empty-${i}`} className="aspect-square" />
-              ))}
-
-              {days.map((day) => {
-                const status = getStatusForDate(day);
-                const config = status ? statusConfig[status] : null;
-
-                return (
-                  <div
-                    key={day.toISOString()}
-                    className={cn(
-                      "aspect-square rounded-lg flex items-center justify-center text-sm relative",
-                      isToday(day) && "ring-2 ring-primary",
-                      config?.bgColor,
-                      !status && "hover:bg-muted/50",
-                    )}
-                  >
-                    <span
-                      className={cn(
-                        "font-medium",
-                        config?.color,
-                        !isSameMonth(day, currentMonth) &&
-                          "text-muted-foreground/50",
-                      )}
-                    >
-                      {format(day, "d")}
-                    </span>
-                    {status && (
-                      <div className="absolute bottom-1 left-1/2 -translate-x-1/2">
-                        {config && (
-                          <config.icon
-                            className={cn("h-3 w-3", config.color)}
-                          />
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-
-            <div className="flex flex-wrap gap-4 mt-4 pt-4 border-t">
-              {(
-                Object.entries(statusConfig) as [
-                  AttendanceStatus,
-                  (typeof statusConfig)[AttendanceStatus],
-                ][]
-              ).map(([status, config]) => (
-                <div key={status} className="flex items-center gap-2">
-                  <div className={cn("h-4 w-4 rounded", config.bgColor)}>
-                    <config.icon className={cn("h-4 w-4", config.color)} />
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    {ATTENDANCE_STATUS[status]}
+                  <span className="count">
+                    <b>
+                      {record.status === "ABSENT"
+                        ? "Alpa"
+                        : ATTENDANCE_STATUS[record.status as AttendanceStatus]}
+                    </b>
                   </span>
-                </div>
+                </Row>
               ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recent Absences */}
-        <Card className="dashboard-panel">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-lg">Ketidakhadiran Terakhir</CardTitle>
-            <CardDescription>Riwayat tidak hadir bulan ini</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-3">
-              {records
-                .filter((record) => record.status !== "PRESENT")
-                .map((record) => {
-                  const config =
-                    statusConfig[record.status as AttendanceStatus];
-                  return (
-                    <div
-                      key={record.id}
-                      className="flex items-center gap-3 rounded-xl bg-muted/30 p-2"
-                    >
-                      <div
-                        className={cn(
-                          "h-8 w-8 rounded-full flex items-center justify-center",
-                          config.bgColor,
-                        )}
-                      >
-                        <config.icon className={cn("h-4 w-4", config.color)} />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm font-medium truncate">
-                          {record.subjectName}
-                        </p>
-                        <p className="text-xs text-muted-foreground">
-                          {format(record.date, "EEEE, d MMMM", { locale: id })}
-                        </p>
-                      </div>
-                      <Badge variant="secondary" className="text-xs">
-                        {ATTENDANCE_STATUS[record.status as AttendanceStatus]}
-                      </Badge>
-                    </div>
-                  );
-                })}
-
-              {records.filter((record) => record.status !== "PRESENT")
-                .length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-4">
-                  Tidak ada ketidakhadiran bulan ini 🎉
-                </p>
-              )}
-            </div>
-          </CardContent>
-        </Card>
+          </List>
+        ) : (
+          !isLoading &&
+          records.length > 0 && (
+            <p className="text-muted-foreground">
+              Selalu hadir sepanjang bulan ini.
+            </p>
+          )
+        )}
       </div>
       {isLoading && (
-        <p className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
+        <p className="inline-flex items-center gap-2 rounded-full border bg-background/70 px-4 py-2 text-sm text-muted-foreground">
           <Calendar className="h-4 w-4" />
           Memuat data absensi...
         </p>
@@ -1139,10 +855,6 @@ function AdminAttendanceView() {
   const [isLoading, setIsLoading] = useState(true);
   const monthStart = useMemo(() => startOfMonth(currentMonth), [currentMonth]);
   const monthEnd = useMemo(() => endOfMonth(currentMonth), [currentMonth]);
-  const days = useMemo(
-    () => eachDayOfInterval({ start: monthStart, end: monthEnd }),
-    [monthStart, monthEnd],
-  );
 
   useEffect(() => {
     let isActive = true;
@@ -1211,273 +923,63 @@ function AdminAttendanceView() {
     loadRecords();
   }, [selectedPersonId, monthStart, monthEnd, viewType]);
 
-  const getStudentStatusSummary = (date: Date) => {
-    const dayRecords = records.filter((item) => isSameDay(item.date, date));
-    if (!dayRecords.length) return null;
-    const total = dayRecords.length;
-    const counts = {
-      PRESENT: dayRecords.filter((r) => r.status === "PRESENT").length,
-      SICK: dayRecords.filter((r) => r.status === "SICK").length,
-      PERMIT: dayRecords.filter((r) => r.status === "PERMIT").length,
-      ABSENT: dayRecords.filter((r) => r.status === "ABSENT").length,
-    };
-    const nonZero = Object.entries(counts).filter(([, value]) => value > 0);
-    if (nonZero.length === 1) {
-      const [status] = nonZero[0];
-      if (total >= 6) {
-        return {
-          type: "single",
-          status: status as AttendanceStatus,
-          label: ATTENDANCE_STATUS[status as AttendanceStatus],
-        };
-      }
-      return {
-        type: "mixed",
-        parts: [
-          `${ATTENDANCE_STATUS[status as AttendanceStatus]}: ${total}/6`,
-        ],
-      };
-    }
-    return {
-      type: "mixed",
-      parts: ([
-        ["PRESENT", "Hadir"],
-        ["SICK", "Sakit"],
-        ["PERMIT", "Izin"],
-        ["ABSENT", "Tidak hadir"],
-      ] as const)
-        .map(([key, label]) =>
-          counts[key] > 0 ? `${label}: ${counts[key]}/6` : null,
-        )
-        .filter(Boolean) as string[],
-    };
-  };
-
-  const getTeacherStatusSummary = (date: Date) => {
-    const dayRecords = teacherRecords.filter((item) =>
-      isSameDay(item.date, date)
-    );
-    if (!dayRecords.length) return null;
-    const allDay = dayRecords.find((item) => item.isAllDay);
-    if (allDay) {
-      return {
-        type: "single",
-        status: allDay.status as AttendanceStatus,
-        label: ATTENDANCE_STATUS[allDay.status as AttendanceStatus],
-      };
-    }
-    const total = dayRecords.length;
-    const counts = {
-      PRESENT: dayRecords.filter((r) => r.status === "PRESENT").length,
-      SICK: dayRecords.filter((r) => r.status === "SICK").length,
-      PERMIT: dayRecords.filter((r) => r.status === "PERMIT").length,
-      ABSENT: dayRecords.filter((r) => r.status === "ABSENT").length,
-    };
-    const nonZero = Object.entries(counts).filter(([, value]) => value > 0);
-    if (nonZero.length === 1) {
-      const [status] = nonZero[0];
-      return {
-        type: "single",
-        status: status as AttendanceStatus,
-        label: ATTENDANCE_STATUS[status as AttendanceStatus],
-      };
-    }
-    return {
-      type: "mixed",
-      parts: ([
-        ["PRESENT", "Hadir"],
-        ["SICK", "Sakit"],
-        ["PERMIT", "Izin"],
-        ["ABSENT", "Tidak hadir"],
-      ] as const)
-        .map(([key, label]) =>
-          counts[key] > 0 ? `${label}: ${counts[key]}/${total}` : null,
-        )
-        .filter(Boolean) as string[],
-    };
-  };
-
+  const shown = viewType === "students" ? records : teacherRecords;
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section className="dashboard-panel overflow-hidden rounded-[1.75rem] border border-border/80">
-        <div className="flex flex-col gap-5 px-6 py-6 lg:flex-row lg:items-end lg:justify-between">
-          <div className="space-y-3">
-            <Badge
-              variant="outline"
-              className="rounded-full border-primary/20 bg-primary/5 px-3 py-1 text-[11px] uppercase tracking-[0.22em] text-primary"
-            >
-              Attendance Monitor
-            </Badge>
-            <div>
-              <h1 className="text-3xl font-bold text-foreground">Absensi</h1>
-              <p className="mt-2 max-w-2xl text-sm text-muted-foreground md:text-base">
-                Pantau kehadiran siswa dan guru dalam tampilan kalender yang lebih ringkas.
-              </p>
-            </div>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <div className="rounded-full border border-accent/35 bg-accent/15 px-4 py-2 text-sm font-medium text-foreground">
-              Mode: {viewType === "students" ? "Siswa" : "Guru"}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      <Card className="dashboard-panel border-border/80">
-        <CardContent className="p-4">
-          <div className="flex flex-col md:flex-row gap-3">
-            <Select
-              value={viewType}
-              onValueChange={(value) =>
-                setViewType(value as "students" | "teachers")
+    <div className="space-y-6">
+      <PageHead
+        title="Absensi"
+        facts={
+          shown.length
+            ? [
+                `${shown.filter((item) => item.status === "PRESENT").length} dari ${shown.length} catatan bulan ini hadir`,
+              ]
+            : []
+        }
+        isLoading={isLoading}
+      >
+        <Select
+          value={viewType}
+          onValueChange={(value) =>
+            setViewType(value as "students" | "teachers")
+          }
+        >
+          <SelectTrigger className="w-full md:w-[200px]">
+            <SelectValue placeholder="Tipe" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="students">Siswa</SelectItem>
+            <SelectItem value="teachers">Guru</SelectItem>
+          </SelectContent>
+        </Select>
+        <Select value={selectedPersonId} onValueChange={setSelectedPersonId}>
+          <SelectTrigger className="w-full md:w-[320px]">
+            <SelectValue
+              placeholder={
+                viewType === "students" ? "Pilih siswa..." : "Pilih guru..."
               }
-            >
-              <SelectTrigger className="w-full md:w-[200px]">
-                <SelectValue placeholder="Tipe" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="students">Siswa</SelectItem>
-                <SelectItem value="teachers">Guru</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select
-              value={selectedPersonId}
-              onValueChange={setSelectedPersonId}
-            >
-              <SelectTrigger className="w-full md:w-[320px]">
-                <SelectValue
-                  placeholder={viewType === "students" ? "Pilih siswa..." : "Pilih guru..."}
-                />
-              </SelectTrigger>
-              <SelectContent>
-                {(viewType === "students" ? students : teachers).map((person) => (
-                  <SelectItem key={person.id} value={person.id}>
-                    {person.name}
-                  </SelectItem>
-                ))}
-                {(viewType === "students" ? students : teachers).length === 0 && (
-                  <SelectItem value="none" disabled>
-                    Belum ada data
-                  </SelectItem>
-                )}
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="dashboard-panel md:col-span-2">
-        <CardHeader className="pb-2">
-          <div className="flex items-center justify-between">
-            <CardTitle className="text-lg">Kalender Kehadiran</CardTitle>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() =>
-                  setCurrentMonth(
-                    (prev) => new Date(prev.getFullYear(), prev.getMonth() - 1),
-                  )
-                }
-              >
-                <ChevronLeft className="h-4 w-4" />
-              </Button>
-              <span className="text-sm font-medium min-w-[120px] text-center">
-                {format(currentMonth, "MMMM yyyy", { locale: id })}
-              </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                onClick={() =>
-                  setCurrentMonth(
-                    (prev) => new Date(prev.getFullYear(), prev.getMonth() + 1),
-                  )
-                }
-              >
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="grid grid-cols-7 mb-2">
-            {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((day) => (
-              <div
-                key={day}
-                className="text-center text-xs font-medium text-muted-foreground py-2"
-              >
-                {day}
-              </div>
+            />
+          </SelectTrigger>
+          <SelectContent>
+            {(viewType === "students" ? students : teachers).map((person) => (
+              <SelectItem key={person.id} value={person.id}>
+                {person.name}
+              </SelectItem>
             ))}
-          </div>
+            {(viewType === "students" ? students : teachers).length === 0 && (
+              <SelectItem value="none" disabled>
+                Belum ada data
+              </SelectItem>
+            )}
+          </SelectContent>
+        </Select>
+      </PageHead>
 
-          <div className="grid grid-cols-7 gap-1">
-            {Array.from({ length: monthStart.getDay() }).map((_, i) => (
-              <div key={`empty-${i}`} className="aspect-square" />
-            ))}
-
-            {days.map((day) => {
-              const summary =
-                viewType === "students"
-                  ? getStudentStatusSummary(day)
-                  : getTeacherStatusSummary(day);
-              const status =
-                summary && summary.type === "single" ? summary.status : null;
-              const config = status ? statusConfig[status] : null;
-
-              return (
-                <div
-                  key={day.toISOString()}
-                  className={cn(
-                    "min-h-[78px] rounded-lg border p-2 text-xs relative",
-                    isToday(day) && "ring-2 ring-primary",
-                    !isSameMonth(day, currentMonth) &&
-                      "opacity-60 bg-muted/10",
-                    config?.bgColor,
-                  )}
-                >
-                  <div className="flex items-center justify-between">
-                    <span
-                      className={cn(
-                        "font-medium",
-                        config?.color,
-                        !isSameMonth(day, currentMonth) &&
-                          "text-muted-foreground/50",
-                      )}
-                    >
-                      {format(day, "d")}
-                    </span>
-                    {config && (
-                      <config.icon className={cn("h-3 w-3", config.color)} />
-                    )}
-                  </div>
-
-                  {summary && summary.type === "single" && (
-                    <div className={cn("mt-1 text-[11px]", config?.color)}>
-                      {summary.label}
-                    </div>
-                  )}
-                  {summary && summary.type === "mixed" && (
-                    <div className="mt-1 space-y-1 text-[11px] text-muted-foreground">
-                      {(summary.parts ?? []).map((part) => (
-                        <div key={part}>{part}</div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
-
-      {isLoading && (
-        <p className="inline-flex items-center gap-2 rounded-full border border-border/80 bg-background/70 px-4 py-2 text-sm text-muted-foreground">
-          <Calendar className="h-4 w-4" />
-          Memuat data absensi...
-        </p>
-      )}
+      <AttendanceMonth
+        month={currentMonth}
+        onMonthChange={setCurrentMonth}
+        records={shown}
+      />
     </div>
   );
 }

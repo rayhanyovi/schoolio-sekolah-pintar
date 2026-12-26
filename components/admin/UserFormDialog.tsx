@@ -23,7 +23,7 @@ import {
 } from "@/components/ui/select";
 import { Role, ROLES, ROLE_LABELS, GRADES, Grade } from "@/lib/constants";
 import { ClassSummary, UserSummary } from "@/lib/schemas";
-import { User, GraduationCap, Mail, Phone, Calendar, Building2, Search } from "lucide-react";
+import { User, Mail, Phone, Search } from "lucide-react";
 
 export interface UserFormData {
   id?: string;
@@ -310,7 +310,7 @@ export function UserFormDialog({
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Batal
             </Button>
-            <Button type="submit" className="gradient-primary text-primary-foreground">
+            <Button type="submit">
               {initialData?.id ? "Simpan Perubahan" : "Tambah Pengguna"}
             </Button>
           </DialogFooter>

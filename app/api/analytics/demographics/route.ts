@@ -10,15 +10,16 @@ export async function GET(request: Request) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  // Students of today, the same people the overview counts.
   const [male, female, unknown] = await Promise.all([
     prisma.studentProfile.count({
-      where: { gender: "MALE", user: { schoolId } },
+      where: { status: "ACTIVE", gender: "MALE", user: { schoolId } },
     }),
     prisma.studentProfile.count({
-      where: { gender: "FEMALE", user: { schoolId } },
+      where: { status: "ACTIVE", gender: "FEMALE", user: { schoolId } },
     }),
     prisma.studentProfile.count({
-      where: { gender: null, user: { schoolId } },
+      where: { status: "ACTIVE", gender: null, user: { schoolId } },
     }),
   ]);
 

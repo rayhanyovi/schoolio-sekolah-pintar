@@ -1,17 +1,30 @@
 "use client";
 
+import { Fragment } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { POSES } from "@/components/landing/art";
 import { listParentChildren } from "@/lib/handlers/users";
 import {
+  dueLabel,
   firstName,
+  isLate,
   openTasks,
   recentGrades,
   statusOn,
   useNow,
   type Status,
 } from "./day";
-import { Box, Loaded, Marks, Tasks, Today, Week, type News } from "./parts";
+import {
+  Box,
+  Coming,
+  First,
+  Hello,
+  Loaded,
+  Marks,
+  Tasks,
+  Week,
+  type News,
+} from "./parts";
 import { useActiveTasks, useAttendance, useSubmissions } from "./useHome";
 
 const { parentAbsent, parentSick, parentCall } = POSES;
@@ -61,7 +74,10 @@ export function ParentHome({ userId, name }: { userId: string; name: string }) {
       return null;
     }
     if (children.isError) {
-      return { says: "", text: "Sebagian kabar belum bisa dimuat." };
+      return {
+        says: "Kabar anak belum bisa dimuat.",
+        text: "Coba buka lagi sebentar lagi.",
+      };
     }
     if (!kids.length) {
       return {
@@ -112,52 +128,90 @@ export function ParentHome({ userId, name }: { userId: string; name: string }) {
         pose: parentCall,
       };
     }
-    return {
-      says: attendance.isError ? "" : "Belum ada absensi hari ini.",
-      text,
-    };
+    // No attendance yet today, so the nearest assignment is the news.
+    const [task] = kids
+      .flatMap((kid) => kid.open)
+      .sort((a, b) => a.dueDate.getTime() - b.dueDate.getTime());
+    return task
+      ? {
+          why: isLate(task.dueDate, now)
+            ? "Lewat tenggat, masih diterima"
+            : "Tenggat paling dekat",
+          says: task.title,
+          text: `${task.subjectName}. ${dueLabel(task.dueDate, now)}.`,
+          action: { label: "Lihat tugas", href: "/dashboard/assignments" },
+        }
+      : {
+          says: "Tidak ada tugas yang menunggu.",
+          text: attendance.isError
+            ? "Absensi belum bisa dimuat."
+            : "Belum ada absensi hari ini.",
+        };
   };
 
   return (
     <div className="lp today">
-      <Today
-        who="parent"
-        poses={[parentAbsent, parentSick, parentCall]}
+      <Hello
         name={name}
-        news={news()}
+        text={
+          kids.length
+            ? `Kabar ${joined(kids.map((kid) => firstName(kid.name)))} di sekolah.`
+            : "Kabar anak di sekolah."
+        }
       />
-      {(children.isError || children.isPending) && (
-        <Box title="Kabar anak">
-          <Loaded from={[children]}>{() => null}</Loaded>
-        </Box>
-      )}
-      {kids.map((kid) => (
-        <Box title={kid.name} key={kid.id} className="kid">
-          <Loaded from={[attendance]}>
-            {() => <Week records={kid.records} now={now} />}
-          </Loaded>
-          <div className="cols">
-            <div>
-              <h3>Tugas</h3>
-              <Loaded from={[tasks, submissions]}>
-                {() => (
-                  <Tasks
-                    tasks={kid.open}
-                    now={now}
-                    none="Tidak ada tugas yang menunggu."
-                  />
-                )}
-              </Loaded>
-            </div>
-            <div>
-              <h3>Nilai terbaru</h3>
-              <Loaded from={[submissions]}>
-                {() => <Marks grades={kid.grades} />}
-              </Loaded>
-            </div>
-          </div>
-        </Box>
-      ))}
+      <div className="main">
+        <First
+          who="parent"
+          poses={[parentAbsent, parentSick, parentCall]}
+          news={news()}
+        />
+        {kids.map((kid) => {
+          // With one child the name is already in the greeting.
+          const of = kids.length > 1 ? ` ${firstName(kid.name)}` : "";
+          return (
+            <Fragment key={kid.id}>
+              <Box
+                title={`Kehadiran${of} minggu ini`}
+                link={{ label: "Riwayat", href: "/dashboard/attendance" }}
+              >
+                <Loaded from={[attendance]}>
+                  {() => <Week records={kid.records} now={now} />}
+                </Loaded>
+              </Box>
+              <Box
+                title={`Tugas${of} yang menunggu`}
+                link={{ label: "Semua tugas", href: "/dashboard/assignments" }}
+              >
+                <Loaded from={[tasks, submissions]}>
+                  {() => (
+                    <Tasks
+                      tasks={kid.open}
+                      now={now}
+                      none="Tidak ada tugas yang menunggu."
+                    />
+                  )}
+                </Loaded>
+              </Box>
+            </Fragment>
+          );
+        })}
+      </div>
+      <aside className="side">
+        {kids.map((kid) => (
+          <Box
+            key={kid.id}
+            title={
+              kids.length > 1 ? `Nilai ${firstName(kid.name)}` : "Nilai terbaru"
+            }
+            link={{ label: "Semua nilai", href: "/dashboard/grades" }}
+          >
+            <Loaded from={[submissions]}>
+              {() => <Marks grades={kid.grades} />}
+            </Loaded>
+          </Box>
+        ))}
+        <Coming userId={userId} now={now} />
+      </aside>
     </div>
   );
 }

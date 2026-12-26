@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { List } from "@/components/dash/List";
+import { PageHead } from "@/components/dash/PageHead";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -28,9 +30,7 @@ import {
   type UserFormData,
 } from "@/components/admin/UserFormDialog";
 import { LinkUserDialog } from "@/components/admin/LinkUserDialog";
-import { UserStatsCard } from "@/components/admin/UserStatsCard";
 import {
-  StatCardsSkeleton,
   TabsSkeleton,
   ToolbarSkeleton,
   UserCardsSkeleton,
@@ -52,17 +52,7 @@ import {
 import { listClasses } from "@/lib/handlers/classes";
 import { getSchoolProfile } from "@/lib/handlers/settings";
 import { ClassSummary, UserSummary } from "@/lib/schemas";
-import {
-  Search,
-  Plus,
-  Share2,
-  Users as UsersIcon,
-  GraduationCap,
-  BookOpen,
-  UserCheck,
-  Download,
-  Upload,
-} from "lucide-react";
+import { Search, Plus, Share2, Users as UsersIcon, GraduationCap, BookOpen } from "lucide-react";
 import { toast } from "sonner";
 
 type UserRow = UserSummary & {
@@ -479,77 +469,31 @@ export default function Users({ isSaasMode = false }: UsersProps) {
   };
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-end">
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm">
-            <Upload className="h-4 w-4 mr-2" />
-            Import
+    <div className="space-y-6">
+      <PageHead
+        title="Pengguna"
+        facts={[
+          `${stats.totalStudents} siswa`,
+          `${stats.totalTeachers} guru`,
+          `${stats.totalParents} orang tua`,
+        ]}
+        isLoading={isLoading}
+      >
+        {isSaasMode ? (
+          <Button
+            onClick={() => void handleShareSchoolInvite()}
+            disabled={!schoolInviteCode && !schoolInviteSchoolId}
+          >
+            <Share2 className="h-4 w-4 mr-2" />
+            Share Kode Invite
           </Button>
-          <Button variant="outline" size="sm">
-            <Download className="h-4 w-4 mr-2" />
-            Export
+        ) : (
+          <Button onClick={handleAddUser}>
+            <Plus className="h-4 w-4 mr-2" />
+            Tambah Pengguna
           </Button>
-          {isSaasMode ? (
-            <Button
-              onClick={() => void handleShareSchoolInvite()}
-              disabled={!schoolInviteCode && !schoolInviteSchoolId}
-              className="gradient-primary text-primary-foreground"
-            >
-              <Share2 className="h-4 w-4 mr-2" />
-              Share Kode Invite
-            </Button>
-          ) : (
-            <Button
-              onClick={handleAddUser}
-              className="gradient-primary text-primary-foreground"
-            >
-              <Plus className="h-4 w-4 mr-2" />
-              Tambah Pengguna
-            </Button>
-          )}
-        </div>
-      </div>
-
-      {/* Stats */}
-      {isLoading ? (
-        <StatCardsSkeleton />
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-          <UserStatsCard
-            title="Total Siswa"
-            value={stats.totalStudents}
-            caption="Total data siswa"
-            icon={GraduationCap}
-            iconColor="text-success"
-            bgColor="bg-success/10"
-          />
-          <UserStatsCard
-            title="Total Guru"
-            value={stats.totalTeachers}
-            caption="Tenaga pengajar"
-            icon={BookOpen}
-            iconColor="text-primary"
-            bgColor="bg-primary/10"
-          />
-          <UserStatsCard
-            title="Total Orang Tua"
-            value={stats.totalParents}
-            caption="Akun pendamping"
-            icon={UsersIcon}
-            iconColor="text-warning"
-            bgColor="bg-warning/10"
-          />
-          <UserStatsCard
-            title="Siswa Terhubung"
-            value={stats.linkedStudents}
-            caption="Sudah tertaut"
-            icon={UserCheck}
-            iconColor="text-info"
-            bgColor="bg-info/10"
-          />
-        </div>
-      )}
+        )}
+      </PageHead>
 
       {/* Tabs */}
       <Tabs
@@ -560,28 +504,25 @@ export default function Users({ isSaasMode = false }: UsersProps) {
           {isLoading ? (
             <TabsSkeleton />
           ) : (
-            <TabsList className="grid w-full md:w-auto grid-cols-3 rounded-2xl border border-border/80 bg-card/70 p-1">
-            <TabsTrigger value="students" className="gap-2">
-              <GraduationCap className="h-4 w-4" />
-              <span className="hidden sm:inline">Siswa</span>
-              <Badge variant="secondary" className="ml-1">
-                {students.length}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="teachers" className="gap-2">
-              <BookOpen className="h-4 w-4" />
-              <span className="hidden sm:inline">Guru</span>
-              <Badge variant="secondary" className="ml-1">
-                {teachers.length}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="parents" className="gap-2">
-              <UsersIcon className="h-4 w-4" />
-              <span className="hidden sm:inline">Orang Tua</span>
-              <Badge variant="secondary" className="ml-1">
-                {parents.length}
-              </Badge>
-            </TabsTrigger>
+            <TabsList>
+              <TabsTrigger value="students">
+                Siswa
+                <Badge variant="secondary" className="ml-1">
+                  {students.length}
+                </Badge>
+              </TabsTrigger>
+              <TabsTrigger value="teachers">
+                Guru
+                <Badge variant="secondary" className="ml-1">
+                  {teachers.length}
+                </Badge>
+              </TabsTrigger>
+              <TabsTrigger value="parents">
+                Orang Tua
+                <Badge variant="secondary" className="ml-1">
+                  {parents.length}
+                </Badge>
+              </TabsTrigger>
             </TabsList>
           )}
 
@@ -590,62 +531,62 @@ export default function Users({ isSaasMode = false }: UsersProps) {
             <ToolbarSkeleton controls={2} />
           ) : (
             <div className="flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1 sm:w-64">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                aria-label="Cari pengguna"
-                autoComplete="off"
-                name="users-search"
-                placeholder="Cari pengguna…"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-10"
-              />
-            </div>
+              <div className="relative flex-1 sm:w-64">
+                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                <Input
+                  aria-label="Cari pengguna"
+                  autoComplete="off"
+                  name="users-search"
+                  placeholder="Cari pengguna…"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="pl-10"
+                />
+              </div>
 
-            {activeTab === "students" && (
-              <>
-                <Select value={gradeFilter} onValueChange={setGradeFilter}>
-                  <SelectTrigger
-                    className="w-full sm:w-32"
-                    aria-label="Filter tingkat"
-                  >
-                    <SelectValue placeholder="Tingkat" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Tingkat</SelectItem>
-                    {GRADES.map((grade) => (
-                      <SelectItem key={grade} value={grade.toString()}>
-                        Kelas {grade}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-
-                <Select value={classFilter} onValueChange={setClassFilter}>
-                  <SelectTrigger
-                    className="w-full sm:w-36"
-                    aria-label="Filter kelas"
-                  >
-                    <SelectValue placeholder="Kelas" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">Semua Kelas</SelectItem>
-                    {classes
-                      .filter(
-                        (c) =>
-                          gradeFilter === "all" ||
-                          c.grade.toString() === gradeFilter,
-                      )
-                      .map((cls) => (
-                        <SelectItem key={cls.id} value={cls.id}>
-                          {cls.name}
+              {activeTab === "students" && (
+                <>
+                  <Select value={gradeFilter} onValueChange={setGradeFilter}>
+                    <SelectTrigger
+                      className="w-full sm:w-44"
+                      aria-label="Filter tingkat"
+                    >
+                      <SelectValue placeholder="Tingkat" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua Tingkat</SelectItem>
+                      {GRADES.map((grade) => (
+                        <SelectItem key={grade} value={grade.toString()}>
+                          Kelas {grade}
                         </SelectItem>
                       ))}
-                  </SelectContent>
-                </Select>
-              </>
-            )}
+                    </SelectContent>
+                  </Select>
+
+                  <Select value={classFilter} onValueChange={setClassFilter}>
+                    <SelectTrigger
+                      className="w-full sm:w-40"
+                      aria-label="Filter kelas"
+                    >
+                      <SelectValue placeholder="Kelas" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua Kelas</SelectItem>
+                      {classes
+                        .filter(
+                          (c) =>
+                            gradeFilter === "all" ||
+                            c.grade.toString() === gradeFilter,
+                        )
+                        .map((cls) => (
+                          <SelectItem key={cls.id} value={cls.id}>
+                            {cls.name}
+                          </SelectItem>
+                        ))}
+                    </SelectContent>
+                  </Select>
+                </>
+              )}
             </div>
           )}
         </div>
@@ -665,7 +606,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <List>
               {filteredStudents.map((student) => (
                 <UserCard
                   key={student.id}
@@ -675,9 +616,9 @@ export default function Users({ isSaasMode = false }: UsersProps) {
                   role={student.role as Role}
                   linkedTo={
                     getParentName(student.id)
-                      ? `Ortu: ${getParentName(student.id)}`
+                      ? `Orang tua ${getParentName(student.id)}`
                       : getClassName(student.studentProfile?.classId)
-                        ? `Kelas: ${getClassName(student.studentProfile?.classId)}`
+                        ? `Kelas ${getClassName(student.studentProfile?.classId)}`
                         : undefined
                   }
                   onEdit={handleEditUser}
@@ -689,7 +630,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
                   }
                 />
               ))}
-            </div>
+            </List>
           )}
         </TabsContent>
 
@@ -708,7 +649,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <List>
               {filteredTeachers.map((teacher) => (
                 <UserCard
                   key={teacher.id}
@@ -723,7 +664,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
                   }
                 />
               ))}
-            </div>
+            </List>
           )}
         </TabsContent>
 
@@ -744,7 +685,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
               </p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            <List>
               {filteredParents.map((parent) => (
                 <UserCard
                   key={parent.id}
@@ -754,7 +695,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
                   role={parent.role as Role}
                   linkedTo={
                     parent.parentLinks && parent.parentLinks.length > 0
-                      ? `Anak: ${getChildrenNames(
+                      ? `Orang tua dari ${getChildrenNames(
                           parent.parentLinks.map((link) => link.studentId),
                         )}`
                       : undefined
@@ -767,7 +708,7 @@ export default function Users({ isSaasMode = false }: UsersProps) {
                   }
                 />
               ))}
-            </div>
+            </List>
           )}
         </TabsContent>
       </Tabs>
