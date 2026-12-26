@@ -54,6 +54,12 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-27 - Print and password checks
+
+- Agent/tool: Claude Code.
+- Goal: Test report card printing and the password form end to end.
+- Changes made: Print styles in `components/dash/dash.css` (page break before, exact header colour, `@page` margin); clearer Indonesian messages for demo mode, login and password change.
+
 ## 2026-12-27 - App icon
 
 - Agent/tool: Claude Code.

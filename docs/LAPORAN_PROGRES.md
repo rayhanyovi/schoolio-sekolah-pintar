@@ -8,6 +8,11 @@ Ditulis Claude selama kamu pergi. Yang terbaru ada di paling atas.
 
 ## Sudah selesai
 
+### Cetak rapor dan ganti kata sandi
+- **Cetak rapor** kucoba jadi PDF ukuran A4, satu siswa dan sekelas. Tiga hal kubetulkan: halaman kosong di belakang rapor satu siswa, warna header yang hilang saat dicetak, dan jarak atas yang tidak sama.
+- **Ganti kata sandi** kucoba di database uji terpisah: isian yang salah ditolak dengan alasan yang jelas, kata sandi lama tidak bisa dipakai lagi, dan yang baru bisa.
+- Di sekolah demo kata sandi memang tidak bisa diganti. Pesannya sekarang bahasa Indonesia.
+
 ### Icon aplikasi
 - **Icon baru**: huruf "s" dari logo Schoolio yang memakai topi wisuda, di atas kuning. Icon lama ternyata bawaan alat pembuat aplikasi, bukan milik Schoolio.
 - Dipakai di tab browser, di layar utama HP kalau situsnya disimpan ke sana, dan di menu samping yang sempit.
@@ -48,7 +53,7 @@ Ditulis Claude selama kamu pergi. Yang terbaru ada di paling atas.
 - **Rapor** punya menu sendiri. Admin menerbitkan per kelas, wali kelas bisa melihat kelasnya, siswa dan orang tua melihatnya setelah terbit dan dapat kabar.
 - Rapor yang sudah terbit tidak berubah diam-diam. Kalau nilainya berubah, admin memilih memperbaruinya.
 - Bisa dicetak, satu siswa atau sekelas.
-- Dites: tes otomatis baru lolos, dan sudah kucoba sebagai admin, guru, siswa, dan orang tua. Tampilan cetaknya sudah kulihat di layar, belum ke printer sungguhan.
+- Dites: tes otomatis baru lolos, dan sudah kucoba sebagai admin, guru, siswa, dan orang tua. Cetaknya sudah kucoba jadi PDF, belum ke printer sungguhan.
 
 ### Mengubah tugas, jadwal, jurusan, tahun ajaran, dan akun
 - **Tugas** bisa diubah setelah dibagikan, bisa untuk beberapa kelas sekaligus, dan tidak wajib pakai soal. Guru juga bisa menerima yang terlambat sampai tanggal tertentu.

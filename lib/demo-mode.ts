@@ -4,7 +4,7 @@ export const DEFAULT_DEMO_TEMPLATE_SCHOOL_CODE = "SCH-ALHIKMAH";
 export const DEFAULT_DEMO_SANDBOX_TTL_HOURS = 24;
 
 export const DEMO_MODE_FORBIDDEN_MESSAGE =
-  "Demo mode uses one-click entry from /demo.";
+  "Ini tidak tersedia di sekolah demo.";
 
 const TRUE_VALUES = new Set(["true", "1", "yes", "on"]);
 

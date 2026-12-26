@@ -104,7 +104,7 @@ export async function POST(request: NextRequest) {
         request,
         "login",
         "UNAUTHORIZED",
-        "Username atau kata sandi salah",
+        "Email, username, atau kata sandinya salah.",
         401,
         "invalid_credentials"
       );
@@ -120,7 +120,7 @@ export async function POST(request: NextRequest) {
         request,
         "login",
         "UNAUTHORIZED",
-        "Username atau kata sandi salah",
+        "Email, username, atau kata sandinya salah.",
         401,
         "invalid_credentials"
       );

@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
         request,
         "change-password",
         "UNAUTHORIZED",
-        "Kata sandi saat ini tidak valid",
+        "Kata sandi yang sekarang salah.",
         401,
         "current_password_invalid"
       );
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
         request,
         "change-password",
         "VALIDATION_ERROR",
-        "Kata sandi baru harus berbeda dari kata sandi lama",
+        "Kata sandi baru harus berbeda dari yang lama.",
         400,
         "new_password_same_as_current"
       );

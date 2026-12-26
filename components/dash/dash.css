@@ -2290,9 +2290,22 @@
     max-width: none;
     padding: 0;
     border: 0;
-    break-after: page;
   }
-  .dash .report-card:last-child {
-    break-after: auto;
+  .dash .inner:has(.report-card) > *,
+  .dash .inner:has(.report-card) > * > *,
+  .dash .report-card {
+    margin: 0;
   }
+  /* before the next one and not after each, or the last leaves an empty page */
+  .dash .report-card + .report-card {
+    break-before: page;
+  }
+  /* browsers leave colours out of a print unless told otherwise */
+  .dash .marks thead th {
+    print-color-adjust: exact;
+    box-shadow: none;
+  }
+}
+@page {
+  margin: 16mm 14mm;
 }
