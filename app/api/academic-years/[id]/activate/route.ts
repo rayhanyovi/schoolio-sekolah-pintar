@@ -67,10 +67,10 @@ export async function POST(request: Request, { params }: Params) {
     return jsonOk(row);
   } catch (error) {
     if (error instanceof Error && error.message === "NOT_FOUND") {
-      return jsonError("NOT_FOUND", "Academic year not found", 404);
+      return jsonError("NOT_FOUND", "Tahun ajaran tidak ditemukan", 404);
     }
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2025") {
-      return jsonError("NOT_FOUND", "Academic year not found", 404);
+      return jsonError("NOT_FOUND", "Tahun ajaran tidak ditemukan", 404);
     }
     throw error;
   }

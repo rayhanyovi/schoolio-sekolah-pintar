@@ -1,16 +1,15 @@
 "use client";
 
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { FormFooter } from "@/components/ui/form-footer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -21,6 +20,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useFrozen } from "@/hooks/use-frozen";
+import { useSave } from "@/hooks/use-save";
+import { isEmail } from "@/lib/email";
 import { ROLES, type Role } from "@/lib/constants";
 import type { ClassSummary, UserSummary } from "@/lib/schemas";
 import { STUDENT_STATUSES } from "@/lib/student-status";
@@ -38,6 +40,13 @@ export interface UserFormData {
 }
 
 const NO_CLASS = "none";
+
+export const ROLE_NAMES: Record<Role, string> = {
+  ADMIN: "admin",
+  STUDENT: "siswa",
+  TEACHER: "guru",
+  PARENT: "orang tua",
+};
 
 export function emptyUser(role: Role): UserFormData {
   return {
@@ -67,8 +76,7 @@ function UserForm({
 }) {
   const [form, setForm] = useState(user);
   const [search, setSearch] = useState("");
-  const [problem, setProblem] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
+  const { isSaving, problem, setProblem, save } = useSave();
   const change = (next: Partial<UserFormData>) =>
     setForm((now) => ({ ...now, ...next }));
 
@@ -76,22 +84,17 @@ function UserForm({
     student.name.toLowerCase().includes(search.trim().toLowerCase()),
   );
 
-  const send = async (event: React.FormEvent) => {
+  const send = (event: React.FormEvent) => {
     event.preventDefault();
     if (!form.name.trim() || !form.email.trim()) {
       setProblem("Nama dan email wajib diisi.");
       return;
     }
-    setProblem("");
-    setIsSaving(true);
-    try {
-      await onSubmit(form);
-    } catch (error) {
-      setProblem(
-        error instanceof Error ? error.message : "Data belum tersimpan.",
-      );
-      setIsSaving(false);
+    if (form.email !== user.email && !isEmail(form.email)) {
+      setProblem("Emailnya belum benar. Contoh: nama@sekolah.sch.id");
+      return;
     }
+    void save(() => onSubmit(form));
   };
 
   return (
@@ -229,25 +232,13 @@ function UserForm({
         </fieldset>
       )}
 
-      <p role="alert" className="text-destructive empty:hidden">
-        {problem}
-      </p>
-      <DialogFooter className="gap-2 sm:space-x-0">
-        <Button type="button" variant="outline" onClick={onClose}>
-          Batal
-        </Button>
-        <Button type="submit" disabled={isSaving}>
-          Simpan
-        </Button>
-      </DialogFooter>
+      <FormFooter problem={problem} isSaving={isSaving} onCancel={onClose} />
     </form>
   );
 }
 
 export function UserFormDialog({
-  user,
-  title,
-  description,
+  user: current,
   classes,
   students,
   onSubmit,
@@ -255,20 +246,26 @@ export function UserFormDialog({
 }: {
   /** Null while the form is closed. */
   user: UserFormData | null;
-  title: string;
-  description: string;
   classes: ClassSummary[];
   students: UserSummary[];
   /** Rejects with the reason when it could not be saved. */
   onSubmit: (data: UserFormData) => Promise<void>;
   onClose: () => void;
 }) {
+  const isOpen = current !== null;
+  const user = useFrozen(isOpen, current);
   return (
-    <Dialog open={user !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-[560px]">
         <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
+          <DialogTitle>
+            {user?.id ? "Ubah" : "Tambah"} {ROLE_NAMES[user?.role ?? ROLES.STUDENT]}
+          </DialogTitle>
+          <DialogDescription>
+            {user?.id
+              ? "Kalau emailnya diganti, yang baru langsung dipakai untuk masuk."
+              : "Akunnya langsung bisa dipakai setelah disimpan."}
+          </DialogDescription>
         </DialogHeader>
         {user && (
           <UserForm

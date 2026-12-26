@@ -115,6 +115,9 @@ export default function Auth() {
     setError("");
     setSent(null);
     setWasReset(false);
+    setPassword("");
+    setConfirmPassword("");
+    setShowPassword(false);
     if (resetToken) router.replace("/auth");
   };
 
@@ -135,6 +138,7 @@ export default function Auth() {
         await resetPassword({ token: resetToken, password, confirmPassword });
         setPassword("");
         setConfirmPassword("");
+        setShowPassword(false);
         setView("login");
         setWasReset(true);
         router.replace("/auth");

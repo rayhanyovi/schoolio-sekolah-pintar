@@ -10,6 +10,7 @@ import {
 } from "@/lib/api";
 import { canAccessOwnUser } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
+import { isEmail } from "@/lib/email";
 import { followEmail } from "@/lib/auth-credential";
 import { ROLES } from "@/lib/constants";
 import { removeUser } from "@/lib/removal";
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonOk(null);
   }
   if (!canAccessOwnUser(auth, id)) {
-    return jsonError("FORBIDDEN", "You are not allowed to access this user", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak punya akses ke pengguna ini", 403);
   }
 
   const row = await prisma.user.findFirst({
@@ -57,11 +58,29 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "User not found", 404);
+    return jsonError("NOT_FOUND", "Pengguna tidak ditemukan", 404);
   }
 
   const email =
     typeof body.email === "string" ? body.email.trim() || null : body.email;
+
+  if (body.name !== undefined && !String(body.name ?? "").trim()) {
+    return jsonError("VALIDATION_ERROR", "Nama wajib diisi", 400);
+  }
+  // Email lama yang janggal tidak menghalangi perubahan lain.
+  if (
+    body.email !== undefined &&
+    (email ?? null) !== existing.email &&
+    !isEmail(String(email ?? ""))
+  ) {
+    return jsonError("VALIDATION_ERROR", "Alamat emailnya belum benar", 400);
+  }
+  if (body.role !== undefined && !(body.role in ROLES)) {
+    return jsonError("VALIDATION_ERROR", "Peran tidak valid", 400);
+  }
+  if (body.role && body.role !== existing.role && id === auth.userId) {
+    return jsonError("CONFLICT", "Anda tidak bisa mengganti peran sendiri.", 409);
+  }
 
   const row = await orConflict(() => prisma.$transaction(async (tx) => {
     const updated = await tx.user.update({
@@ -128,7 +147,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "User not found", 404);
+    return jsonError("NOT_FOUND", "Pengguna tidak ditemukan", 404);
   }
 
   if (id === auth.userId) {

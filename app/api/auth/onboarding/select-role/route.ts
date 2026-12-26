@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
       },
     });
     if (!user) {
-      return jsonError("UNAUTHORIZED", "Authentication required", 401);
+      return jsonError("UNAUTHORIZED", "Kamu perlu masuk dulu", 401);
     }
     if (user.onboardingCompletedAt) {
       return jsonError("CONFLICT", "Onboarding sudah selesai", 409);

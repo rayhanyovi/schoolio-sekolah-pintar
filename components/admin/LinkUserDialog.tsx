@@ -13,6 +13,8 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useFrozen } from "@/hooks/use-frozen";
+import { useSave } from "@/hooks/use-save";
 import type { UserSummary } from "@/lib/schemas";
 
 function ParentPicker({
@@ -28,8 +30,7 @@ function ParentPicker({
 }) {
   const [chosen, setChosen] = useState(linkedIds);
   const [search, setSearch] = useState("");
-  const [problem, setProblem] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
+  const { isSaving, problem, save } = useSave();
   const query = search.trim().toLowerCase();
   const found = parents
     .filter(
@@ -42,17 +43,6 @@ function ParentPicker({
       (a, b) =>
         Number(linkedIds.includes(b.id)) - Number(linkedIds.includes(a.id)),
     );
-
-  const save = async () => {
-    setProblem("");
-    setIsSaving(true);
-    try {
-      await onSave(chosen);
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Belum tersimpan.");
-      setIsSaving(false);
-    }
-  };
 
   return (
     <div className="space-y-4">
@@ -99,7 +89,7 @@ function ParentPicker({
         <Button variant="outline" onClick={onClose}>
           Batal
         </Button>
-        <Button onClick={() => void save()} disabled={isSaving}>
+        <Button onClick={() => void save(() => onSave(chosen))} disabled={isSaving}>
           Simpan
         </Button>
       </DialogFooter>
@@ -109,7 +99,7 @@ function ParentPicker({
 
 /** Which parents belong to one student. */
 export function LinkUserDialog({
-  student,
+  student: current,
   parents,
   linkedIds,
   onSave,
@@ -123,8 +113,10 @@ export function LinkUserDialog({
   onSave: (parentIds: string[]) => Promise<void>;
   onClose: () => void;
 }) {
+  const isOpen = current !== null;
+  const student = useFrozen(isOpen, current);
   return (
-    <Dialog open={student !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[480px]">
         <DialogHeader>
           <DialogTitle>Orang tua {student?.name}</DialogTitle>

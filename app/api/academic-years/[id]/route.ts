@@ -33,14 +33,14 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockAcademicYears.find((row) => row.id === id);
-    if (!item) return jsonError("NOT_FOUND", "Academic year not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Tahun ajaran tidak ditemukan", 404);
     return jsonOk(item);
   }
 
   const row = await prisma.academicYear.findFirst({
     where: { id, schoolId },
   });
-  if (!row) return jsonError("NOT_FOUND", "Academic year not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Tahun ajaran tidak ditemukan", 404);
   return jsonOk(row);
 }
 
@@ -60,7 +60,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const existing = await prisma.academicYear.findFirst({
     where: { id, schoolId },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Academic year not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Tahun ajaran tidak ditemukan", 404);
   const next = {
     year: typeof body.year === "string" ? body.year.trim() : existing.year,
     semester: body.semester ?? existing.semester,
@@ -101,7 +101,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
     select: { isActive: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Academic year not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Tahun ajaran tidak ditemukan", 404);
   const refused = await removeAcademicYear(id, existing.isActive);
   if (refused) return refused;
   return jsonOk({ id });

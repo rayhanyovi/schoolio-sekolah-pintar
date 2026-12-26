@@ -1,11 +1,15 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { copyText } from "@/lib/copy-text";
 import { toast } from "sonner";
+import { useFrozen } from "@/hooks/use-frozen";
+import { getErrorMessage as reason } from "@/lib/utils";
 import { LinkUserDialog } from "@/components/admin/LinkUserDialog";
 import { UserCard } from "@/components/admin/UserCard";
 import {
   emptyUser,
+  ROLE_NAMES as NAMES,
   UserFormDialog,
   type UserFormData,
 } from "@/components/admin/UserFormDialog";
@@ -50,19 +54,10 @@ import { STUDENT_STATUSES } from "@/lib/student-status";
 
 type Tab = "STUDENT" | "TEACHER" | "PARENT";
 
-const NAMES: Record<Tab, string> = {
-  STUDENT: "siswa",
-  TEACHER: "guru",
-  PARENT: "orang tua",
-};
-
 /** What the class filter can show besides one class. */
 const ALL = "all";
 const WITHOUT_CLASS = "without";
 const LEFT = "left";
-
-const reason = (error: unknown, fallback: string) =>
-  error instanceof Error ? error.message : fallback;
 
 const childrenOf = (parent: UserSummary) =>
   (parent.parentLinks ?? []).map((link) => link.studentId);
@@ -86,23 +81,25 @@ type Shared = { title: string; hint: string; text: string; label: string };
 
 /** A code to pass on, with a button that copies it. */
 function ShareDialog({
-  shared,
+  shared: current,
   onClose,
 }: {
   shared: Shared | null;
   onClose: () => void;
 }) {
+  const isOpen = current !== null;
+  const shared = useFrozen(isOpen, current);
   const copy = async () => {
     if (!shared) return;
     try {
-      await navigator.clipboard.writeText(shared.text);
+      await copyText(shared.text);
       toast.success("Tersalin");
     } catch {
       toast.error("Belum bisa disalin otomatis. Pilih teksnya lalu salin.");
     }
   };
   return (
-    <Dialog open={shared !== null} onOpenChange={(open) => !open && onClose()}>
+    <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[440px]">
         <DialogHeader>
           <DialogTitle>{shared?.title}</DialogTitle>
@@ -151,7 +148,6 @@ export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) 
   }, []);
 
   useEffect(() => {
-     
     void load();
   }, [load]);
 
@@ -252,7 +248,8 @@ export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) 
       if (data.role === ROLES.STUDENT) {
         await updateUserProfile(data.id, {
           studentProfile: {
-            classId: data.classId,
+            // Kelas dari tahun ajaran lain tidak ada di pilihan, jangan ikut terhapus.
+            classId: data.classId === form?.classId ? undefined : data.classId,
             gender: data.gender,
             status: data.status,
           },
@@ -270,11 +267,20 @@ export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) 
       ).id;
     if (data.role === ROLES.PARENT) {
       const current = parents.find((item) => item.id === id);
-      await syncLinks(
-        current ? childrenOf(current) : [],
-        data.childIds,
-        (studentId) => [id, studentId],
-      );
+      try {
+        await syncLinks(
+          current ? childrenOf(current) : [],
+          data.childIds,
+          (studentId) => [id, studentId],
+        );
+      } catch (error) {
+        if (data.id) throw error;
+        // Akunnya sudah jadi; mencoba lagi dari formulir ini akan bentrok email.
+        setForm(null);
+        toast.error("Akun dibuat, tapi belum terhubung ke anaknya. Atur lewat Ubah.");
+        await load();
+        return;
+      }
     }
     setForm(null);
     toast.success(
@@ -390,7 +396,13 @@ export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) 
       </PageHead>
 
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+        <Tabs
+          value={tab}
+          onValueChange={(value) => {
+            setTab(value as Tab);
+            setSearch("");
+          }}
+        >
           <TabsList>
             <TabsTrigger value="STUDENT">Siswa</TabsTrigger>
             <TabsTrigger value="TEACHER">Guru</TabsTrigger>
@@ -462,12 +474,6 @@ export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) 
 
       <UserFormDialog
         user={form}
-        title={form?.id ? `Ubah ${NAMES[form.role as Tab]}` : `Tambah ${NAMES[tab]}`}
-        description={
-          form?.id
-            ? "Kalau emailnya diganti, yang baru langsung dipakai untuk masuk."
-            : "Akunnya langsung bisa dipakai setelah disimpan."
-        }
         classes={classes}
         students={active}
         onSubmit={save}

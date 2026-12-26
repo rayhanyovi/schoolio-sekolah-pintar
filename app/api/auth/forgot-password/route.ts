@@ -23,9 +23,9 @@ const forgotPasswordSchema = z.object({
 });
 
 const SAAS_RESPONSE_MESSAGE =
-  "Jika email terdaftar, tautan reset password sudah dikirim.";
+  "Jika email terdaftar, tautan reset kata sandi sudah dikirim.";
 const SELF_HOST_RESPONSE_MESSAGE =
-  "Mode self-host: hubungi admin agar password Anda direset ke password default server.";
+  "Hubungi admin agar kata sandimu dikembalikan ke bawaan.";
 
 export async function POST(request: NextRequest) {
   if (isDemoModeEnabled()) {
@@ -63,7 +63,7 @@ export async function POST(request: NextRequest) {
       request,
       "forgot-password",
       "CONFLICT",
-      "Layanan reset password belum dikonfigurasi",
+      "Layanan reset kata sandi belum dikonfigurasi",
       503,
       "resend_not_configured"
     );
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
           request,
           "forgot-password",
           "CONFLICT",
-          "Gagal mengirim email reset password",
+          "Gagal mengirim email reset kata sandi",
           503,
           "email_send_failed"
         );

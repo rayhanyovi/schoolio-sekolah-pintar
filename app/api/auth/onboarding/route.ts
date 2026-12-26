@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
       },
     });
     if (!user) {
-      return jsonError("UNAUTHORIZED", "Authentication required", 401);
+      return jsonError("UNAUTHORIZED", "Kamu perlu masuk dulu", 401);
     }
 
     const schoolProfile = user.schoolId

@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
       request,
       "login",
       "VALIDATION_ERROR",
-      "identifier and password are required",
+      "Email dan kata sandi wajib diisi",
       400,
       "schema_validation_failed"
     );
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       request,
       "login",
       "VALIDATION_ERROR",
-      "identifier and password are required",
+      "Email dan kata sandi wajib diisi",
       400,
       "missing_identifier"
     );

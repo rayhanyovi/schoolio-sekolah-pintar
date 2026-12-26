@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { Prisma, StudentLifecycleStatus } from "@prisma/client";
+import { Gender, Prisma, StudentLifecycleStatus } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
 import {
   jsonError,
@@ -9,6 +9,7 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import { recordAudit } from "@/lib/audit";
+import { isEmail } from "@/lib/email";
 import { followEmail } from "@/lib/auth-credential";
 import { ROLES } from "@/lib/constants";
 
@@ -98,7 +99,7 @@ const authorizeProfileAccess = async (request: NextRequest, userId: string) => {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
   if (auth.role !== ROLES.ADMIN && auth.userId !== userId) {
-    return jsonError("FORBIDDEN", "You are not allowed to access this profile", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak punya akses ke profil ini", 403);
   }
   return { auth, schoolId };
 };
@@ -119,7 +120,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
       parentProfile: true,
     },
   });
-  if (!row) return jsonError("NOT_FOUND", "User not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Pengguna tidak ditemukan", 404);
 
   return jsonOk(row);
 }
@@ -174,6 +175,32 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     !requestedStudentStatus
   ) {
     return jsonError("VALIDATION_ERROR", "studentProfile.status tidak valid", 400);
+  }
+
+  const isBlankName =
+    (body.name !== undefined || body.firstName !== undefined) && !derivedName;
+  if (isBlankName) {
+    return jsonError("VALIDATION_ERROR", "Nama wajib diisi", 400);
+  }
+  // Email adalah alamat untuk masuk, jadi tidak bisa dikosongkan.
+  if (emailValue !== undefined && !isEmail(emailValue ?? "")) {
+    const existing = await prisma.user.findFirst({
+      where: { id: userId, schoolId },
+      select: { email: true },
+    });
+    if (existing && existing.email !== emailValue) {
+      return jsonError("VALIDATION_ERROR", "Alamat emailnya belum benar", 400);
+    }
+  }
+  if (birthDateValue && Number.isNaN(birthDateValue.getTime())) {
+    return jsonError("VALIDATION_ERROR", "Tanggal lahir tidak valid", 400);
+  }
+  if (birthDateValue && birthDateValue > new Date()) {
+    return jsonError("VALIDATION_ERROR", "Tanggal lahir belum terjadi", 400);
+  }
+  const gender = body.studentProfile?.gender;
+  if (gender && !(gender in Gender)) {
+    return jsonError("VALIDATION_ERROR", "Jenis kelamin tidak valid", 400);
   }
 
   try {
@@ -308,7 +335,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return updatedUser;
     });
 
-    if (!row) return jsonError("NOT_FOUND", "User not found", 404);
+    if (!row) return jsonError("NOT_FOUND", "Pengguna tidak ditemukan", 404);
     return jsonOk(row);
   } catch (error) {
     if ((error as { code?: string }).code === "P2002") {

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { Gender, Prisma, Role, StudentLifecycleStatus } from "@prisma/client";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { isEmail } from "@/lib/email";
 import { hashPassword } from "@/lib/password";
 import { normalizeCredentialIdentifier } from "@/lib/auth-credential";
 import { getDefaultUserPassword } from "@/lib/default-password";
@@ -36,7 +37,7 @@ const toStudentLifecycleStatus = (
 };
 
 const createUserSchema = z.object({
-  name: z.string().trim().min(1, "name wajib diisi"),
+  name: z.string().trim().min(1, "Nama wajib diisi"),
   role: z.enum(["ADMIN", "TEACHER", "STUDENT", "PARENT"]),
   email: z.string().trim().optional().nullable(),
   phone: z.string().optional().nullable(),
@@ -80,6 +81,9 @@ export async function GET(request: NextRequest) {
   }
 
   const where: Prisma.UserWhereInput = { schoolId };
+  if (role && !(role in Role)) {
+    return jsonError("VALIDATION_ERROR", "Peran tidak valid", 400);
+  }
   if (role) where.role = role as Role;
   if (q) {
     where.OR = [
@@ -133,6 +137,13 @@ export async function POST(request: NextRequest) {
     ? normalizeCredentialIdentifier(body.email)
     : "";
 
+  if (credentialIdentifier && !isEmail(credentialIdentifier)) {
+    return jsonError("VALIDATION_ERROR", "Alamat emailnya belum benar", 400);
+  }
+  if (body.gender && !(body.gender in Gender)) {
+    return jsonError("VALIDATION_ERROR", "Jenis kelamin tidak valid", 400);
+  }
+
   if (selfHostMode && !credentialIdentifier) {
     return jsonError(
       "VALIDATION_ERROR",
@@ -169,7 +180,7 @@ export async function POST(request: NextRequest) {
       const created = await tx.user.create({
         data: {
           name: body.name,
-          email: body.email ?? null,
+          email: body.email || null,
           role: body.role,
           schoolId,
           phone: body.phone ?? null,
@@ -282,7 +293,7 @@ export async function POST(request: NextRequest) {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === "P2002"
     ) {
-      return jsonError("CONFLICT", "Data pengguna sudah terdaftar", 409);
+      return jsonError("CONFLICT", "Email sudah dipakai akun lain", 409);
     }
     throw error;
   }

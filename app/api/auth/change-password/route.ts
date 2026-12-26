@@ -25,15 +25,15 @@ import {
 
 const changePasswordSchema = z
   .object({
-    currentPassword: z.string().min(1, "password saat ini wajib diisi"),
-    newPassword: z.string().min(8, "password baru minimal 8 karakter"),
+    currentPassword: z.string().min(1, "Kata sandi saat ini wajib diisi"),
+    newPassword: z.string().min(8, "Kata sandi baru minimal 8 karakter"),
     confirmPassword: z
       .string()
-      .min(8, "konfirmasi password minimal 8 karakter"),
+      .min(8, "Konfirmasi kata sandi minimal 8 karakter"),
   })
   .refine((payload) => payload.newPassword === payload.confirmPassword, {
     path: ["confirmPassword"],
-    message: "Konfirmasi password tidak cocok",
+    message: "Konfirmasi kata sandi tidak cocok",
   });
 
 export async function POST(request: NextRequest) {
@@ -108,7 +108,7 @@ export async function POST(request: NextRequest) {
         request,
         "change-password",
         "UNAUTHORIZED",
-        "Password saat ini tidak valid",
+        "Kata sandi saat ini tidak valid",
         401,
         "current_password_invalid"
       );
@@ -124,7 +124,7 @@ export async function POST(request: NextRequest) {
         request,
         "change-password",
         "VALIDATION_ERROR",
-        "Password baru harus berbeda dari password lama",
+        "Kata sandi baru harus berbeda dari kata sandi lama",
         400,
         "new_password_same_as_current"
       );

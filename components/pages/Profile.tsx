@@ -23,6 +23,9 @@ import {
   EyeOff,
   Copy
 } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { isEmail } from "@/lib/email";
+import { copyText } from "@/lib/copy-text";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
 import { ProfileSkeleton } from "@/components/dashboard/PageSkeletons";
@@ -57,11 +60,18 @@ const splitName = (fullName: string) => {
   };
 };
 
+const joinName = (first?: string | null, last?: string | null) =>
+  [first?.trim(), last?.trim()].filter(Boolean).join(" ");
+
 const toProfileData = (user: UserProfileSummary): ProfileData => {
-  const fallback = splitName(user.name ?? "");
+  // Admin bisa mengganti nama lengkapnya, jadi nama lengkap yang menentukan.
+  const isInSync = joinName(user.firstName, user.lastName) === user.name;
+  const { firstName, lastName } = isInSync
+    ? { firstName: user.firstName ?? "", lastName: user.lastName ?? "" }
+    : splitName(user.name ?? "");
   return {
-    firstName: user.firstName || fallback.firstName,
-    lastName: user.lastName || fallback.lastName,
+    firstName,
+    lastName,
     email: user.email ?? "",
     phone: user.phone ?? "",
     address: user.address ?? "",
@@ -74,7 +84,10 @@ const toProfileData = (user: UserProfileSummary): ProfileData => {
 export default function Profile() {
   const { role } = useRoleContext();
   const { toast } = useToast();
+  const router = useRouter();
   
+  /** Yang tersimpan, dan isian yang sedang diubah. */
+  const [saved, setSaved] = useState<ProfileData | null>(null);
   const [profile, setProfile] = useState<ProfileData | null>(null);
   const [userId, setUserId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -93,6 +106,8 @@ export default function Profile() {
   });
 
   const [isEditing, setIsEditing] = useState(false);
+  const [tab, setTab] = useState("profile");
+  const [isChanging, setIsChanging] = useState(false);
 
   useEffect(() => {
     let isActive = true;
@@ -104,6 +119,7 @@ export default function Profile() {
         setUserId(session.userId);
         const data = await getUserProfile(session.userId);
         if (!isActive) return;
+        setSaved(toProfileData(data));
         setProfile(toProfileData(data));
       } catch (error) {
         if (!isActive) return;
@@ -125,23 +141,38 @@ export default function Profile() {
     if (!userId || !profile) return;
     const firstName = profile.firstName.trim();
     const lastName = profile.lastName.trim();
-    const fullName = [firstName, lastName].filter(Boolean).join(" ").trim();
+    const fullName = joinName(firstName, lastName);
+    const problem = !firstName
+      ? "Nama depan wajib diisi."
+      : profile.email !== saved?.email && !isEmail(profile.email)
+        ? "Emailnya belum benar."
+        : "";
+    if (problem) {
+      toast({
+        title: "Belum tersimpan",
+        description: problem,
+        variant: "destructive",
+      });
+      return;
+    }
     const payload = {
       firstName,
       lastName,
-      email: profile.email.trim() || null,
+      email: profile.email.trim(),
       phone: profile.phone.trim(),
       address: profile.address.trim(),
       bio: profile.bio.trim(),
       avatarUrl: profile.avatar ?? null,
       birthDate: profile.birthDate ? profile.birthDate : null,
-      name: fullName || undefined,
+      name: fullName,
     };
 
     try {
       setIsSaving(true);
       const updated = await updateUserProfile(userId, payload);
+      setSaved(toProfileData(updated));
       setProfile(toProfileData(updated));
+      router.refresh();
       setIsEditing(false);
       toast({ title: "Berhasil", description: "Profil berhasil diperbarui" });
     } catch (error) {
@@ -156,15 +187,17 @@ export default function Profile() {
   };
 
   const handleChangePassword = async () => {
+    if (isChanging) return;
     if (passwords.new !== passwords.confirm) {
       toast({
         title: "Konfirmasi tidak cocok",
-        description: "Ulangi konfirmasi password baru.",
+        description: "Ulangi konfirmasi kata sandi baru.",
         variant: "destructive",
       });
       return;
     }
 
+    setIsChanging(true);
     try {
       await changePassword({
         currentPassword: passwords.current,
@@ -177,22 +210,24 @@ export default function Profile() {
         confirm: "",
       });
       toast({
-        title: "Password diperbarui",
+        title: "Kata sandi diperbarui",
         description: "Kata sandi berhasil diganti.",
       });
     } catch (error) {
       toast({
-        title: "Gagal mengubah password",
+        title: "Gagal mengubah kata sandi",
         description: error instanceof Error ? error.message : "Terjadi kesalahan",
         variant: "destructive",
       });
+    } finally {
+      setIsChanging(false);
     }
   };
 
   const handleCopyStudentId = async () => {
     if (!userId) return;
     try {
-      await navigator.clipboard.writeText(userId);
+      await copyText(userId);
       toast({
         title: "ID siswa disalin",
         description: "Bagikan ID ini ke orang tua untuk proses link akun.",
@@ -207,15 +242,15 @@ export default function Profile() {
   };
 
   const getInitials = () => {
-    if (!profile) return "??";
-    return `${profile.firstName.charAt(0)}${profile.lastName.charAt(0)}`.toUpperCase();
+    if (!saved) return "??";
+    return `${saved.firstName.charAt(0)}${saved.lastName.charAt(0)}`.toUpperCase();
   };
 
   if (isLoading) {
     return <ProfileSkeleton />;
   }
 
-  if (!profile) {
+  if (!profile || !saved) {
     return (
       <div className="flex items-center justify-center h-[60vh]">
         <div className="text-center space-y-2">
@@ -223,7 +258,7 @@ export default function Profile() {
             Profil belum tersedia
           </h2>
           <p className="text-sm text-muted-foreground">
-            Tambahkan pengguna terlebih dahulu untuk mengisi profil.
+            Muat ulang halaman ini, atau coba lagi sebentar.
           </p>
         </div>
       </div>
@@ -241,7 +276,7 @@ export default function Profile() {
             {/* Avatar */}
             <div className="relative">
               <Avatar className="h-24 w-24">
-                <AvatarImage src={profile.avatar} />
+                <AvatarImage src={saved.avatar} />
                 <AvatarFallback className="text-2xl bg-primary text-primary-foreground">
                   {getInitials()}
                 </AvatarFallback>
@@ -260,8 +295,8 @@ export default function Profile() {
 
             {/* Basic Info */}
             <div className="text-center sm:text-left flex-1">
-              <h2 className="text-xl font-bold">{profile.firstName} {profile.lastName}</h2>
-              <p className="text-muted-foreground">{profile.email}</p>
+              <h2 className="text-xl font-bold">{saved.firstName} {saved.lastName}</h2>
+              <p className="text-muted-foreground">{saved.email}</p>
               <p className="text-muted-foreground">{ROLE_LABELS[role]}</p>
               {role === "STUDENT" && userId && (
                 <div className="mt-3 max-w-md space-y-2">
@@ -285,7 +320,11 @@ export default function Profile() {
           {/* Edit Button */}
           <Button 
             variant={isEditing ? "secondary" : "default"}
-            onClick={() => setIsEditing(!isEditing)}
+            onClick={() => {
+              setProfile(saved);
+              setTab("profile");
+              setIsEditing(!isEditing);
+            }}
           >
             {isEditing ? "Batal" : "Edit Profil"}
           </Button>
@@ -293,7 +332,7 @@ export default function Profile() {
         </CardContent>
       </Card>
 
-      <Tabs defaultValue="profile" className="space-y-6">
+      <Tabs value={tab} onValueChange={setTab} className="space-y-6">
         <TabsList>
           <TabsTrigger value="profile">
             Informasi Profil
@@ -444,12 +483,12 @@ export default function Profile() {
         <TabsContent value="security">
           <Card>
             <CardHeader>
-              <CardTitle>Ubah Password</CardTitle>
+              <CardTitle>Ubah Kata sandi</CardTitle>
               <CardDescription>Minimal 8 karakter, jangan dipakai di tempat lain</CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
               <div className="space-y-2">
-                <Label htmlFor="currentPassword">Password Saat Ini</Label>
+                <Label htmlFor="currentPassword">Kata Sandi Saat Ini</Label>
                 <div className="relative max-w-md">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -460,7 +499,7 @@ export default function Profile() {
                     value={passwords.current}
                     onChange={(e) => setPasswords({ ...passwords, current: e.target.value })}
                     className="pl-10 pr-10"
-                    placeholder="Masukkan password saat ini…"
+                    placeholder="Masukkan kata sandi saat ini…"
                   />
                   <Button
                     type="button"
@@ -468,7 +507,7 @@ export default function Profile() {
                     size="icon"
                     className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
                     onClick={() => setShowPasswords({ ...showPasswords, current: !showPasswords.current })}
-                    aria-label={showPasswords.current ? "Sembunyikan password saat ini" : "Tampilkan password saat ini"}
+                    aria-label={showPasswords.current ? "Sembunyikan kata sandi saat ini" : "Tampilkan kata sandi saat ini"}
                   >
                     {showPasswords.current ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
@@ -478,7 +517,7 @@ export default function Profile() {
               <Separator />
 
               <div className="space-y-2">
-                <Label htmlFor="newPassword">Password Baru</Label>
+                <Label htmlFor="newPassword">Kata Sandi Baru</Label>
                 <div className="relative max-w-md">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -489,7 +528,7 @@ export default function Profile() {
                     value={passwords.new}
                     onChange={(e) => setPasswords({ ...passwords, new: e.target.value })}
                     className="pl-10 pr-10"
-                    placeholder="Masukkan password baru…"
+                    placeholder="Masukkan kata sandi baru…"
                   />
                   <Button
                     type="button"
@@ -497,7 +536,7 @@ export default function Profile() {
                     size="icon"
                     className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
                     onClick={() => setShowPasswords({ ...showPasswords, new: !showPasswords.new })}
-                    aria-label={showPasswords.new ? "Sembunyikan password baru" : "Tampilkan password baru"}
+                    aria-label={showPasswords.new ? "Sembunyikan kata sandi baru" : "Tampilkan kata sandi baru"}
                   >
                     {showPasswords.new ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
@@ -506,7 +545,7 @@ export default function Profile() {
               </div>
 
               <div className="space-y-2">
-                <Label htmlFor="confirmPassword">Konfirmasi Password Baru</Label>
+                <Label htmlFor="confirmPassword">Konfirmasi Kata Sandi Baru</Label>
                 <div className="relative max-w-md">
                   <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <Input
@@ -517,7 +556,7 @@ export default function Profile() {
                     value={passwords.confirm}
                     onChange={(e) => setPasswords({ ...passwords, confirm: e.target.value })}
                     className="pl-10 pr-10"
-                    placeholder="Ulangi password baru…"
+                    placeholder="Ulangi kata sandi baru…"
                   />
                   <Button
                     type="button"
@@ -525,7 +564,7 @@ export default function Profile() {
                     size="icon"
                     className="absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8"
                     onClick={() => setShowPasswords({ ...showPasswords, confirm: !showPasswords.confirm })}
-                    aria-label={showPasswords.confirm ? "Sembunyikan konfirmasi password baru" : "Tampilkan konfirmasi password baru"}
+                    aria-label={showPasswords.confirm ? "Sembunyikan konfirmasi kata sandi baru" : "Tampilkan konfirmasi kata sandi baru"}
                   >
                     {showPasswords.confirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </Button>
@@ -535,7 +574,7 @@ export default function Profile() {
               <div className="flex justify-end pt-4">
                 <Button 
                   onClick={handleChangePassword}
-                  disabled={!passwords.current || !passwords.new || !passwords.confirm}
+                  disabled={isChanging || !passwords.current || !passwords.new || !passwords.confirm}
                 >
                   <Lock className="h-4 w-4 mr-2" />
                   Ubah Password

@@ -20,14 +20,14 @@ import {
 const resetPasswordSchema = z
   .object({
     token: z.string().trim().min(1, "token reset wajib diisi"),
-    password: z.string().min(8, "password minimal 8 karakter"),
+    password: z.string().min(8, "Kata sandi minimal 8 karakter"),
     confirmPassword: z
       .string()
-      .min(8, "konfirmasi password minimal 8 karakter"),
+      .min(8, "Konfirmasi kata sandi minimal 8 karakter"),
   })
   .refine((payload) => payload.password === payload.confirmPassword, {
     path: ["confirmPassword"],
-    message: "Konfirmasi password tidak cocok",
+    message: "Konfirmasi kata sandi tidak cocok",
   });
 
 export async function POST(request: NextRequest) {
@@ -53,7 +53,7 @@ export async function POST(request: NextRequest) {
       request,
       "reset-password",
       "FORBIDDEN",
-      "Reset password via email hanya tersedia di mode SaaS",
+      "Reset kata sandi via email hanya tersedia di mode SaaS",
       403,
       "self_host_mode"
     );
@@ -94,7 +94,7 @@ export async function POST(request: NextRequest) {
         request,
         "reset-password",
         "FORBIDDEN",
-        "Token reset password tidak valid",
+        "Tautan untuk mengganti kata sandi ini tidak valid",
         403,
         "reset_token_invalid_or_expired"
       );

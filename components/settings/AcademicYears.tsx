@@ -22,6 +22,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useFrozen } from "@/hooks/use-frozen";
+import { useSave } from "@/hooks/use-save";
 import { useToast } from "@/hooks/use-toast";
 import { SEMESTERS, type Semester } from "@/lib/constants";
 import {
@@ -43,6 +45,14 @@ type Draft = {
 const nameOf = (item: { year: string; semester: string }) =>
   `${item.year} semester ${SEMESTERS[item.semester as Semester]?.toLowerCase() ?? item.semester}`;
 
+/** Juli sampai Desember, atau Januari sampai Juni tahun berikutnya. */
+const usualDates = (year: string, semester: Semester) => {
+  const first = Number(year.slice(0, 4)) || new Date().getFullYear();
+  return semester === "ODD"
+    ? { startDate: `${first}-07-01`, endDate: `${first}-12-31` }
+    : { startDate: `${first + 1}-01-01`, endDate: `${first + 1}-06-30` };
+};
+
 /** The semester after the newest one, so adding is mostly pressing save. */
 const following = (years: AcademicYearSummary[]): Draft => {
   const newest = [...years].sort(
@@ -54,8 +64,7 @@ const following = (years: AcademicYearSummary[]): Draft => {
       id: null,
       year: newest.year,
       semester: "EVEN",
-      startDate: `${first + 1}-01-01`,
-      endDate: `${first + 1}-06-30`,
+      ...usualDates(newest.year, "EVEN"),
     };
   }
   const start = newest ? first + 1 : first;
@@ -63,8 +72,7 @@ const following = (years: AcademicYearSummary[]): Draft => {
     id: null,
     year: `${start}/${start + 1}`,
     semester: "ODD",
-    startDate: `${start}-07-01`,
-    endDate: `${start}-12-31`,
+    ...usualDates(`${start}`, "ODD"),
   };
 };
 
@@ -78,8 +86,9 @@ export function AcademicYears({
   const { toast } = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [activating, setActivating] = useState<AcademicYearSummary | null>(null);
-  const [problem, setProblem] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
+  const { isSaving, problem, setProblem, save: runSave } = useSave();
+  const shownActivating = useFrozen(activating !== null, activating);
+  const shownDraft = useFrozen(draft !== null, draft);
 
   const change = async (work: () => Promise<unknown>, done: string) => {
     try {
@@ -100,23 +109,33 @@ export function AcademicYears({
     setDraft(next);
   };
 
-  const save = async (event: React.FormEvent) => {
+  const save = (event: React.FormEvent) => {
     event.preventDefault();
     if (!draft) return;
     const { id, ...payload } = draft;
-    setProblem("");
-    setIsSaving(true);
-    try {
+    void runSave(async () => {
       if (id) await updateAcademicYear(id, payload);
       else await createAcademicYear(payload);
       setDraft(null);
       toast({ title: id ? "Tahun ajaran diperbarui" : "Tahun ajaran ditambahkan" });
       await onChange();
-    } catch (error) {
-      setProblem(error instanceof Error ? error.message : "Belum tersimpan.");
-    } finally {
-      setIsSaving(false);
-    }
+    });
+  };
+
+  /** Tanggal yang belum disentuh ikut pindah ke tahun dan semester barunya. */
+  const move = (next: Partial<Pick<Draft, "year" | "semester">>) => {
+    if (!draft) return;
+    const moved = { ...draft, ...next };
+    const usual = usualDates(draft.year, draft.semester);
+    const isUntouched =
+      !draft.id &&
+      draft.startDate === usual.startDate &&
+      draft.endDate === usual.endDate;
+    setDraft(
+      isUntouched && /^\d{4}/.test(moved.year)
+        ? { ...moved, ...usualDates(moved.year, moved.semester) }
+        : moved,
+    );
   };
 
   return (
@@ -175,7 +194,7 @@ export function AcademicYears({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              Pakai {activating && nameOf(activating)}?
+              Pakai {shownActivating && nameOf(shownActivating)}?
             </DialogTitle>
             <DialogDescription>
               Nilai dan rapor baru dihitung untuk semester ini. Yang lama tetap
@@ -208,32 +227,32 @@ export function AcademicYears({
         <DialogContent className="max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {draft?.id ? "Ubah tahun ajaran" : "Tambah tahun ajaran"}
+              {shownDraft?.id ? "Ubah tahun ajaran" : "Tambah tahun ajaran"}
             </DialogTitle>
             <DialogDescription>
               Satu baris untuk satu semester.
             </DialogDescription>
           </DialogHeader>
-          {draft && (
+          {shownDraft && (
             <form onSubmit={save} noValidate className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="year-name">Tahun ajaran</Label>
                   <Input
                     id="year-name"
-                    value={draft.year}
+                    value={shownDraft.year}
                     placeholder="2026/2027"
                     onChange={(event) =>
-                      setDraft({ ...draft, year: event.target.value })
+                      move({ year: event.target.value })
                     }
                   />
                 </div>
                 <div className="space-y-2">
                   <Label htmlFor="year-semester">Semester</Label>
                   <Select
-                    value={draft.semester}
+                    value={shownDraft.semester}
                     onValueChange={(value) =>
-                      setDraft({ ...draft, semester: value as Semester })
+                      move({ semester: value as Semester })
                     }
                   >
                     <SelectTrigger id="year-semester">
@@ -253,9 +272,9 @@ export function AcademicYears({
                   <Input
                     id="year-start"
                     type="date"
-                    value={draft.startDate}
+                    value={shownDraft.startDate}
                     onChange={(event) =>
-                      setDraft({ ...draft, startDate: event.target.value })
+                      setDraft({ ...shownDraft, startDate: event.target.value })
                     }
                   />
                 </div>
@@ -264,9 +283,9 @@ export function AcademicYears({
                   <Input
                     id="year-end"
                     type="date"
-                    value={draft.endDate}
+                    value={shownDraft.endDate}
                     onChange={(event) =>
-                      setDraft({ ...draft, endDate: event.target.value })
+                      setDraft({ ...shownDraft, endDate: event.target.value })
                     }
                   />
                 </div>
