@@ -1,5 +1,6 @@
 "use client";
 
+import { ClassMark } from "@/components/dash/marks";
 import { Row, RowMenu } from "@/components/dash/List";
 import type { ClassSummary } from "@/lib/schemas";
 
@@ -19,6 +20,7 @@ export function ClassCard({
 }: ClassCardProps) {
   return (
     <Row
+      before={<ClassMark name={classData.name} />}
       title={classData.name}
       onOpen={() => onViewDetails(classData)}
       detail={[

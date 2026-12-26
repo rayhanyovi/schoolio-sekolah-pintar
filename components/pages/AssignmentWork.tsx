@@ -31,7 +31,7 @@ import { getUploadProblem, UPLOAD_ACCEPT, UPLOAD_HINT } from "@/lib/upload-rules
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { FileInput } from "@/components/ui/file-input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 
@@ -226,10 +226,11 @@ function Work({
 
             {answersPerQuestion ? null : deliveryType === "FILE" ? (
               <div className="space-y-2">
-                <Label htmlFor="assignment-file">Berkas tugas</Label>
-                <Input
+                <p className="font-medium">Berkas tugas</p>
+                <FileInput
                   id="assignment-file"
-                  type="file"
+                  aria-label="Berkas tugas"
+                  file={selectedFile}
                   accept={UPLOAD_ACCEPT}
                   aria-describedby="assignment-file-hint"
                   onChange={(event) => {

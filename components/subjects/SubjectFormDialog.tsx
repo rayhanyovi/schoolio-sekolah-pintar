@@ -1,26 +1,28 @@
 "use client";
 
 import { useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { FormFooter } from "@/components/ui/form-footer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { MajorSummary, SubjectFormValues, SubjectSummary } from "@/lib/schemas";
 import { SUBJECT_CATEGORIES, SubjectCategory } from "@/lib/constants";
 import { useFrozen } from "@/hooks/use-frozen";
 import { useSave } from "@/hooks/use-save";
-
-const COLOR_OPTIONS = [
-  { value: "bg-primary", label: "Default" },
-  { value: "bg-secondary", label: "Sekunder" },
-  { value: "bg-success", label: "Sukses" },
-  { value: "bg-warning", label: "Peringatan" },
-  { value: "bg-info", label: "Info" },
-  { value: "bg-destructive", label: "Bahaya" },
-];
 
 type FormProps = {
   subject: SubjectSummary | null;
@@ -93,7 +95,9 @@ function SubjectForm({
           <Input
             id="code"
             value={formData.code}
-            onChange={(e) => setFormData({ ...formData, code: e.target.value.toUpperCase() })}
+            onChange={(e) =>
+              setFormData({ ...formData, code: e.target.value.toUpperCase() })
+            }
             placeholder="MTK"
             maxLength={10}
             required
@@ -101,12 +105,14 @@ function SubjectForm({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-4">
+      <div>
         <div className="space-y-2">
           <Label htmlFor="category">Kategori</Label>
           <Select
             value={formData.category}
-            onValueChange={(value) => setFormData({ ...formData, category: value as SubjectCategory })}
+            onValueChange={(value) =>
+              setFormData({ ...formData, category: value as SubjectCategory })
+            }
           >
             <SelectTrigger id="category">
               <SelectValue />
@@ -120,29 +126,6 @@ function SubjectForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="color">Warna</Label>
-          <Select
-            value={formData.color}
-            onValueChange={(value) =>
-              setFormData({ ...formData, color: value })
-            }
-          >
-            <SelectTrigger id="color">
-              <SelectValue placeholder="Pilih warna..." />
-            </SelectTrigger>
-            <SelectContent>
-              {COLOR_OPTIONS.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  <div className="flex items-center gap-2">
-                    <span className={`${option.value} h-3 w-3 rounded-full`} />
-                    <span>{option.label}</span>
-                  </div>
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
       </div>
 
       <div className="space-y-2">
@@ -150,8 +133,10 @@ function SubjectForm({
         <Textarea
           id="description"
           value={formData.description}
-          onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    rows={3}
+          onChange={(e) =>
+            setFormData({ ...formData, description: e.target.value })
+          }
+          rows={3}
         />
       </div>
 
@@ -169,7 +154,9 @@ function SubjectForm({
             }
           />
           <div>
-            <Label htmlFor="appliesToAllMajors">Berlaku untuk semua jurusan</Label>
+            <Label htmlFor="appliesToAllMajors">
+              Berlaku untuk semua jurusan
+            </Label>
             <p className="text-xs text-muted-foreground">
               Matematika biasanya berlaku untuk semua jurusan.
             </p>
@@ -196,7 +183,9 @@ function SubjectForm({
                     />
                     <span>{major.code}</span>
                     {major.name && major.name !== major.code && (
-                      <span className="text-muted-foreground">- {major.name}</span>
+                      <span className="text-muted-foreground">
+                        - {major.name}
+                      </span>
                     )}
                   </label>
                 ))}

@@ -1,5 +1,6 @@
 "use client";
 
+import { PersonMark } from "@/components/dash/marks";
 import { Row, RowMenu, type RowAction } from "@/components/dash/List";
 
 export function UserCard({
@@ -15,7 +16,7 @@ export function UserCard({
   actions?: (RowAction | false | undefined)[];
 }) {
   return (
-    <Row title={name} detail={detail}>
+    <Row before={<PersonMark name={name} />} title={name} detail={detail}>
       {note && <span className="count">{note}</span>}
       <RowMenu about={name} actions={actions} />
     </Row>

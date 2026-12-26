@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
 import { id as indonesian } from "date-fns/locale";
 import { CheckCircle, ThumbsUp } from "lucide-react";
+import { PersonMark } from "@/components/dash/marks";
 import { RowMenu } from "@/components/dash/List";
 import { Button } from "@/components/ui/button";
 import {
@@ -38,21 +39,24 @@ type Post = Pick<
 
 function Byline({ post }: { post: Post }) {
   return (
-    <p>
-      <b className="font-semibold">{post.authorName}</b>{" "}
-      <span className="text-sm text-muted-foreground">
-        {[
-          post.authorRole === "TEACHER" && "Guru",
-          post.authorRole === "ADMIN" && "Admin",
-          formatDistanceToNow(post.createdAt, {
-            addSuffix: true,
-            locale: indonesian,
-          }),
-        ]
-          .filter(Boolean)
-          .join(", ")}
-      </span>
-    </p>
+    <div className="flex items-center gap-3">
+      <PersonMark name={post.authorName} />
+      <p>
+        <b className="block font-semibold">{post.authorName}</b>
+        <span className="text-sm text-muted-foreground">
+          {[
+            post.authorRole === "TEACHER" && "Guru",
+            post.authorRole === "ADMIN" && "Admin",
+            formatDistanceToNow(post.createdAt, {
+              addSuffix: true,
+              locale: indonesian,
+            }),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </span>
+      </p>
+    </div>
   );
 }
 
@@ -62,7 +66,9 @@ function Like({ post, onToggle }: { post: Post; onToggle: () => void }) {
       variant="ghost"
       size="sm"
       aria-pressed={post.upvoted}
-      className={post.upvoted ? "-ml-3 font-semibold" : "-ml-3 text-muted-foreground"}
+      className={
+        post.upvoted ? "-ml-3 font-semibold" : "-ml-3 text-muted-foreground"
+      }
       onClick={onToggle}
     >
       <ThumbsUp
@@ -96,10 +102,7 @@ export function ThreadDetailSheet({
   const isOpen = current !== null;
   const thread = useFrozen(isOpen, current);
   return (
-    <Sheet
-      open={isOpen}
-      onOpenChange={(open) => !open && onClose()}
-    >
+    <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
         {thread && (
           <Thread
@@ -256,7 +259,7 @@ function Thread({
             ]}
           />
         </div>
-        <p className="mt-1 whitespace-pre-wrap break-words">{thread.content}</p>
+        <p className="mt-3 whitespace-pre-wrap break-words">{thread.content}</p>
         <Like
           post={thread}
           onToggle={() => void change(() => upvoteThread(thread.id))}
@@ -330,7 +333,7 @@ function Thread({
                   </div>
                 </form>
               ) : (
-                <p className="mt-1 whitespace-pre-wrap break-words">
+                <p className="mt-3 whitespace-pre-wrap break-words">
                   {reply.content}
                 </p>
               )}

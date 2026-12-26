@@ -2,6 +2,7 @@
 
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
+import { DateMark } from "@/components/dash/marks";
 import { Row, RowMenu } from "@/components/dash/List";
 import { EVENT_TYPES, type EventType } from "@/lib/constants";
 import type { CalendarEventSummary } from "@/lib/schemas";
@@ -13,6 +14,13 @@ interface EventCardProps {
   canEdit: boolean;
 }
 
+const HUES = {
+  HOLIDAY: "pink",
+  ACADEMIC: "sky",
+  ACTIVITY: "green",
+  DEADLINE: "sun",
+} as const;
+
 const day = (date: Date) => format(date, "d MMMM yyyy", { locale: id });
 
 export function EventCard({
@@ -23,6 +31,9 @@ export function EventCard({
 }: EventCardProps) {
   return (
     <Row
+      before={
+        <DateMark date={event.date} hue={HUES[event.type as EventType]} />
+      }
       title={event.title}
       detail={[
         EVENT_TYPES[event.type as EventType],

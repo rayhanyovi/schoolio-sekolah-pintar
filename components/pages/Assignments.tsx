@@ -11,6 +11,7 @@ import {
   useViewedStudent,
 } from "@/components/dash/ChildPicker";
 import { List, Row, RowMenu } from "@/components/dash/List";
+import { ClassMark, SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -438,7 +439,7 @@ function StudentAssignmentsView({
           <TabsContent key={status} value={status}>
             {filterAssignments(status).length > 0 ? (
               <List>
-                {filterAssignments(status).map((assignment) => (
+                {filterAssignments(status).map((assignment, index) => (
                   <StudentAssignmentCard
                     key={assignment.id}
                     assignment={assignment}
@@ -447,6 +448,7 @@ function StudentAssignmentsView({
                       router.push(`/dashboard/assignments/${assignment.id}/work`);
                     }}
                     allowWork={allowWork}
+                    isFirst={index === 0}
                   />
                 ))}
               </List>
@@ -482,12 +484,15 @@ interface StudentAssignmentCardProps {
   };
   onWork: () => void;
   allowWork: boolean;
+  /** Yang paling mendesak, jadi tombolnya paling menonjol. */
+  isFirst: boolean;
 }
 
 function StudentAssignmentCard({
   assignment,
   onWork,
   allowWork,
+  isFirst,
 }: StudentAssignmentCardProps) {
   const { progress: status, dueDate, submittedAt } = assignment;
   const day = (date: Date) => format(date, "d MMMM", { locale: id });
@@ -507,6 +512,7 @@ function StudentAssignmentCard({
 
   return (
     <Row
+      before={<SubjectMark name={assignment.subjectName} />}
       title={assignment.title}
       detail={[
         assignment.subjectName,
@@ -530,7 +536,9 @@ function StudentAssignmentCard({
         </span>
       )}
       {status === "pending" && allowWork && canSubmit && (
-        <Button onClick={onWork}>Kerjakan</Button>
+        <Button variant={isFirst ? "default" : "outline"} onClick={onWork}>
+          Kerjakan
+        </Button>
       )}
       {status === "submitted" &&
         allowWork &&
@@ -575,6 +583,13 @@ function TeacherAssignmentCard({
 }: TeacherAssignmentCardProps) {
   return (
     <Row
+      before={
+        assignment.classIds.length === 1 ? (
+          <ClassMark name={classNames} />
+        ) : (
+          <SubjectMark name={assignment.subjectName} />
+        )
+      }
       title={assignment.title}
       onOpen={onView}
       detail={[

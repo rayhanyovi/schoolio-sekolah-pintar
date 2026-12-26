@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { copyText } from "@/lib/copy-text";
 import { toast } from "sonner";
 import { useFrozen } from "@/hooks/use-frozen";
+import { plainEmail } from "@/lib/email";
 import { getErrorMessage as reason } from "@/lib/utils";
 import { LinkUserDialog } from "@/components/admin/LinkUserDialog";
 import { UserCard } from "@/components/admin/UserCard";
@@ -449,7 +450,7 @@ export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) 
               key={user.id}
               name={user.name}
               detail={[
-                user.email,
+                plainEmail(user.email),
                 tab === "STUDENT" &&
                   (parentsOf.get(user.id)?.length
                     ? `orang tua ${parentsOf

@@ -8,8 +8,9 @@ import {
   format,
   isAfter,
   isSameDay,
+  isSameMonth,
   isSameWeek,
-  isToday,
+  isSunday,
   startOfWeek,
 } from "date-fns";
 import { id } from "date-fns/locale";
@@ -19,7 +20,9 @@ import {
   NO_CHILDREN,
   useViewedStudent,
 } from "@/components/dash/ChildPicker";
+import { ClassMark, SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
+import { WeekStrip, WeekTable } from "@/components/schedules/Week";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -151,6 +154,12 @@ const hasTimeOverlap = (
   return aStart < bEnd && bStart < aEnd;
 };
 
+/** Di hari Minggu, pekan yang dicari orang adalah pekan besok. */
+const currentWeek = () => {
+  const now = new Date();
+  return isSunday(now) ? addDays(now, 1) : now;
+};
+
 type ScheduleFormState = {
   classId: string;
   subjectId: string;
@@ -181,7 +190,9 @@ export default function Schedules() {
   const isAdmin = role === ROLES.ADMIN;
   // Orang tua melihat jadwal satu anak, seperti di halaman lain.
   const viewed = useViewedStudent();
-  const [weekOf, setWeekOf] = useState(new Date());
+  const [weekOf, setWeekOf] = useState(currentWeek);
+  /** Hari yang dibuka di layar sempit: 0 Senin, 5 Sabtu. */
+  const [dayIndex, setDayIndex] = useState(() => currentWeek().getDay() - 1);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
@@ -634,7 +645,7 @@ export default function Schedules() {
 
   const monday = startOfWeek(weekOf, { weekStartsOn: 1 });
   const days = eachDayOfInterval({ start: monday, end: addDays(monday, 5) });
-  const isThisWeek = isSameWeek(weekOf, new Date(), { weekStartsOn: 1 });
+  const isThisWeek = isSameWeek(weekOf, currentWeek(), { weekStartsOn: 1 });
 
   const { data: events = [] } = useQuery({
     queryKey: ["schedule-events", format(monday, "yyyy-MM-dd")],
@@ -677,17 +688,51 @@ export default function Schedules() {
         ?.teachers.some((teacher) => teacher.id === teacherId),
     );
 
+  const week = {
+    days,
+    lessonsOn,
+    holidayOn: (day: Date) => holidayOn(day, events)?.title,
+    byClass: role === ROLES.TEACHER,
+    isLoading,
+  };
+
+  const nextTask = (lesson: ScheduleSummary, day: Date) => {
+    const [task] = tasksFor(lesson, day, assignments).sort(
+      (a, b) => a.dueDate.getTime() - b.dueDate.getTime(),
+    );
+    return (
+      task &&
+      `Tugas ${format(task.dueDate, "d MMMM", { locale: id })}: ${task.title}`
+    );
+  };
+
+  const lessonMenu = (lesson: ScheduleSummary) => (
+    <RowMenu
+      about={`${lesson.subjectName} ${lesson.className}`}
+      actions={[
+        { label: "Ubah", onSelect: () => openLessonForm(lesson) },
+        {
+          label: "Hapus",
+          danger: true,
+          warning:
+            "Pelajaran ini hilang dari semua pekan. Absensi yang sudah tercatat tetap ada.",
+          onSelect: () => handleDeleteLesson(lesson),
+        },
+      ]}
+    />
+  );
+
   return (
     <div className="space-y-6">
       <PageHead
         title="Jadwal"
         facts={viewed.hasNoChildren ? [NO_CHILDREN] : [
-          `${format(monday, "d MMMM", { locale: id })} sampai ${format(addDays(monday, 5), "d MMMM yyyy", { locale: id })}`,
+          `${format(monday, isSameMonth(monday, addDays(monday, 5)) ? "d" : "d MMMM", { locale: id })} sampai ${format(addDays(monday, 5), "d MMMM yyyy", { locale: id })}`,
           `${days.reduce((sum, day) => sum + lessonsOn(day).length, 0)} pelajaran`,
         ]}
         isLoading={isLoading}
       >
-        <div className="flex items-center gap-1">
+        <div className="steps">
           <Button
             variant="ghost"
             size="icon"
@@ -696,13 +741,17 @@ export default function Schedules() {
           >
             <ChevronLeft className="h-5 w-5" />
           </Button>
-          <Button
-            variant="outline"
-            onClick={() => setWeekOf(new Date())}
-            disabled={isThisWeek}
-          >
-            Pekan ini
-          </Button>
+          {!isThisWeek && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setWeekOf(currentWeek());
+                setDayIndex(currentWeek().getDay() - 1);
+              }}
+            >
+              Pekan ini
+            </Button>
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -834,40 +883,18 @@ export default function Schedules() {
 
       {semesterNote && <p>{semesterNote}</p>}
 
-      <section className="week-table">
-        {days.map((day) => (
-          <div key={day.toISOString()} data-today={isToday(day) || undefined}>
-            <h2>
-              <button type="button" onClick={() => handleDateClick(day)}>
-                {format(day, "EEEE", { locale: id })}{" "}
-                <span>{format(day, "d MMM", { locale: id })}</span>
-              </button>
-            </h2>
-            {holidayOn(day, events) && (
-              <p>Libur, {holidayOn(day, events)?.title}</p>
-            )}
-            {lessonsOn(day).map((lesson) => (
-              <button
-                key={lesson.id}
-                type="button"
-                className="lesson"
-                onClick={() => handleDateClick(day)}
-              >
-                <time>{lesson.startTime.replace(":", ".")}</time>
-                <b>{lesson.subjectName}</b>
-                <span>
-                  {role === ROLES.TEACHER || !oneClass
-                    ? lesson.className
-                    : lesson.teacherName}
-                </span>
-              </button>
-            ))}
-            {!isLoading && !holidayOn(day, events) && lessonsOn(day).length === 0 && (
-              <p>Tidak ada pelajaran</p>
-            )}
-          </div>
-        ))}
-      </section>
+      <WeekTable
+        {...week}
+        withClass={!oneClass}
+        onOpen={handleDateClick}
+      />
+      <WeekStrip
+        {...week}
+        chosen={dayIndex}
+        onChoose={setDayIndex}
+        note={isAdmin ? undefined : nextTask}
+        menu={isAdmin ? lessonMenu : undefined}
+      />
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -1193,30 +1220,18 @@ export default function Schedules() {
           <ScrollArea className="h-[calc(100vh-120px)] pr-4">
             {selectedSchedules.map((lesson) => (
               <article key={lesson.id} className="border-b py-4 last:border-0">
-                <div className="flex items-start justify-between gap-3">
-                  <h3 className="text-lg font-semibold">
+                <div className="flex items-center gap-3">
+                  {role === ROLES.TEACHER ? (
+                    <ClassMark name={lesson.className} />
+                  ) : (
+                    <SubjectMark name={lesson.subjectName} />
+                  )}
+                  <h3 className="flex-1 text-lg font-semibold">
                     {lesson.subjectName}
                   </h3>
-                  {isAdmin && (
-                    <RowMenu
-                      about={`${lesson.subjectName} ${lesson.className}`}
-                      actions={[
-                        {
-                          label: "Ubah",
-                          onSelect: () => openLessonForm(lesson),
-                        },
-                        {
-                          label: "Hapus",
-                          danger: true,
-                          warning:
-                            "Pelajaran ini hilang dari semua pekan. Absensi yang sudah tercatat tetap ada.",
-                          onSelect: () => handleDeleteLesson(lesson),
-                        },
-                      ]}
-                    />
-                  )}
+                  {isAdmin && lessonMenu(lesson)}
                 </div>
-                <p className="text-muted-foreground">
+                <p className="mt-2 text-muted-foreground">
                   {[
                     `${lesson.startTime.replace(":", ".")} sampai ${lesson.endTime.replace(":", ".")}`,
                     lesson.className,

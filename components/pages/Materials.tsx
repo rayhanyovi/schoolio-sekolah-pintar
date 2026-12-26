@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
@@ -11,6 +11,7 @@ import {
   useViewedStudent,
 } from "@/components/dash/ChildPicker";
 import { List, Row, RowMenu } from "@/components/dash/List";
+import { ClassMark, SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,6 +22,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { FormFooter } from "@/components/ui/form-footer";
+import { FileInput } from "@/components/ui/file-input";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -140,7 +142,8 @@ function TeacherMaterialsView() {
     (item) =>
       hasTitle(item, search) &&
       (!lesson ||
-        (item.classId === lesson.classId && item.subjectId === lesson.subjectId)),
+        (item.classId === lesson.classId &&
+          item.subjectId === lesson.subjectId)),
   );
   const opened = materials.find((item) => item.id === openId) ?? null;
   const error = materialsQuery.error ?? schedulesQuery.error;
@@ -221,8 +224,8 @@ function TeacherMaterialsView() {
       )}
 
       {shown.length > 0 && (
-        <List>
-          {shown.map((material) => (
+        <ByMonth materials={shown}>
+          {(material) => (
             <MaterialCard
               key={material.id}
               material={material}
@@ -231,8 +234,8 @@ function TeacherMaterialsView() {
               onDelete={() => handleDelete(material.id)}
               showActions
             />
-          ))}
-        </List>
+          )}
+        </ByMonth>
       )}
       {materialsQuery.isSuccess && shown.length === 0 && (
         <p className="py-10 text-center text-muted-foreground">
@@ -328,15 +331,15 @@ function StudentMaterialsView({ title }: { title: string }) {
       )}
 
       {shown.length > 0 && (
-        <List>
-          {shown.map((material) => (
+        <ByMonth materials={shown}>
+          {(material) => (
             <MaterialCard
               key={material.id}
               material={material}
               onView={() => setOpenId(material.id)}
             />
-          ))}
-        </List>
+          )}
+        </ByMonth>
       )}
       {materialsQuery.isSuccess && !hasNoChildren && shown.length === 0 && (
         <p className="py-10 text-center text-muted-foreground">
@@ -355,6 +358,33 @@ function StudentMaterialsView({ title }: { title: string }) {
   );
 }
 
+/** Yang terbaru di atas, dikelompokkan per bulan. */
+function ByMonth({
+  materials,
+  children,
+}: {
+  materials: MaterialSummary[];
+  children: (material: MaterialSummary) => ReactNode;
+}) {
+  const months = new Map<string, MaterialSummary[]>();
+  [...materials]
+    .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+    .forEach((material) => {
+      const month = format(material.createdAt, "MMMM yyyy", { locale: id });
+      months.set(month, [...(months.get(month) ?? []), material]);
+    });
+  return (
+    <div className="space-y-7">
+      {[...months].map(([month, items]) => (
+        <section key={month}>
+          <h2 className="list-title">{month}</h2>
+          <List>{items.map(children)}</List>
+        </section>
+      ))}
+    </div>
+  );
+}
+
 interface MaterialCardProps {
   material: MaterialSummary;
   onView: () => void;
@@ -363,18 +393,31 @@ interface MaterialCardProps {
   showActions?: boolean;
 }
 
-function MaterialCard({ material, onView, onEdit, onDelete, showActions }: MaterialCardProps) {
+function MaterialCard({
+  material,
+  onView,
+  onEdit,
+  onDelete,
+  showActions,
+}: MaterialCardProps) {
   const files = material.attachments.length;
   return (
     <Row
+      before={
+        showActions && material.className ? (
+          <ClassMark name={material.className} />
+        ) : (
+          <SubjectMark name={material.subject} />
+        )
+      }
       title={material.title}
       onOpen={onView}
       detail={[
         material.subject,
-        format(material.createdAt, "d MMMM yyyy", { locale: id }),
+        showActions && (material.className || "semua kelas"),
+        format(material.createdAt, "d MMMM", { locale: id }),
         files > 0 && `${files} lampiran`,
       ]}
-      text={material.description}
     >
       {showActions && (
         <RowMenu
@@ -583,15 +626,17 @@ function AttachmentForm({
 
   return (
     <section className="mt-6 border-t pt-5">
-      <Label htmlFor="material-attachment">Tambah lampiran</Label>
-      <Input
-        id="material-attachment"
-        type="file"
-        accept={UPLOAD_ACCEPT}
-        aria-describedby="material-attachment-hint"
-        className="mt-2"
-        onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-      />
+      <h3 className="font-semibold">Tambah lampiran</h3>
+      <div className="mt-2">
+        <FileInput
+          id="material-attachment"
+          file={file}
+          accept={UPLOAD_ACCEPT}
+          aria-label="Berkas lampiran"
+          aria-describedby="material-attachment-hint"
+          onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+        />
+      </div>
       <p
         id="material-attachment-hint"
         aria-live="polite"

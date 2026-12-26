@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { List, Row, RowMenu } from "@/components/dash/List";
+import { SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -41,7 +42,12 @@ import { listTeachers } from "@/lib/handlers/users";
 import { getErrorMessage as reason } from "@/lib/utils";
 import type { ClassSummary, MajorSummary, UserSummary } from "@/lib/schemas";
 
-type Draft = { id: string | null; code: string; name: string; description: string };
+type Draft = {
+  id: string | null;
+  code: string;
+  name: string;
+  description: string;
+};
 
 function TeacherPicker({
   teachers,
@@ -89,7 +95,10 @@ function TeacherPicker({
         <Button variant="outline" onClick={onClose}>
           Batal
         </Button>
-        <Button onClick={() => void save(() => onSave(chosen))} disabled={isSaving}>
+        <Button
+          onClick={() => void save(() => onSave(chosen))}
+          disabled={isSaving}
+        >
           Simpan
         </Button>
       </DialogFooter>
@@ -103,7 +112,9 @@ export default function Majors() {
   const [majors, setMajors] = useState<MajorSummary[]>([]);
   const [classes, setClasses] = useState<ClassSummary[]>([]);
   const [teachers, setTeachers] = useState<UserSummary[]>([]);
-  const [teachersOf, setTeachersOf] = useState<Record<string, UserSummary[]>>({});
+  const [teachersOf, setTeachersOf] = useState<Record<string, UserSummary[]>>(
+    {},
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -121,7 +132,8 @@ export default function Majors() {
       ]);
       const linked = await Promise.all(
         majorRows.map(
-          async (major) => [major.id, await listMajorTeachers(major.id)] as const,
+          async (major) =>
+            [major.id, await listMajorTeachers(major.id)] as const,
         ),
       );
       setMajors(majorRows);
@@ -189,10 +201,14 @@ export default function Majors() {
         <List>
           {majors.map((major) => {
             const own = classesOf(major);
-            const students = own.reduce((sum, item) => sum + item.studentCount, 0);
+            const students = own.reduce(
+              (sum, item) => sum + item.studentCount,
+              0,
+            );
             return (
               <Row
                 key={major.id}
+                before={<SubjectMark name={major.name} />}
                 title={major.name}
                 onOpen={() => setOpenId(major.id)}
                 detail={[
@@ -238,7 +254,10 @@ export default function Majors() {
         </List>
       )}
 
-      <Sheet open={opened !== null} onOpenChange={(next) => !next && setOpenId(null)}>
+      <Sheet
+        open={opened !== null}
+        onOpenChange={(next) => !next && setOpenId(null)}
+      >
         <SheetContent className="w-full overflow-y-auto sm:max-w-md">
           <SheetHeader>
             <SheetTitle>{open?.name}</SheetTitle>
@@ -312,7 +331,9 @@ export default function Majors() {
             <TeacherPicker
               key={shownAssigning.id}
               teachers={teachers}
-              current={(teachersOf[shownAssigning.id] ?? []).map((item) => item.id)}
+              current={(teachersOf[shownAssigning.id] ?? []).map(
+                (item) => item.id,
+              )}
               onSave={async (ids) => {
                 await setMajorTeachers(shownAssigning.id, ids);
                 setAssigning(null);
@@ -354,9 +375,7 @@ function MajorFormDialog({
               : "Jurusan ini jadi pilihan saat membuat kelas."}
           </DialogDescription>
         </DialogHeader>
-        {draft && (
-          <MajorForm start={draft} onSave={onSave} onClose={onClose} />
-        )}
+        {draft && <MajorForm start={draft} onSave={onSave} onClose={onClose} />}
       </DialogContent>
     </Dialog>
   );

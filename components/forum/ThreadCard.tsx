@@ -2,6 +2,7 @@
 
 import { formatDistanceToNow } from "date-fns";
 import { id } from "date-fns/locale";
+import { PersonMark } from "@/components/dash/marks";
 import { Row } from "@/components/dash/List";
 import type { ForumThreadSummary } from "@/lib/schemas";
 
@@ -13,6 +14,7 @@ interface ThreadCardProps {
 export function ThreadCard({ thread, onClick }: ThreadCardProps) {
   return (
     <Row
+      before={<PersonMark name={thread.authorName} />}
       title={thread.title}
       onOpen={onClick}
       detail={[

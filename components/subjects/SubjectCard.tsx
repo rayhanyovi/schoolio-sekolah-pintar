@@ -1,5 +1,6 @@
 "use client";
 
+import { SubjectMark } from "@/components/dash/marks";
 import { Row, RowMenu } from "@/components/dash/List";
 import { SUBJECT_CATEGORIES, type SubjectCategory } from "@/lib/constants";
 import type { SubjectSummary } from "@/lib/schemas";
@@ -25,6 +26,7 @@ export function SubjectCard({
       : null;
   return (
     <Row
+      before={<SubjectMark name={subject.name} />}
       title={subject.name}
       detail={[
         subject.code,

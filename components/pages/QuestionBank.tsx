@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { List, Row, RowMenu } from "@/components/dash/List";
+import { SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -228,7 +229,7 @@ export default function QuestionBank() {
             }}
           >
             <Package className="h-4 w-4 mr-2" />
-            Buat Paket
+            Buat paket
           </Button>
           <Button
             onClick={() => {
@@ -237,7 +238,7 @@ export default function QuestionBank() {
             }}
           >
             <Plus className="h-4 w-4 mr-2" />
-            Buat Soal
+            Buat soal
           </Button>
         </div>
       </PageHead>
@@ -247,33 +248,32 @@ export default function QuestionBank() {
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "questions" | "packages")}
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="space-y-4">
           <TabsList>
-            <TabsTrigger value="questions">Semua Soal</TabsTrigger>
-            <TabsTrigger value="packages">Paket Soal</TabsTrigger>
+            <TabsTrigger value="questions">Semua soal</TabsTrigger>
+            <TabsTrigger value="packages">Paket soal</TabsTrigger>
           </TabsList>
 
           {/* Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_190px_170px_170px]">
+            <div className="relative col-span-full lg:col-span-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label="Cari soal atau paket soal"
-                placeholder="Cari…"
+                placeholder={activeTab === "questions" ? "Cari soal" : "Cari paket soal"}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8"
+                className="pl-10"
               />
             </div>
             <Select value={subjectFilter} onValueChange={setSubjectFilter}>
               <SelectTrigger
-                className="w-[172px]"
                 aria-label="Filter mata pelajaran"
               >
                 <SelectValue placeholder="Mapel" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Semua Mapel</SelectItem>
+                <SelectItem value="all">Semua mapel</SelectItem>
                 {subjectOptions.map((subject, index) => (
                   <SelectItem key={index} value={subject}>
                     {subject}
@@ -285,13 +285,12 @@ export default function QuestionBank() {
               <>
                 <Select value={typeFilter} onValueChange={setTypeFilter}>
                   <SelectTrigger
-                    className="w-[150px]"
                     aria-label="Filter tipe soal"
                   >
                     <SelectValue placeholder="Tipe" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Semua Tipe</SelectItem>
+                    <SelectItem value="all">Semua tipe</SelectItem>
                     {(Object.keys(ASSIGNMENT_TYPES) as AssignmentType[]).map(
                       (type) => (
                         <SelectItem key={type} value={type}>
@@ -306,7 +305,6 @@ export default function QuestionBank() {
                   onValueChange={setDifficultyFilter}
                 >
                   <SelectTrigger
-                    className="w-[172px]"
                     aria-label="Filter tingkat kesulitan"
                   >
                     <SelectValue placeholder="Level" />
@@ -384,6 +382,7 @@ export default function QuestionBank() {
                 return (
                   <Row
                     key={pkg.id}
+                    before={<SubjectMark name={pkg.subject} />}
                     title={pkg.name}
                     detail={[
                       pkg.subject,

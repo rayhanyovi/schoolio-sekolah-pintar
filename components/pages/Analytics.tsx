@@ -2,6 +2,9 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { List, Row } from "@/components/dash/List";
+import { Face } from "@/components/dash/Face";
+import { ClassIcon } from "@/components/dash/icons";
+import { StatusMark, SubjectMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { useRoleContext } from "@/hooks/useRoleContext";
 import {
@@ -140,9 +143,7 @@ export default function Analytics() {
       {!isLoading && (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section>
-            <h2 className="mb-3 font-display text-lg font-bold">
-              Rata-rata nilai per mata pelajaran
-            </h2>
+            <h2 className="list-title">Rata-rata nilai per mata pelajaran</h2>
             {gradeData.length > 0 ? (
               <List>
                 {[...gradeData]
@@ -150,6 +151,7 @@ export default function Analytics() {
                   .map((subject) => (
                     <Row
                       key={subject.subjectId}
+                      before={<SubjectMark name={subject.subjectName} />}
                       title={subject.subjectName}
                       detail={[
                         `${subject.submissions.toLocaleString("id-ID")} jawaban dinilai`,
@@ -169,38 +171,42 @@ export default function Analytics() {
 
           <div className="space-y-6">
             <section>
-              <h2 className="mb-3 font-display text-lg font-bold">Kehadiran</h2>
+              <h2 className="list-title">Kehadiran</h2>
               {!attendanceTotal && (
                 <p className="text-muted-foreground">Belum ada absensi.</p>
               )}
-              {attendanceTotal > 0 && <List>
-                {(["PRESENT", "SICK", "PERMIT", "ABSENT"] as const).map(
-                  (status) => (
-                    <Row
-                      key={status}
-                      title={
-                        status === "ABSENT" ? "Alpa" : ATTENDANCE_STATUS[status]
-                      }
-                      detail={[
-                        `${attendanceCounts[status].toLocaleString("id-ID")} catatan`,
-                      ]}
-                    >
-                      <b className="score">
-                        {percent(
-                          (attendanceCounts[status] / attendanceTotal) * 100,
-                        )}
-                      </b>
-                    </Row>
-                  ),
-                )}
-              </List>}
+              {attendanceTotal > 0 && (
+                <List>
+                  {(["PRESENT", "SICK", "PERMIT", "ABSENT"] as const).map(
+                    (status) => (
+                      <Row
+                        key={status}
+                        before={<StatusMark status={status} />}
+                        title={
+                          status === "ABSENT"
+                            ? "Alpa"
+                            : ATTENDANCE_STATUS[status]
+                        }
+                        detail={[
+                          `${attendanceCounts[status].toLocaleString("id-ID")} catatan`,
+                        ]}
+                      >
+                        <b className="score">
+                          {percent(
+                            (attendanceCounts[status] / attendanceTotal) * 100,
+                          )}
+                        </b>
+                      </Row>
+                    ),
+                  )}
+                </List>
+              )}
             </section>
             <section>
-              <h2 className="mb-3 font-display text-lg font-bold">
-                Warga sekolah
-              </h2>
+              <h2 className="list-title">Warga sekolah</h2>
               <List>
                 <Row
+                  before={<Face who="student" />}
                   title="Siswa"
                   detail={
                     genderCounts.MALE + genderCounts.FEMALE > 0
@@ -215,13 +221,24 @@ export default function Analytics() {
                 >
                   <b className="score">{overview?.totalStudents ?? 0}</b>
                 </Row>
-                <Row title="Guru">
+                <Row before={<Face who="teacher" />} title="Guru">
                   <b className="score">{overview?.totalTeachers ?? 0}</b>
                 </Row>
-                <Row title="Orang tua">
+                <Row before={<Face who="parent" />} title="Orang tua">
                   <b className="score">{overview?.totalParents ?? 0}</b>
                 </Row>
-                <Row title="Kelas">
+                <Row
+                  before={
+                    <span
+                      className="mark person"
+                      data-hue="sun"
+                      aria-hidden="true"
+                    >
+                      <ClassIcon />
+                    </span>
+                  }
+                  title="Kelas"
+                >
                   <b className="score">{overview?.totalClasses ?? 0}</b>
                 </Row>
               </List>

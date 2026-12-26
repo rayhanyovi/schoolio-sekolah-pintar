@@ -12,7 +12,18 @@ import {
 } from "@/components/dash/ChildPicker";
 import { AttendanceMonth } from "@/components/dash/AttendanceMonth";
 import { List, Row } from "@/components/dash/List";
+import { DateMark, STATUS_HUES } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -36,10 +47,7 @@ import {
 } from "@/lib/handlers/attendance";
 import { listSchedules } from "@/lib/handlers/schedules";
 import { listClassStudents } from "@/lib/handlers/classes";
-import {
-  listStudents,
-  listTeachers,
-} from "@/lib/handlers/users";
+import { listStudents, listTeachers } from "@/lib/handlers/users";
 import {
   AttendanceSessionSummary,
   TeacherAttendanceSummary,
@@ -119,6 +127,8 @@ function TeacherAttendanceView() {
   const [date, setDate] = useState(today);
   const [pickedId, setPickedId] = useState("");
   const unsaved = useRef(false);
+  /** Perpindahan yang menunggu jawaban, karena absensinya belum disimpan. */
+  const [leaving, setLeaving] = useState<(() => void) | null>(null);
 
   const sessionsQuery = useQuery({
     queryKey: ["attendance", "sessions", userId, date],
@@ -146,9 +156,10 @@ function TeacherAttendanceView() {
   const isLoading = sessionsQuery.isPending || ownQuery.isPending;
 
   /** Absensi yang sudah diisi tapi belum disimpan tidak boleh hilang diam-diam. */
-  const mayLeave = () =>
-    !unsaved.current ||
-    window.confirm("Absensi ini belum disimpan. Tetap pindah?");
+  const leave = (go: () => void) => {
+    if (unsaved.current) setLeaving(() => go);
+    else go();
+  };
 
   return (
     <div className="space-y-6">
@@ -163,8 +174,8 @@ function TeacherAttendanceView() {
 
       <Card>
         <CardContent className="p-5">
-          <div className="flex flex-col md:flex-row gap-3">
-            <div className="w-full md:w-[200px]">
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="w-full sm:w-[200px]">
               <Label htmlFor="attendance-date">Tanggal</Label>
               <Input
                 id="attendance-date"
@@ -172,10 +183,11 @@ function TeacherAttendanceView() {
                 value={date}
                 onChange={(event) => {
                   const next = event.target.value;
-                  if (!next || next === date || !mayLeave()) return;
-                  unsaved.current = false;
-                  setPickedId("");
-                  setDate(next);
+                  if (!next || next === date) return;
+                  leave(() => {
+                    setPickedId("");
+                    setDate(next);
+                  });
                 }}
                 className="mt-2"
               />
@@ -185,9 +197,8 @@ function TeacherAttendanceView() {
               <Select
                 value={session?.id ?? ""}
                 onValueChange={(next) => {
-                  if (!next || next === session?.id || !mayLeave()) return;
-                  unsaved.current = false;
-                  setPickedId(next);
+                  if (!next || next === session?.id) return;
+                  leave(() => setPickedId(next));
                 }}
                 disabled={!sessions.length}
               >
@@ -241,6 +252,31 @@ function TeacherAttendanceView() {
           }}
         />
       )}
+
+      <AlertDialog
+        open={leaving !== null}
+        onOpenChange={(open) => !open && setLeaving(null)}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Absensi ini belum disimpan</AlertDialogTitle>
+            <AlertDialogDescription>
+              Kalau pindah sekarang, yang sudah kamu isi hilang.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Tetap di sini</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                unsaved.current = false;
+                leaving?.();
+              }}
+            >
+              Pindah
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }
@@ -396,7 +432,7 @@ function LessonAttendance({
       : mine && mine.status !== "PRESENT"
         ? `Kamu tercatat ${mine.status === "SICK" ? "sakit" : "izin"} ${mine.isAllDay ? "sepanjang hari" : "di pelajaran ini"}.`
         : isStarted
-          ? null
+          ? "Kamu tercatat hadir di pelajaran ini."
           : isFuture
             ? "Absensi baru bisa diisi di hari pelajarannya."
             : session.teacherId !== userId
@@ -408,23 +444,25 @@ function LessonAttendance({
     <>
       <Card>
         <CardContent className="space-y-4 p-5">
-          {state && <p className="text-muted-foreground">{state}</p>}
-          {mayWrite && (
-            <div className="flex flex-wrap gap-2">
-              {!isStarted && (
-                <Button onClick={start} disabled={isBusy || isFuture}>
-                  {isBusy ? "Sebentar..." : "Mulai pelajaran"}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            {state && <p className="text-muted-foreground">{state}</p>}
+            {mayWrite && (
+              <div className="flex flex-wrap gap-2">
+                {!isStarted && (
+                  <Button onClick={start} disabled={isBusy || isFuture}>
+                    {isBusy ? "Sebentar..." : "Mulai pelajaran"}
+                  </Button>
+                )}
+                <Button
+                  variant="outline"
+                  aria-expanded={absentOpen}
+                  onClick={() => setAbsentOpen((prev) => !prev)}
+                >
+                  Saya tidak hadir
                 </Button>
-              )}
-              <Button
-                variant="outline"
-                aria-expanded={absentOpen}
-                onClick={() => setAbsentOpen((prev) => !prev)}
-              >
-                Saya tidak hadir
-              </Button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
           {mayWrite && absentOpen && (
             <div className="space-y-3 border-t pt-4">
               <div className="space-y-2">
@@ -633,8 +671,14 @@ function StudentAttendanceView({ title }: { title: string }) {
               {missed.map((record) => (
                 <Row
                   key={record.id}
+                  before={
+                    <DateMark
+                      date={record.date}
+                      hue={STATUS_HUES[record.status]}
+                    />
+                  }
                   title={record.subjectName}
-                  detail={[format(record.date, "EEEE, d MMMM", { locale: id })]}
+                  detail={[format(record.date, "EEEE", { locale: id })]}
                   text={record.note}
                 >
                   <span className="count">

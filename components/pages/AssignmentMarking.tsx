@@ -7,6 +7,7 @@ import { format } from "date-fns";
 import { id as indonesian } from "date-fns/locale";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
+import { PersonMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { AnswerSheet } from "@/components/questions/AnswerSheet";
 import { Button } from "@/components/ui/button";
@@ -228,6 +229,7 @@ export default function AssignmentMarking() {
                     aria-current={item.id === current?.id ? "true" : undefined}
                     onClick={() => open(item.id)}
                   >
+                    <PersonMark name={item.name} />
                     <span>
                       {item.name}
                       {severalClasses && <small>{classOf.get(item.studentId)}</small>}

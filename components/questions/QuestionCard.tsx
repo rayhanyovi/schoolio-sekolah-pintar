@@ -1,5 +1,6 @@
 "use client";
 
+import { SubjectMark } from "@/components/dash/marks";
 import { Row, RowMenu } from "@/components/dash/List";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -34,7 +35,7 @@ export function QuestionCard({
   return (
     <Row
       before={
-        selectable && (
+        selectable ? (
           <Checkbox
             checked={selected}
             onCheckedChange={(checked) =>
@@ -42,6 +43,8 @@ export function QuestionCard({
             }
             aria-label={`Pilih soal: ${question.text}`}
           />
+        ) : (
+          <SubjectMark name={question.subject} />
         )
       }
       title={question.text}
