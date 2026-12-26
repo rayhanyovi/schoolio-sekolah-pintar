@@ -66,9 +66,11 @@ export const MENU: Record<Role, MenuItem[]> = {
   ],
   PARENT: [
     at(HomeIcon, "Beranda"),
+    at(ClockIcon, "Jadwal", "schedules"),
     at(PresentIcon, "Kehadiran", "attendance"),
     at(TaskIcon, "Tugas", "assignments"),
     at(StarIcon, "Nilai", "grades"),
+    at(BookIcon, "Materi", "materials"),
     at(CalendarIcon, "Kalender", "calendar"),
   ],
 };

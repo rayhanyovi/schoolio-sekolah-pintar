@@ -26,6 +26,7 @@ import {
 import {
   useActiveTasks,
   useAttendance,
+  useDayOff,
   useLessonsToday,
   useSubmissions,
 } from "./useHome";
@@ -42,6 +43,7 @@ export function StudentHome({
 }) {
   const now = useNow();
   const schedules = useLessonsToday(userId, now);
+  const dayOff = useDayOff(userId, now);
   const tasks = useActiveTasks(userId);
   const submissions = useSubmissions(userId);
   const attendance = useAttendance(userId, now, "week");
@@ -87,7 +89,7 @@ export function StudentHome({
         name={name}
         text={
           schedules.data
-            ? lessonLine(lessons, now)
+            ? dayOff || lessonLine(lessons, now)
             : "Jadwal hari ini sedang dimuat."
         }
       />
@@ -102,7 +104,7 @@ export function StudentHome({
           link={{ label: "Jadwal seminggu", href: "/dashboard/schedules" }}
         >
           <Loaded from={[schedules]}>
-            {() => <Lessons lessons={lessons} detail={detail} />}
+            {() => <Lessons lessons={lessons} detail={detail} dayOff={dayOff} />}
           </Loaded>
         </Box>
         {/* The first one is already on top. */}

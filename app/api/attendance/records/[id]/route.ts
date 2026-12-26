@@ -13,7 +13,7 @@ import {
   canTeacherWriteAttendance,
   needsAdminAttendanceOverride,
 } from "@/lib/attendance-policy";
-import { createInAppNotifications } from "@/lib/notification-service";
+import { notifyAbsence } from "@/lib/attendance-notices";
 import { ROLES } from "@/lib/constants";
 import { AttendanceStatus } from "@prisma/client";
 
@@ -44,7 +44,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       },
     },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Attendance record not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Catatan absensi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER) {
     const canManage =
       existing.session.teacherId === auth.userId ||
@@ -112,24 +112,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const becameAbsent =
       existing.status !== "ABSENT" && updated.status === "ABSENT";
     if (becameAbsent) {
-      const parentLinks = await tx.parentStudent.findMany({
-        where: { studentId: existing.studentId },
-        select: { parentId: true },
-      });
-      await createInAppNotifications(tx, {
-        recipientIds: [existing.studentId, ...parentLinks.map((link) => link.parentId)],
-        type: "ATTENDANCE_ALERT",
-        title: "Peringatan Kehadiran",
-        message: "Terdapat catatan ketidakhadiran (alpha) pada sesi terbaru.",
-        data: {
-          sessionId: existing.session.id,
-          classId: existing.session.classId,
-          subjectId: existing.session.subjectId,
-          date: existing.session.date.toISOString(),
-          studentId: existing.studentId,
-        },
-        triggeredById: auth.userId,
-      });
+      await notifyAbsence(
+        tx,
+        existing.session.id,
+        [existing.studentId],
+        auth.userId,
+      );
     }
 
     if (mustUseAdminOverride) {

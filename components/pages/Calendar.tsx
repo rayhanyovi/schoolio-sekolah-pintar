@@ -1,13 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { List } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plus, ChevronLeft, ChevronRight } from "lucide-react";
 import { EventCard } from "@/components/calendar/EventCard";
-import { EventFormDialog } from "@/components/calendar/EventFormDialog";
+import {
+  EventFormDialog,
+  type EventFormValues,
+} from "@/components/calendar/EventFormDialog";
 import {
   createEvent,
   deleteEvent,
@@ -16,10 +20,10 @@ import {
 } from "@/lib/handlers/calendar";
 import { CalendarEventSummary } from "@/lib/schemas";
 import { EVENT_TYPES } from "@/lib/constants";
+import { getErrorMessage } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
 import {
-  addDays,
   addMonths,
   eachDayOfInterval,
   endOfMonth,
@@ -35,11 +39,10 @@ import {
 import { id } from "date-fns/locale";
 
 export default function AcademicCalendar() {
-  const { role } = useRoleContext();
+  const { role, userId } = useRoleContext();
+  const queryClient = useQueryClient();
   const { toast } = useToast();
-  const [events, setEvents] = useState<CalendarEventSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  const [currentMonth, setCurrentMonth] = useState(() => new Date());
   const [selectedType, setSelectedType] = useState<string>("all");
   const [formDialogOpen, setFormDialogOpen] = useState(false);
   const [selectedEvent, setSelectedEvent] =
@@ -47,79 +50,49 @@ export default function AcademicCalendar() {
 
   const canEdit = role === "ADMIN" || role === "TEACHER";
 
-  const loadEvents = useCallback(
-    async (month: Date) => {
-      try {
-        setIsLoading(true);
-        const from = startOfWeek(startOfMonth(month), {
-          weekStartsOn: 1,
-        }).toISOString();
-        const to = addDays(endOfMonth(month), 7).toISOString();
-        const data = await listEvents({ dateFrom: from, dateTo: to });
-        setEvents(data);
-      } catch (error) {
-        toast({
-          title: "Gagal memuat acara",
-          description:
-            error instanceof Error ? error.message : "Terjadi kesalahan",
-        });
-      } finally {
-        setIsLoading(false);
-      }
-    },
-    [toast],
-  );
-
-  useEffect(() => {
-    loadEvents(currentMonth);
-  }, [currentMonth, loadEvents]);
+  const from = startOfWeek(startOfMonth(currentMonth), { weekStartsOn: 1 });
+  const to = endOfWeek(endOfMonth(currentMonth), { weekStartsOn: 1 });
+  const eventsQuery = useQuery({
+    queryKey: ["calendar", userId, format(currentMonth, "yyyy-MM")],
+    queryFn: () =>
+      listEvents({ dateFrom: from.toISOString(), dateTo: to.toISOString() }),
+    staleTime: 0,
+  });
+  const events = eventsQuery.data ?? [];
+  const isLoading = eventsQuery.isPending;
+  const reload = () =>
+    queryClient.invalidateQueries({ queryKey: ["calendar", userId] });
 
   // Filter events by type
   const filteredEvents = events.filter(
     (e) => selectedType === "all" || e.type === selectedType,
   );
 
-  const handleSubmit = async (data: Partial<CalendarEventSummary>) => {
-    try {
-      const payload = {
-        title: data.title,
-        description: data.description,
-        date: data.date,
-        endDate: data.endDate,
-        type: data.type,
-        isRecurring: data.isRecurring,
-      };
-      if (selectedEvent) {
-        await updateEvent(selectedEvent.id, payload);
-        toast({ title: "Berhasil", description: "Acara berhasil diperbarui" });
-      } else {
-        await createEvent(payload);
-        toast({
-          title: "Berhasil",
-          description: "Event baru berhasil ditambahkan",
-        });
-      }
-      setSelectedEvent(null);
-      await loadEvents(currentMonth);
-    } catch (error) {
-      toast({
-        title: "Gagal menyimpan acara",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
+  const handleSubmit = async (data: EventFormValues) => {
+    if (selectedEvent) await updateEvent(selectedEvent.id, data);
+    else await createEvent(data);
+    toast({ title: selectedEvent ? "Acara diperbarui" : "Acara ditambahkan" });
+    // Acara di bulan lain langsung kelihatan setelah disimpan.
+    const start = new Date(`${data.date}T00:00:00`);
+    if (!selectedEvent && !isSameMonth(start, currentMonth)) {
+      setCurrentMonth(start);
     }
+    if (selectedType !== "all" && selectedType !== data.type) {
+      setSelectedType("all");
+    }
+    await reload();
   };
 
   const handleDelete = async (id: string) => {
     try {
       await deleteEvent(id);
-      toast({ title: "Berhasil", description: "Acara berhasil dihapus" });
-      await loadEvents(currentMonth);
+      toast({ title: "Acara dihapus" });
+      await reload();
     } catch (error) {
       toast({
-        title: "Gagal menghapus acara",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
+        title: "Acara belum terhapus",
+        description: getErrorMessage(error),
+        variant: "destructive",
       });
     }
   };
@@ -129,10 +102,7 @@ export default function AcademicCalendar() {
     setFormDialogOpen(true);
   };
 
-  const days = eachDayOfInterval({
-    start: startOfWeek(startOfMonth(currentMonth), { weekStartsOn: 1 }),
-    end: endOfWeek(endOfMonth(currentMonth), { weekStartsOn: 1 }),
-  });
+  const days = eachDayOfInterval({ start: from, end: to });
   const eventsOn = (day: Date) =>
     filteredEvents.filter(
       (event) =>
@@ -140,7 +110,11 @@ export default function AcademicCalendar() {
         startOfDay(event.endDate ?? event.date) >= day,
     );
   const monthEvents = filteredEvents
-    .filter((event) => isSameMonth(event.date, currentMonth))
+    .filter(
+      (event) =>
+        startOfDay(event.date) <= endOfMonth(currentMonth) &&
+        startOfDay(event.endDate ?? event.date) >= startOfMonth(currentMonth),
+    )
     .sort((a, b) => a.date.getTime() - b.date.getTime());
 
   return (
@@ -233,14 +207,20 @@ export default function AcademicCalendar() {
                 event={event}
                 onEdit={handleEdit}
                 onDelete={handleDelete}
-                canEdit={canEdit}
+                canEdit={
+                  role === "ADMIN" || (canEdit && event.createdBy === userId)
+                }
               />
             ))}
           </List>
         ) : (
           !isLoading && (
             <p className="py-6 text-muted-foreground">
-              Tidak ada acara di bulan ini.
+              {eventsQuery.isError
+                ? getErrorMessage(eventsQuery.error, "Acara belum bisa dimuat.")
+                : selectedType === "all"
+                  ? "Tidak ada acara di bulan ini."
+                  : "Tidak ada acara jenis ini di bulan ini."}
             </p>
           )
         )}
@@ -251,6 +231,7 @@ export default function AcademicCalendar() {
         open={formDialogOpen}
         onOpenChange={setFormDialogOpen}
         event={selectedEvent}
+        day={isSameMonth(new Date(), currentMonth) ? new Date() : startOfMonth(currentMonth)}
         onSubmit={handleSubmit}
       />
     </div>

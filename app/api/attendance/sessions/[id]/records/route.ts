@@ -11,9 +11,10 @@ import {
 import { recordAudit } from "@/lib/audit";
 import {
   canTeacherWriteAttendance,
+  isFutureSession,
   needsAdminAttendanceOverride,
 } from "@/lib/attendance-policy";
-import { createInAppNotifications } from "@/lib/notification-service";
+import { notifyAbsence } from "@/lib/attendance-notices";
 import { ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { AttendanceStatus } from "@prisma/client";
@@ -34,23 +35,23 @@ export async function POST(request: NextRequest, { params }: Params) {
   const body = parsedRequestBody;
   const records = body?.records;
   if (!Array.isArray(records)) {
-    return jsonError("VALIDATION_ERROR", "records array is required");
+    return jsonError("VALIDATION_ERROR", "Isi absensinya dulu");
   }
-  const invalidRecord = records.find(
+  const hasInvalidRecord = records.some(
     (record) =>
       typeof record?.studentId !== "string" ||
       typeof record?.status !== "string" ||
       !["PRESENT", "ABSENT", "SICK", "PERMIT"].includes(record.status)
   );
-  if (invalidRecord) {
+  if (hasInvalidRecord) {
     return jsonError(
       "VALIDATION_ERROR",
-      "setiap record wajib punya studentId + status absensi valid",
+      "Ada absensi yang siswa atau statusnya tidak valid",
       400
     );
   }
   if (!id) {
-    return jsonError("VALIDATION_ERROR", "sessionId is required");
+    return jsonError("VALIDATION_ERROR", "Sesi absensi wajib dipilih");
   }
   const session = await prisma.attendanceSession.findFirst({
     where: { id, class: { schoolId } },
@@ -64,11 +65,18 @@ export async function POST(request: NextRequest, { params }: Params) {
       date: true,
     },
   });
-  if (!session) return jsonError("NOT_FOUND", "Attendance session not found", 404);
+  if (!session) return jsonError("NOT_FOUND", "Sesi absensi tidak ditemukan", 404);
   const referenceError = await rejectForeignReferences(schoolId, {
     studentIds: records.map((record) => record.studentId),
   });
   if (referenceError) return referenceError;
+  if (isFutureSession(session.date)) {
+    return jsonError(
+      "CONFLICT",
+      "Absensi baru bisa diisi di hari pelajarannya",
+      409
+    );
+  }
   const overrideReason =
     typeof body.overrideReason === "string" ? body.overrideReason.trim() : "";
 
@@ -115,6 +123,15 @@ export async function POST(request: NextRequest, { params }: Params) {
       });
     }
 
+    // Yang sudah tercatat alpa tidak diberi tahu lagi setiap absensi disimpan.
+    const alreadyAbsent = new Set(
+      (
+        await tx.attendanceRecord.findMany({
+          where: { sessionId: id, status: "ABSENT" },
+          select: { studentId: true },
+        })
+      ).map((record) => record.studentId)
+    );
     await Promise.all(
       records.map((record) =>
         tx.attendanceRecord.upsert({
@@ -141,30 +158,14 @@ export async function POST(request: NextRequest, { params }: Params) {
     const absentStudentIds = Array.from(
       new Set(
         records
-          .filter((record) => record.status === "ABSENT")
+          .filter(
+            (record) =>
+              record.status === "ABSENT" && !alreadyAbsent.has(record.studentId)
+          )
           .map((record) => String(record.studentId))
       )
     );
-    if (absentStudentIds.length) {
-      const parentLinks = await tx.parentStudent.findMany({
-        where: { studentId: { in: absentStudentIds } },
-        select: { parentId: true },
-      });
-      await createInAppNotifications(tx, {
-        recipientIds: [...absentStudentIds, ...parentLinks.map((link) => link.parentId)],
-        type: "ATTENDANCE_ALERT",
-        title: "Peringatan Kehadiran",
-        message: "Terdapat catatan ketidakhadiran (alpha) pada sesi terbaru.",
-        data: {
-          sessionId: id,
-          classId: session.classId,
-          subjectId: session.subjectId,
-          date: session.date.toISOString(),
-          studentIds: absentStudentIds,
-        },
-        triggeredById: auth.userId,
-      });
-    }
+    await notifyAbsence(tx, id, absentStudentIds, auth.userId);
 
     if (mustUseAdminOverride) {
       await recordAudit(

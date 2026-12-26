@@ -64,6 +64,7 @@ const normalizeAttendanceSession = (value: UnknownRecord) => {
       date: value.date,
       startTime: value.startTime ?? "",
       endTime: value.endTime ?? "",
+      isClosed: value.isClosed,
     };
   }
   return value;

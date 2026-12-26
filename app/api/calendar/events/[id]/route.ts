@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { findEventProblem } from "@/lib/calendar-event";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockEvents.find((row) => row.id === routeParams.id);
-    if (!item) return jsonError("NOT_FOUND", "Event not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
     return jsonOk(item);
   }
 
@@ -47,7 +48,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, ...calendarEventInSchoolWhere(schoolId) },
     include: { classes: { where: { class: { schoolId } } } },
   });
-  if (!row) return jsonError("NOT_FOUND", "Event not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
 
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
@@ -97,9 +98,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const existing = await prisma.calendarEvent.findFirst({
     where: { id: routeParams.id, ...calendarEventInSchoolWhere(schoolId) },
-    select: { createdById: true },
+    select: { createdById: true, date: true, endDate: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Event not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.createdById !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah event ini", 403);
   }
@@ -107,6 +108,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
+  const problem = findEventProblem({
+    ...body,
+    date: body.date ?? existing.date,
+    endDate: body.endDate === undefined ? existing.endDate : body.endDate,
+  });
+  if (problem) return jsonError("VALIDATION_ERROR", problem, 400);
   const referenceError = await rejectForeignReferences(schoolId, {
     classIds: Array.isArray(body.classIds) ? body.classIds : [],
   });
@@ -117,7 +124,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       title: body.title,
       description: body.description,
       date: body.date ? new Date(body.date) : undefined,
-      endDate: body.endDate ? new Date(body.endDate) : undefined,
+      // null menghapus tanggal selesainya; yang tidak dikirim tidak diubah.
+      endDate:
+        body.endDate === undefined
+          ? undefined
+          : body.endDate
+            ? new Date(body.endDate)
+            : null,
       type: body.type,
       isRecurring: body.isRecurring,
     },
@@ -152,7 +165,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, ...calendarEventInSchoolWhere(schoolId) },
     select: { createdById: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Event not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.createdById !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus event ini", 403);
   }

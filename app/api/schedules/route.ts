@@ -1,9 +1,11 @@
 import { NextRequest } from "next/server";
+import { linkLesson } from "@/lib/lesson-links";
 import { prisma } from "@/lib/prisma";
 import {
   jsonError,
   jsonOk,
   parseJsonRecordBody,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -16,7 +18,7 @@ import {
 } from "@/lib/authz";
 import { rejectScheduleClash } from "@/lib/schedule-clash";
 import { validateScheduleTimeRange } from "@/lib/schedule-time";
-import { ROLES } from "@/lib/constants";
+import { DAYS_OF_WEEK, ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 
@@ -33,6 +35,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { enums: { dayOfWeek: DAYS_OF_WEEK } });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const teacherId = searchParams.get("teacherId");
@@ -64,7 +68,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && classId !== ownClassId) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     where.classId = ownClassId;
   }
@@ -75,7 +79,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && !linkedClassIds.includes(classId)) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     where.classId = classId ? classId : { in: linkedClassIds };
   }
@@ -119,10 +123,13 @@ export async function POST(request: NextRequest) {
   if (!body?.classId || !body?.subjectId || !body?.dayOfWeek || !body?.startTime || !body?.endTime) {
     return jsonError(
       "VALIDATION_ERROR",
-      "classId, subjectId, dayOfWeek, startTime, endTime are required"
+      "Kelas, mata pelajaran, hari, dan jam wajib diisi"
     );
   }
 
+  if (!(body.dayOfWeek in DAYS_OF_WEEK)) {
+    return jsonError("VALIDATION_ERROR", "Hari pelajaran tidak valid", 400);
+  }
   const timeRangeError = validateScheduleTimeRange(body.startTime, body.endTime);
   if (timeRangeError) {
     return jsonError("VALIDATION_ERROR", timeRangeError);
@@ -181,7 +188,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const row = await prisma.classSchedule.create({
+  const lesson = {
     data: {
       classId: body.classId,
       subjectId: body.subjectId,
@@ -192,6 +199,11 @@ export async function POST(request: NextRequest) {
       room: resolvedRoom || null,
       color: subject?.color ?? "bg-primary",
     },
+  };
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.classSchedule.create(lesson);
+    if (auth.role === ROLES.ADMIN) await linkLesson(tx, created);
+    return created;
   });
 
   return jsonOk(row, { status: 201 });

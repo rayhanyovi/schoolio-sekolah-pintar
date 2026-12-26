@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
   addDays,
   eachDayOfInterval,
@@ -13,6 +14,11 @@ import {
 } from "date-fns";
 import { id } from "date-fns/locale";
 import { RowMenu } from "@/components/dash/List";
+import {
+  ChildPicker,
+  NO_CHILDREN,
+  useViewedStudent,
+} from "@/components/dash/ChildPicker";
 import { PageHead } from "@/components/dash/PageHead";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -47,8 +53,12 @@ import {
   Clock,
   Plus,
 } from "lucide-react";
+import { useFrozen } from "@/hooks/use-frozen";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
+import { holidayOn, outsideSemester } from "@/lib/day-off";
+import { listAcademicYears } from "@/lib/handlers/academic-years";
+import { listEvents } from "@/lib/handlers/calendar";
 import { listAssignments } from "@/lib/handlers/assignments";
 import { listClasses } from "@/lib/handlers/classes";
 import {
@@ -66,9 +76,6 @@ import {
 import { getScheduleTemplates } from "@/lib/handlers/settings";
 import { listSubjects } from "@/lib/handlers/subjects";
 import {
-  getUser,
-  listParents,
-  listStudents,
   listTeachers,
 } from "@/lib/handlers/users";
 import {
@@ -107,27 +114,19 @@ const getSchedulesForDate = (
     .sort((a, b) => a.startTime.localeCompare(b.startTime));
 };
 
-// Get active assignments for a specific subject on/around a date
-const getActiveAssignmentsForSubject = (
-  subjectName: string,
+/** Tugas pelajaran ini yang belum lewat batasnya di hari itu. */
+const tasksFor = (
+  lesson: ScheduleSummary,
   date: Date,
   assignments: AssignmentSummary[],
-): AssignmentSummary[] => {
-  return assignments.filter((assignment) => {
-    const subjectMatch =
-      assignment.subjectName
-        .toLowerCase()
-        .includes(subjectName.toLowerCase()) ||
-      subjectName.toLowerCase().includes(assignment.subjectName.toLowerCase());
-
-    const isActive =
-      assignment.status === "ACTIVE" &&
-      (isAfter(assignment.dueDate, date) ||
-        isSameDay(assignment.dueDate, date));
-
-    return subjectMatch && isActive;
-  });
-};
+) =>
+  assignments.filter(
+    (task) =>
+      task.status === "ACTIVE" &&
+      task.subjectId === lesson.subjectId &&
+      task.classIds.includes(lesson.classId) &&
+      (isAfter(task.dueDate, date) || isSameDay(task.dueDate, date)),
+  );
 
 const toMinutes = (value: string) => {
   if (!value) return null;
@@ -177,9 +176,11 @@ const createEmptyScheduleForm = (classId?: string): ScheduleFormState => ({
 });
 
 export default function Schedules() {
-  const { role, userId } = useRoleContext();
+  const { role } = useRoleContext();
   const { toast } = useToast();
   const isAdmin = role === ROLES.ADMIN;
+  // Orang tua melihat jadwal satu anak, seperti di halaman lain.
+  const viewed = useViewedStudent();
   const [weekOf, setWeekOf] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
@@ -195,7 +196,11 @@ export default function Schedules() {
   const [scheduleTemplates, setScheduleTemplates] = useState<
     ScheduleTemplateSummary[]
   >([]);
-  const [selectedClassId, setSelectedClassId] = useState("all");
+  // Null sampai daftar kelasnya ada, supaya jadwal semua kelas tidak sempat tampil.
+  const [pickedClassId, setSelectedClassId] = useState<string | null>(null);
+  const selectedClassId = pickedClassId ?? "all";
+  const isWaitingForClasses = isAdmin && pickedClassId === null;
+  const latestLoad = useRef(0);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   /** The lesson being changed; null while adding a new one. */
   const [editing, setEditing] = useState<ScheduleSummary | null>(null);
@@ -212,58 +217,42 @@ export default function Schedules() {
   const [formData, setFormData] = useState<ScheduleFormState>(() =>
     createEmptyScheduleForm(),
   );
+  const shownEditing = useFrozen(isCreateOpen, editing);
   const lessonTemplates = scheduleTemplates.filter((slot) => !slot.isBreak);
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
   const loadSchedules = useCallback(async () => {
+    if (isWaitingForClasses) return;
+    // Hanya jawaban permintaan terakhir yang dipakai.
+    const load = ++latestLoad.current;
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      let scheduleData: ScheduleSummary[] = [];
-      if (isAdmin) {
-        scheduleData = await listSchedules(
-          selectedClassId !== "all" ? { classId: selectedClassId } : undefined,
-        );
-      } else if (role === ROLES.TEACHER && userId) {
-        scheduleData = await listSchedules({ teacherId: userId });
-      } else if (role === ROLES.STUDENT && userId) {
-        const student = await getUser(userId);
-        const classId = student.studentProfile?.classId ?? null;
-        scheduleData = classId ? await listSchedules({ classId }) : [];
-      } else if (role === ROLES.PARENT && userId) {
-        const parents = await listParents();
-        const parent = parents.find((item) => item.id === userId);
-        const childIds =
-          parent?.parentLinks?.map((link) => link.studentId) ?? [];
-        if (childIds.length) {
-          const students = await listStudents();
-          const classIds = Array.from(
-            new Set(
-              students
-                .filter((student) => childIds.includes(student.id))
-                .map((student) => student.studentProfile?.classId)
-                .filter(Boolean) as string[],
-            ),
-          );
-          if (classIds.length) {
-            const allSchedules = await listSchedules();
-            scheduleData = allSchedules.filter((schedule) =>
-              classIds.includes(schedule.classId),
-            );
-          }
-        }
-      } else {
-        scheduleData = await listSchedules();
-      }
-      setSchedules(scheduleData);
+      // Server sudah membatasi: guru jadwalnya sendiri, siswa kelasnya, orang
+      // tua kelas anak-anaknya.
+      const rows = await listSchedules(
+        isAdmin && selectedClassId !== "all"
+          ? { classId: selectedClassId }
+          : undefined,
+      );
+      if (load !== latestLoad.current) return;
+      setSchedules(rows);
     } catch (error) {
+      if (load !== latestLoad.current) return;
+      setSchedules([]);
       toast({
-        title: "Gagal memuat jadwal",
+        title: "Jadwal belum bisa dimuat",
         description: getErrorMessage(error),
+        variant: "destructive",
       });
     } finally {
-      setIsLoading(false);
+      if (load === latestLoad.current) setIsLoading(false);
     }
-  }, [isAdmin, role, selectedClassId, toast, userId]);
+  }, [isAdmin, isWaitingForClasses, selectedClassId, toast]);
+
+  // Jadwal kelas sebelumnya tidak ikut tampil di kelas yang baru dipilih.
+  useEffect(() => {
+    setSchedules([]);
+  }, [selectedClassId]);
 
   useEffect(() => {
     loadSchedules();
@@ -329,16 +318,16 @@ export default function Schedules() {
           ]);
         if (!isActive) return;
         setClasses(classData);
-        // one class reads as a timetable; "Semua Kelas" is still in the list
-        const first = classData[0]?.id;
-        if (first) setSelectedClassId((now) => (now === "all" ? first : now));
+        // one class reads as a timetable; "Semua kelas" is still in the list
+        setSelectedClassId((now) => now ?? classData[0]?.id ?? "all");
         setSubjects(subjectData);
         setTeachers(teacherData);
         setScheduleTemplates(templateData);
       } catch (error) {
         if (!isActive) return;
+        setSelectedClassId((now) => now ?? "all");
         toast({
-          title: "Gagal memuat data referensi",
+          title: "Kelas dan guru belum bisa dimuat",
           description:
             error instanceof Error ? error.message : "Terjadi kesalahan",
         });
@@ -457,12 +446,54 @@ export default function Schedules() {
 
     return todaySessions.filter((session) => {
       if (!session.teacherId) return false;
-      if (session.takenByTeacherId) return false;
+      // Guru yang izin membuka pelajarannya sendiri, itu belum berarti ada pengganti.
+      if (
+        session.takenByTeacherId &&
+        session.takenByTeacherId !== session.teacherId
+      ) {
+        return false;
+      }
       const absence = absenceByTeacher.get(session.teacherId);
       if (!absence) return false;
       return absence.allDay || absence.sessionIds.has(session.id);
     });
   }, [todaySessions, todayTeacherAttendance]);
+
+  const today = getDayOfWeek(new Date());
+  const { data: lessonsToday = [] } = useQuery({
+    queryKey: ["schedules-of-day", today],
+    queryFn: () => (today ? listSchedules({ dayOfWeek: today }) : []),
+    enabled: isAdmin && sessionsNeedingSubstitute.length > 0,
+  });
+  /** Kenapa guru ini tidak bisa menggantikan, atau kosong kalau bisa. */
+  const whyNotFree = (teacherId: string, session: AttendanceSessionSummary) => {
+    const away = todayTeacherAttendance.some(
+      (item) =>
+        item.teacherId === teacherId &&
+        item.isAllDay &&
+        (item.status === "SICK" || item.status === "PERMIT"),
+    );
+    if (away) return "tidak masuk";
+    const overlaps = (item: { startTime: string; endTime: string }) =>
+      Boolean(item.startTime && session.startTime) &&
+      hasTimeOverlap(
+        item.startTime,
+        item.endTime,
+        session.startTime,
+        session.endTime,
+      );
+    const busy =
+      lessonsToday.find(
+        (lesson) => lesson.teacherId === teacherId && overlaps(lesson),
+      ) ??
+      todaySessions.find(
+        (item) =>
+          item.id !== session.id &&
+          item.takenByTeacherId === teacherId &&
+          overlaps(item),
+      );
+    return busy ? `mengajar ${busy.className}` : "";
+  };
 
   const handleAssignSubstitute = async (sessionId: string) => {
     const teacherId = assignMap[sessionId];
@@ -497,6 +528,13 @@ export default function Schedules() {
         const next = { ...prev };
         delete next[sessionId];
         return next;
+      });
+      toast({ title: "Guru pengganti ditetapkan" });
+    } catch (error) {
+      toast({
+        title: "Guru pengganti belum tersimpan",
+        description: getErrorMessage(error),
+        variant: "destructive",
       });
     } finally {
       setIsAssigningSubstitute(false);
@@ -556,7 +594,12 @@ export default function Schedules() {
       else await createSchedule(payload);
       toast({ title: editing ? "Jadwal diperbarui" : "Jadwal ditambahkan" });
       setIsCreateOpen(false);
-      await loadSchedules();
+      // Pelajaran kelas lain tetap kelihatan setelah disimpan.
+      if (selectedClassId !== "all" && payload.classId !== selectedClassId) {
+        setSelectedClassId(payload.classId);
+      } else {
+        await loadSchedules();
+      }
     } catch (error) {
       toast({
         title: "Jadwal belum tersimpan",
@@ -593,23 +636,54 @@ export default function Schedules() {
   const days = eachDayOfInterval({ start: monday, end: addDays(monday, 5) });
   const isThisWeek = isSameWeek(weekOf, new Date(), { weekStartsOn: 1 });
 
+  const { data: events = [] } = useQuery({
+    queryKey: ["schedule-events", format(monday, "yyyy-MM-dd")],
+    queryFn: () =>
+      listEvents({
+        dateFrom: format(addDays(monday, -1), "yyyy-MM-dd"),
+        dateTo: format(addDays(monday, 6), "yyyy-MM-dd"),
+      }),
+  });
+  const { data: years = [] } = useQuery({
+    queryKey: ["academic-years"],
+    queryFn: listAcademicYears,
+  });
+  const semesterNote =
+    outsideSemester(monday, years) && outsideSemester(addDays(monday, 5), years);
+  const visible =
+    viewed.classId === undefined
+      ? schedules
+      : schedules.filter((lesson) => lesson.classId === viewed.classId);
+  /** Di hari libur jadwalnya hanya tampil untuk admin, yang menyusunnya. */
+  const lessonsOn = (day: Date) =>
+    !isAdmin && holidayOn(day, events)
+      ? []
+      : getSchedulesForDate(day, visible);
+
   const handleDateClick = (date: Date) => {
     setSelectedDate(date);
     setIsSheetOpen(true);
   };
 
   const selectedSchedules = selectedDate
-    ? getSchedulesForDate(selectedDate, schedules)
+    ? lessonsOn(selectedDate)
     : [];
-  const oneClass = new Set(schedules.map((item) => item.classId)).size <= 1;
+  const oneClass = new Set(visible.map((item) => item.classId)).size <= 1;
+
+  const teachesSubject = (teacherId: string, subjectId: string) =>
+    Boolean(
+      subjects
+        .find((subject) => subject.id === subjectId)
+        ?.teachers.some((teacher) => teacher.id === teacherId),
+    );
 
   return (
     <div className="space-y-6">
       <PageHead
         title="Jadwal"
-        facts={[
+        facts={viewed.hasNoChildren ? [NO_CHILDREN] : [
           `${format(monday, "d MMMM", { locale: id })} sampai ${format(addDays(monday, 5), "d MMMM yyyy", { locale: id })}`,
-          `${schedules.length} pelajaran`,
+          `${days.reduce((sum, day) => sum + lessonsOn(day).length, 0)} pelajaran`,
         ]}
         isLoading={isLoading}
       >
@@ -638,6 +712,7 @@ export default function Schedules() {
             <ChevronRight className="h-5 w-5" />
           </Button>
         </div>
+        <ChildPicker {...viewed} />
         {isAdmin && (
           <>
             <Select value={selectedClassId} onValueChange={setSelectedClassId}>
@@ -719,11 +794,23 @@ export default function Schedules() {
                         <SelectValue placeholder="Pilih guru pengganti…" />
                       </SelectTrigger>
                       <SelectContent>
-                        {teachers.map((teacher) => (
-                          <SelectItem key={teacher.id} value={teacher.id}>
-                            {teacher.name}
-                          </SelectItem>
-                        ))}
+                        {teachers
+                          .filter((teacher) => teacher.id !== session.teacherId)
+                          .map((teacher) => ({
+                            ...teacher,
+                            reason: whyNotFree(teacher.id, session),
+                          }))
+                          .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)))
+                          .map((teacher) => (
+                            <SelectItem
+                              key={teacher.id}
+                              value={teacher.id}
+                              disabled={Boolean(teacher.reason)}
+                            >
+                              {teacher.name}
+                              {teacher.reason && `, ${teacher.reason}`}
+                            </SelectItem>
+                          ))}
                         {teachers.length === 0 && (
                           <SelectItem value="none" disabled>
                             Belum ada guru
@@ -745,6 +832,8 @@ export default function Schedules() {
         </Card>
       )}
 
+      {semesterNote && <p>{semesterNote}</p>}
+
       <section className="week-table">
         {days.map((day) => (
           <div key={day.toISOString()} data-today={isToday(day) || undefined}>
@@ -754,7 +843,10 @@ export default function Schedules() {
                 <span>{format(day, "d MMM", { locale: id })}</span>
               </button>
             </h2>
-            {getSchedulesForDate(day, schedules).map((lesson) => (
+            {holidayOn(day, events) && (
+              <p>Libur, {holidayOn(day, events)?.title}</p>
+            )}
+            {lessonsOn(day).map((lesson) => (
               <button
                 key={lesson.id}
                 type="button"
@@ -770,7 +862,7 @@ export default function Schedules() {
                 </span>
               </button>
             ))}
-            {!isLoading && getSchedulesForDate(day, schedules).length === 0 && (
+            {!isLoading && !holidayOn(day, events) && lessonsOn(day).length === 0 && (
               <p>Tidak ada pelajaran</p>
             )}
           </div>
@@ -781,10 +873,10 @@ export default function Schedules() {
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
             <DialogTitle>
-              {editing ? "Ubah jadwal" : "Tambah jadwal"}
+              {shownEditing ? "Ubah jadwal" : "Tambah jadwal"}
             </DialogTitle>
             <DialogDescription>
-              {editing
+              {shownEditing
                 ? "Berlaku untuk pelajaran berikutnya. Absensi yang sudah tercatat tidak berubah."
                 : "Pelajaran ini berulang setiap pekan."}
             </DialogDescription>
@@ -821,7 +913,14 @@ export default function Schedules() {
                 <Select
                   value={formData.subjectId}
                   onValueChange={(value) =>
-                    setFormData((prev) => ({ ...prev, subjectId: value }))
+                    setFormData((prev) => ({
+                      ...prev,
+                      subjectId: value,
+                      // Guru dari mapel sebelumnya tidak ikut terbawa.
+                      teacherId: teachesSubject(prev.teacherId, value)
+                        ? prev.teacherId
+                        : "none",
+                    }))
                   }
                 >
                   <SelectTrigger
@@ -862,7 +961,14 @@ export default function Schedules() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Belum ditentukan</SelectItem>
-                    {teachers.map((teacher) => (
+                    {/* Pengampu mapelnya paling atas. */}
+                    {[...teachers]
+                      .sort(
+                        (a, b) =>
+                          Number(teachesSubject(b.id, formData.subjectId)) -
+                          Number(teachesSubject(a.id, formData.subjectId)),
+                      )
+                      .map((teacher) => (
                       <SelectItem key={teacher.id} value={teacher.id}>
                         {teacher.name}
                       </SelectItem>
@@ -936,7 +1042,13 @@ export default function Schedules() {
                   id="schedule-template"
                   aria-label="Pilih jam mulai"
                 >
-                  <SelectValue placeholder="Pilih jam pelajaran…" />
+                  <SelectValue
+                    placeholder={
+                      formData.startTime
+                        ? `${formData.startTime} sampai ${formData.endTime}`
+                        : "Pilih jam pelajaran…"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {lessonTemplates.map((slot) => (
@@ -982,33 +1094,11 @@ export default function Schedules() {
                   const selected = lessonTemplates.find(
                     (slot) => slot.id === value,
                   );
-                  setFormData((prev) => {
-                    const startIndex = lessonTemplates.findIndex(
-                      (slot) => slot.id === prev.startTemplateId,
-                    );
-                    const endIndex = lessonTemplates.findIndex(
-                      (slot) => slot.id === value,
-                    );
-                    if (
-                      prev.startTemplateId &&
-                      startIndex !== -1 &&
-                      endIndex !== -1 &&
-                      endIndex < startIndex
-                    ) {
-                      toast({
-                        title: "Jam pelajaran tidak valid",
-                        description:
-                          "Jam selesai tidak boleh lebih awal dari jam mulai.",
-                        variant: "destructive",
-                      });
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      endTemplateId: value,
-                      endTime: selected?.endTime ?? prev.endTime,
-                    };
-                  });
+                  setFormData((prev) => ({
+                    ...prev,
+                    endTemplateId: value,
+                    endTime: selected?.endTime ?? prev.endTime,
+                  }));
                 }}
               >
                 <SelectTrigger
@@ -1019,7 +1109,9 @@ export default function Schedules() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">Satu jam pelajaran saja</SelectItem>
-                  {lessonTemplates.map((slot) => (
+                  {lessonTemplates
+                    .filter((slot) => slot.startTime > formData.startTime)
+                    .map((slot) => (
                     <SelectItem key={slot.id} value={slot.id}>
                       <div className="flex items-center justify-between gap-2">
                         <span>{slot.name}</span>
@@ -1135,13 +1227,7 @@ export default function Schedules() {
                     .join(", ")}
                 </p>
                 {selectedDate &&
-                  getActiveAssignmentsForSubject(
-                    lesson.subjectName,
-                    selectedDate,
-                    assignments.filter((task) =>
-                      task.classIds.includes(lesson.classId),
-                    ),
-                  ).map((task) => (
+                  tasksFor(lesson, selectedDate, assignments).map((task) => (
                     <p key={task.id} className="mt-2">
                       <b className="font-semibold">{task.title}</b>
                       <br />

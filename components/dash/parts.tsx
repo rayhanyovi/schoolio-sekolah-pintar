@@ -114,7 +114,7 @@ export function Loaded({
   from,
   children,
 }: {
-  from: UseQueryResult<unknown>[];
+  from: Pick<UseQueryResult, "isError" | "isPending" | "refetch">[];
   children: () => ReactNode;
 }) {
   const failed = from.filter((query) => query.isError);
@@ -151,13 +151,16 @@ export function Lessons({
   lessons,
   detail,
   tag,
+  dayOff,
 }: {
   lessons: Lesson[];
+  /** Why there is no school today. */
+  dayOff?: string;
   detail: (lesson: Lesson) => string;
   tag?: (lesson: Lesson) => ReactNode;
 }) {
   if (!lessons.length) {
-    return <p className="none">Tidak ada pelajaran hari ini.</p>;
+    return <p className="none">{dayOff || "Tidak ada pelajaran hari ini."}</p>;
   }
   return (
     <ol className="rows lessons">

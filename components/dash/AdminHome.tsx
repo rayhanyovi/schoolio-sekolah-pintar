@@ -19,7 +19,7 @@ import {
   type Status,
 } from "./day";
 import { Box, Coming, First, Hello, Loaded, type News } from "./parts";
-import { useAttendance, useLessonsToday } from "./useHome";
+import { useAttendance, useDayOff, useLessonsToday } from "./useHome";
 
 const { adminClash, adminReport, adminSaved, adminCalendar } = POSES;
 const ATTENDANCE = { label: "Buka absensi", href: "/dashboard/attendance" };
@@ -33,6 +33,7 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
     staleTime: 0,
   });
   const today = useLessonsToday(userId, now);
+  const dayOff = useDayOff(userId, now);
   // An empty day can mean a free day or a school without a schedule yet.
   const anyLesson = useQuery({
     queryKey: ["home", userId, "any-lesson"],
@@ -105,7 +106,7 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
     }
     if (!lessons.length) {
       return {
-        says: "Tidak ada pelajaran hari ini.",
+        says: dayOff || "Tidak ada pelajaran hari ini.",
         text: "Waktu yang pas untuk merapikan jadwal.",
         pose: adminCalendar,
         action: { label: "Buka jadwal", href: "/dashboard/schedules" },
@@ -259,7 +260,9 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
                   ))}
                 </ul>
               ) : (
-                <p className="none">Tidak ada pelajaran hari ini.</p>
+                <p className="none">
+                  {dayOff || "Tidak ada pelajaran hari ini."}
+                </p>
               )
             }
           </Loaded>

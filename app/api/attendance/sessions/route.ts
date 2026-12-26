@@ -1,9 +1,11 @@
+import { canTeacherWriteAttendance } from "@/lib/attendance-policy";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   jsonError,
   jsonOk,
   parseJsonBody,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -44,6 +46,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { dates: ["date"] });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const subjectId = searchParams.get("subjectId");
@@ -84,7 +88,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && classId !== ownClassId) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     where.classId = ownClassId;
   }
@@ -95,7 +99,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && !linkedClassIds.includes(classId)) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     where.classId = classId ? classId : { in: linkedClassIds };
   }
@@ -133,6 +137,7 @@ export async function GET(request: NextRequest) {
     date: row.date,
     startTime: row.startTime ?? "",
     endTime: row.endTime ?? "",
+    isClosed: !canTeacherWriteAttendance(row.status, row.date),
   }));
 
   return jsonOk(data);
@@ -151,7 +156,7 @@ export async function POST(request: NextRequest) {
   const body = parsedBody;
   const sessionDate = new Date(body.date);
   if (Number.isNaN(sessionDate.getTime())) {
-    return jsonError("VALIDATION_ERROR", "date is invalid");
+    return jsonError("VALIDATION_ERROR", "Tanggal tidak valid");
   }
 
   const [classRow, subject] = await Promise.all([
@@ -173,12 +178,26 @@ export async function POST(request: NextRequest) {
   }
 
   if (auth.role === ROLES.TEACHER) {
-    const allowed = await canTeacherManageSubjectClass(
-      auth.userId,
-      body.subjectId,
-      schoolId,
-      body.classId
-    );
+    // Pelajaran di jadwalnya sendiri selalu boleh, walau belum tercatat sebagai pengampu.
+    const ownLesson = body.scheduleId
+      ? await prisma.classSchedule.findFirst({
+          where: {
+            id: body.scheduleId,
+            teacherId: auth.userId,
+            classId: body.classId,
+            subjectId: body.subjectId,
+          },
+          select: { id: true },
+        })
+      : null;
+    const allowed =
+      Boolean(ownLesson) ||
+      (await canTeacherManageSubjectClass(
+        auth.userId,
+        body.subjectId,
+        schoolId,
+        body.classId
+      ));
     if (!allowed) {
       return jsonError(
         "FORBIDDEN",
@@ -224,8 +243,8 @@ export async function POST(request: NextRequest) {
     update: {
       classId: body.classId,
       subjectId: body.subjectId,
-      teacherId,
-      takenByTeacherId,
+      // Guru yang membuka pelajarannya lagi tidak menggeser guru pengganti.
+      ...(auth.role === ROLES.ADMIN ? { teacherId, takenByTeacherId } : {}),
       scheduleId: body.scheduleId ?? null,
       date: sessionDate,
       startTime: body.startTime ?? null,

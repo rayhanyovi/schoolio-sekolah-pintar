@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import {
   jsonError,
   jsonOk,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -25,6 +26,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { dates: ["dateFrom", "dateTo"] });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const studentId = searchParams.get("studentId");
   const subjectId = searchParams.get("subjectId");
@@ -68,7 +71,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (studentId && !linkedStudentIds.includes(studentId)) {
-      return jsonError("FORBIDDEN", "Student access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke siswa ini", 403);
     }
     where.studentId = studentId
       ? studentId

@@ -60,7 +60,7 @@ export async function PATCH(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!Array.isArray(body?.templates)) {
-    return jsonError("VALIDATION_ERROR", "templates array is required");
+    return jsonError("VALIDATION_ERROR", "Daftar jam pelajaran wajib diisi");
   }
   const parsed = z.array(slotSchema).max(40).safeParse(body.templates);
   if (!parsed.success) {

@@ -26,7 +26,8 @@ import {
   useActiveTasks,
   useAttendance,
   useClassNames,
-  useLessonsToday,
+  useDayOff,
+  useTeachingToday,
   useToMark,
 } from "./useHome";
 
@@ -40,7 +41,8 @@ export function TeacherHome({
   name: string;
 }) {
   const now = useNow();
-  const schedules = useLessonsToday(userId, now);
+  const schedules = useTeachingToday(userId, now);
+  const dayOff = useDayOff(userId, now);
   const attendance = useAttendance(userId, now, "today");
   const tasks = useActiveTasks(userId);
   const waiting = useToMark(userId);
@@ -133,7 +135,7 @@ export function TeacherHome({
         name={name}
         text={
           schedules.data
-            ? lessonLine(lessons, now, true)
+            ? dayOff || lessonLine(lessons, now, true)
             : "Jadwal hari ini sedang dimuat."
         }
       />
@@ -148,7 +150,7 @@ export function TeacherHome({
           link={{ label: "Jadwal seminggu", href: "/dashboard/schedules" }}
         >
           <Loaded from={[schedules]}>
-            {() => <Lessons lessons={lessons} detail={detail} tag={tag} />}
+            {() => <Lessons lessons={lessons} detail={detail} tag={tag} dayOff={dayOff} />}
           </Loaded>
         </Box>
         <Box

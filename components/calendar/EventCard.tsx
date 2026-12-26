@@ -26,10 +26,9 @@ export function EventCard({
       title={event.title}
       detail={[
         EVENT_TYPES[event.type as EventType],
-        event.endDate
+        event.endDate && day(event.endDate) !== day(event.date)
           ? `${day(event.date)} sampai ${day(event.endDate)}`
           : day(event.date),
-        event.isRecurring && "berulang",
       ]}
       text={event.description}
     >

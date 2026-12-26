@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { linkLesson } from "@/lib/lesson-links";
 import { prisma } from "@/lib/prisma";
 import {
   jsonError,
@@ -15,7 +16,7 @@ import {
 } from "@/lib/authz";
 import { rejectScheduleClash } from "@/lib/schedule-clash";
 import { validateScheduleTimeRange } from "@/lib/schedule-time";
-import { ROLES } from "@/lib/constants";
+import { DAYS_OF_WEEK, ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { DayOfWeek } from "@prisma/client";
 import { removeSchedule } from "@/lib/removal";
@@ -61,7 +62,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id, class: { schoolId } },
     include: { class: true, subject: true, teacher: true },
   });
-  if (!row) return jsonError("NOT_FOUND", "Schedule not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Jadwal tidak ditemukan", 404);
 
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSchedule(auth.userId, schoolId, row);
@@ -112,7 +113,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       room: true,
     },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Schedule not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Jadwal tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER) {
     const canManage = await canTeacherManageSchedule(auth.userId, schoolId, existing);
     if (!canManage) {
@@ -148,6 +149,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     typeof body.startTime === "string" ? body.startTime : existing.startTime;
   const nextEndTime =
     typeof body.endTime === "string" ? body.endTime : existing.endTime;
+  if (!(nextDayOfWeek in DAYS_OF_WEEK)) {
+    return jsonError("VALIDATION_ERROR", "Hari pelajaran tidak valid", 400);
+  }
   const timeRangeError = validateScheduleTimeRange(nextStartTime, nextEndTime);
   if (timeRangeError) {
     return jsonError("VALIDATION_ERROR", timeRangeError);
@@ -207,7 +211,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     }
   }
 
-  const row = await prisma.classSchedule.update({
+  const change = {
     where: { id },
     data: {
       classId: nextClassId,
@@ -225,6 +229,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           : undefined,
       color: body.color,
     },
+  };
+  const row = await prisma.$transaction(async (tx) => {
+    const updated = await tx.classSchedule.update(change);
+    if (auth.role === ROLES.ADMIN) await linkLesson(tx, updated);
+    return updated;
   });
   return jsonOk(row);
 }
@@ -249,7 +258,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       teacherId: true,
     },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Schedule not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Jadwal tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSchedule(auth.userId, schoolId, existing);
     if (!allowed) {
