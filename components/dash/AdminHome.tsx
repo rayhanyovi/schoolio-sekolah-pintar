@@ -18,6 +18,7 @@ import {
   type Lesson,
   type Status,
 } from "./day";
+import { ClassMark } from "./marks";
 import { Box, Coming, First, Hello, Loaded, type News } from "./parts";
 import { useAttendance, useDayOff, useLessonsToday } from "./useHome";
 
@@ -243,11 +244,12 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
                 <ul className="rows classes">
                   {classes.map(({ lesson, unfilled }) => (
                     <li key={lesson.classId} className={lesson.state}>
-                      <strong>{lesson.className}</strong>
+                      <ClassMark name={lesson.className} />
                       <div>
-                        <b>{lesson.subjectName}</b>
+                        <b>{lesson.className}</b>
                         <span>
-                          {lesson.teacherName || "Guru belum ditentukan"}
+                          {lesson.subjectName},{" "}
+                          {lesson.teacherName || "guru belum ditentukan"}
                         </span>
                       </div>
                       <div>
@@ -285,6 +287,15 @@ export function AdminHome({ userId, name }: { userId: string; name: string }) {
                     dari {statuses.length.toLocaleString("id-ID")} siswa yang
                     sudah diabsen hadir penuh.
                   </p>
+                  <div className="shares" aria-hidden="true">
+                    {STATUSES.filter(count).map((status) => (
+                      <i
+                        key={status}
+                        className={status.toLowerCase()}
+                        style={{ flexGrow: count(status) }}
+                      />
+                    ))}
+                  </div>
                   <dl>
                     {STATUSES.filter((status) => status !== "PRESENT").map(
                       (status) => (

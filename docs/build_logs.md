@@ -54,6 +54,12 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-26 - Home page rows and tinted table headers
+
+- Agent/tool: Claude Code.
+- Goal: Bring the home pages level with the inner pages and give table headers their own colour.
+- Changes made: Marks in the home rows (`components/dash/parts.tsx`, `TeacherHome`, `AdminHome`); `--tint` on the headers of `.marks`, `.week-table`, `.month`, `.roster-head` and the home boxes; `EVENT_HUES` shared from `marks.tsx`; the status dots on the admin home (a pseudo-element inside `:is()` never matched).
+
 ## 2026-12-26 - Polish the inner dashboard pages
 
 - Agent/tool: Claude Code.

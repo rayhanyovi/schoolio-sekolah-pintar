@@ -75,7 +75,7 @@ export function WeekTable({
             {isToday(day) && (
               <i
                 className="today"
-                style={{ gridColumn, gridRow: `1 / ${lastRow}` }}
+                style={{ gridColumn, gridRow: `2 / ${lastRow}` }}
               />
             )}
             <h2

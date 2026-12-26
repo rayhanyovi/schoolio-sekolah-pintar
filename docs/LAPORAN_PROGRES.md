@@ -8,6 +8,12 @@ Ditulis Claude selama kamu pergi. Yang terbaru ada di paling atas.
 
 ## Sudah selesai
 
+### Beranda dan header tabel
+- **Beranda** keempat peran sekarang punya gambar di tiap baris, sama seperti halaman dalam: ikon mata pelajaran, tingkat kelas, atau tanggal.
+- **Header berwarna** sesuai warna peran: hijau untuk siswa, kuning untuk guru, biru untuk orang tua, merah muda untuk admin. Dipakai di tabel nilai, rapor, jadwal, kalender, daftar absensi, dan kotak-kotak di Beranda.
+- **Beranda admin**: kehadiran hari ini punya batang warna, dan titik warna Izin, Sakit, Alpa yang tadinya tidak muncul sudah beres.
+- **Rapor per kelas** sekarang menampilkan inisial siswa.
+
 ### Halaman dalam dipoles
 - **Jadwal**: di layar lebar jadi tabel dengan jam di kiri dan warna per mata pelajaran. Di layar sempit kamu pilih harinya, dan yang terbuka hari ini, lengkap dengan ruang dan tugas terdekat. Tanggal libur berwarna merah.
 - **Profil dan Pengaturan sekolah**: isiannya dikelompokkan, dan Profil menampilkan wajah karaktermu.

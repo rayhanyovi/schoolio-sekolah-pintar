@@ -7,6 +7,7 @@ import { useParams } from "next/navigation";
 import { format } from "date-fns";
 import { id as indonesian } from "date-fns/locale";
 import { List, Row } from "@/components/dash/List";
+import { PersonMark } from "@/components/dash/marks";
 import { PageHead } from "@/components/dash/PageHead";
 import { ReportCard, score } from "@/components/grades/ReportCard";
 import {
@@ -141,6 +142,7 @@ export default function ReportCardClass() {
             {report.cards.map((card) => (
               <Row
                 key={card.studentId}
+                before={<PersonMark name={card.studentName} />}
                 title={card.studentName}
                 onOpen={() => setOpenId(card.studentId)}
                 detail={[

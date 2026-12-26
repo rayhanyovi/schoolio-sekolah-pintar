@@ -68,6 +68,14 @@ export function DateMark({ date, hue }: { date: Date; hue: Hue }) {
   );
 }
 
+/** The colour of each kind of event in the school calendar. */
+export const EVENT_HUES: Record<string, Hue> = {
+  HOLIDAY: "pink",
+  ACADEMIC: "sky",
+  ACTIVITY: "green",
+  DEADLINE: "sun",
+};
+
 export const STATUS_HUES: Record<string, Hue> = {
   PRESENT: "green",
   SICK: "sun",

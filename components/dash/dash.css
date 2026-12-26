@@ -516,20 +516,25 @@
 }
 
 .dash .today .box {
-  padding: 20px 22px;
+  --side: 22px;
+  padding: 0 var(--side) 16px;
   border: 1px solid var(--line);
   border-radius: 18px;
   background: #fff;
 }
 .dash .side .box {
-  padding: 18px 18px 16px;
+  --side: 18px;
 }
+/* the top of a box, a table, a timetable and a calendar all share one colour */
 .dash .today .head {
   display: flex;
   align-items: baseline;
   justify-content: space-between;
   gap: 4px 16px;
-  margin-bottom: 6px;
+  margin: 0 calc(-1 * var(--side)) 6px;
+  padding: 11px var(--side) 10px;
+  border-radius: 17px 17px 0 0;
+  background: var(--tint);
 }
 .dash .box h2 {
   font-size: 20px;
@@ -575,6 +580,14 @@
 }
 .dash .rows b {
   font-weight: 600;
+}
+.dash .rows .mark {
+  width: 42px;
+  height: 42px;
+  border-radius: 13px;
+}
+.dash .rows .mark b {
+  font-weight: 800;
 }
 .dash .rows b a {
   text-decoration: none;
@@ -641,10 +654,6 @@
   color: inherit;
 }
 
-.dash .classes strong {
-  width: 6.2em;
-  font: 600 16px/1.35 var(--font-jakarta);
-}
 .dash .classes li > div:last-child {
   flex: none;
   width: 9em;
@@ -687,16 +696,19 @@
   height: 18px;
   stroke-width: 3;
 }
-.dash .present i {
+.dash :is(.present i, .shares .present) {
   background: #9fcbb1;
 }
-.dash :is(.permit i, .permit dt::before) {
+.dash :is(.permit i, .shares .permit),
+.dash .permit dt::before {
   background: #abcdea;
 }
-.dash :is(.sick i, .sick dt::before) {
+.dash :is(.sick i, .shares .sick),
+.dash .sick dt::before {
   background: #f9bd5b;
 }
-.dash :is(.absent i, .absent dt::before) {
+.dash :is(.absent i, .shares .absent),
+.dash .absent dt::before {
   background: #ee8f92;
 }
 
@@ -707,8 +719,18 @@
   padding-top: 4px;
   line-height: 1.45;
 }
+.dash .shares {
+  display: flex;
+  gap: 3px;
+  margin-top: 12px;
+}
+.dash .shares i {
+  flex: 1 0 6px;
+  height: 12px;
+  border-radius: 4px;
+}
 .dash .share dl {
-  margin-top: 10px;
+  margin-top: 6px;
 }
 .dash .share dl > div {
   display: flex;
@@ -747,9 +769,17 @@
   .dash .today {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+/* two columns that fill up by themselves, so a short box leaves no hole */
+@media (min-width: 600px) and (max-width: 1023px) {
   .dash .side {
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
-    align-items: start;
+    display: block;
+    columns: 2 260px;
+    column-gap: 20px;
+  }
+  .dash .side .box {
+    margin-bottom: 20px;
+    break-inside: avoid;
   }
 }
 @media (max-width: 599px) {
@@ -773,21 +803,21 @@
     font-size: 22px;
   }
   .dash .today .box {
-    padding: 16px;
+    --side: 16px;
+  }
+  .dash .lessons li {
+    gap: 10px;
   }
   .dash .classes li {
     flex-wrap: wrap;
     gap: 0 14px;
-  }
-  .dash .classes strong {
-    width: 5.4em;
   }
   .dash .classes li > div:last-child {
     display: flex;
     flex-wrap: wrap;
     gap: 0 12px;
     width: 100%;
-    padding-left: calc(5.4em + 14px);
+    padding-left: 56px;
     text-align: left;
   }
 }
@@ -1154,10 +1184,22 @@
   grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 .dash .month .days > b {
-  padding: 6px 8px;
-  color: var(--soft);
+  padding: 8px;
+  background: var(--tint);
   font-size: 14px;
-  font-weight: 500;
+  font-weight: 600;
+}
+.dash .month .days > b:nth-child(-n + 6) {
+  box-shadow: 1px 0 var(--tint);
+}
+.dash .month .days > b:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.dash .month .days > b:nth-child(7) {
+  border-radius: 0 10px 10px 0;
+}
+.dash .month .days > b ~ div:nth-child(-n + 14) {
+  border-top: 0;
 }
 .dash .month .days > div {
   min-height: 92px;
@@ -1199,7 +1241,7 @@
     text-align: center;
   }
   .dash .month .days > b {
-    padding: 6px 0;
+    padding: 8px 0;
     text-align: center;
   }
   /* the names are in the list below; here only the colour fits */
@@ -1271,6 +1313,14 @@
   border-radius: 18px;
   background: #fff;
 }
+.dash .week-table::before {
+  content: "";
+  grid-row: 1;
+  grid-column: 1 / -1;
+  margin: -10px -12px 0;
+  border-radius: 17px 17px 0 0;
+  background: var(--tint);
+}
 .dash .week-table > section {
   display: contents;
 }
@@ -1283,13 +1333,14 @@
   width: 100%;
   align-items: baseline;
   justify-content: space-between;
-  padding: 8px 10px 6px;
-  color: var(--soft);
+  padding: 6px 10px 14px;
   font-size: 15px;
+  font-weight: 600;
   text-align: left;
 }
 .dash .week-table h2 button:hover {
-  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 .dash .week-table h2 b {
   color: var(--ink);
@@ -1299,7 +1350,6 @@
     sans-serif;
 }
 .dash .week-table h2[data-today] button {
-  color: var(--ink);
   font-weight: 700;
 }
 .dash .week-table h2[data-today] b {
@@ -1507,6 +1557,12 @@
 }
 
 /* taking attendance: the four answers in words */
+.dash .roster-head {
+  margin-bottom: 8px;
+  padding-block: 12px;
+  border-radius: 17px 17px 0 0;
+  background: var(--tint);
+}
 .dash .attendance-row {
   display: flex;
   align-items: center;
@@ -2068,8 +2124,21 @@
   font-weight: 600;
 }
 .dash .marks thead th {
-  color: var(--soft);
+  background: var(--tint);
+  box-shadow: 1px 0 var(--tint);
   font-size: 15px;
+}
+.dash .marks thead small {
+  color: inherit;
+}
+.dash .list > .marks thead th:first-child {
+  border-top-left-radius: 17px;
+}
+.dash .marks thead th:last-child {
+  box-shadow: none;
+}
+.dash .list > .marks thead th:last-child {
+  border-top-right-radius: 17px;
 }
 .dash .marks small {
   display: block;
@@ -2173,10 +2242,19 @@
     sans-serif;
 }
 .dash .report-card .marks :is(th, td):first-child {
-  padding-left: 0;
+  padding-left: 14px;
 }
 .dash .report-card .marks :is(th, td):last-child {
-  padding-right: 0;
+  padding-right: 14px;
+}
+.dash .report-card .marks thead th:first-child {
+  border-radius: 10px 0 0 10px;
+}
+.dash .report-card .marks thead th:last-child {
+  border-radius: 0 10px 10px 0;
+}
+.dash .report-card .marks tbody {
+  border-top: 0;
 }
 .dash .report-card footer {
   margin-top: 20px;

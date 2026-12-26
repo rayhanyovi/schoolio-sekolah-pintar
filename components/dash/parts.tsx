@@ -25,6 +25,7 @@ import {
   type Lesson,
   type Status,
 } from "./day";
+import { DateMark, EVENT_HUES, SubjectMark } from "./marks";
 import { useEvents } from "./useHome";
 
 /* ---- the top of the page ---- */
@@ -152,28 +153,34 @@ export function Lessons({
   detail,
   tag,
   dayOff,
+  mark = (lesson) => <SubjectMark name={lesson.subjectName} />,
 }: {
   lessons: Lesson[];
   /** Why there is no school today. */
   dayOff?: string;
   detail: (lesson: Lesson) => string;
   tag?: (lesson: Lesson) => ReactNode;
+  /** The picture in front. */
+  mark?: (lesson: Lesson) => ReactNode;
 }) {
   if (!lessons.length) {
     return <p className="none">{dayOff || "Tidak ada pelajaran hari ini."}</p>;
   }
+  // Once the day is over nothing is left to point at, so nothing fades.
+  const isOver = lessons.every((lesson) => lesson.state === "done");
   return (
     <ol className="rows lessons">
       {lessons.map((lesson) => (
         <li
           key={lesson.id}
-          className={lesson.state}
+          className={isOver ? undefined : lesson.state}
           aria-current={lesson.state === "now" ? "time" : undefined}
         >
           <time>
             {clock(lesson.startTime)}
             <small>{clock(lesson.endTime)}</small>
           </time>
+          {mark(lesson)}
           <div>
             <b>{lesson.subjectName}</b>
             <span>{detail(lesson)}</span>
@@ -197,6 +204,8 @@ export function Tasks({
   limit = 5,
   href,
   detail = (task) => task.subjectName,
+  mark = (task) => <SubjectMark name={task.subjectName} />,
+  isNarrow = false,
 }: {
   tasks: AssignmentSummary[];
   now: Date;
@@ -205,6 +214,10 @@ export function Tasks({
   /** Where a title leads, for people who can open the assignment. */
   href?: (task: AssignmentSummary) => string;
   detail?: (task: AssignmentSummary) => string;
+  /** The picture in front. */
+  mark?: (task: AssignmentSummary) => ReactNode;
+  /** In the side column the date goes under the title. */
+  isNarrow?: boolean;
 }) {
   if (!tasks.length) return <p className="none">{none}</p>;
   return (
@@ -212,6 +225,7 @@ export function Tasks({
       <ul className="rows">
         {tasks.slice(0, limit).map((task) => (
           <li key={task.id}>
+            {mark(task)}
             <div>
               <b>
                 {href ? (
@@ -220,11 +234,16 @@ export function Tasks({
                   task.title
                 )}
               </b>
-              <span>{detail(task)}</span>
+              <span>
+                {detail(task)}
+                {isNarrow && `, ${dueLabel(task.dueDate, now)}`}
+              </span>
             </div>
-            <em className={isLate(task.dueDate, now) ? "late" : undefined}>
-              {dueLabel(task.dueDate, now)}
-            </em>
+            {!isNarrow && (
+              <em className={isLate(task.dueDate, now) ? "late" : undefined}>
+                {dueLabel(task.dueDate, now)}
+              </em>
+            )}
           </li>
         ))}
       </ul>
@@ -242,6 +261,7 @@ export function Marks({ grades }: { grades: GradeSummary[] }) {
     <ul className="rows">
       {grades.slice(0, 4).map((item) => (
         <li key={item.id}>
+          <SubjectMark name={item.subjectName} />
           <div>
             <b>{item.assignmentTitle}</b>
             <span>{item.subjectName}</span>
@@ -272,6 +292,7 @@ export function Coming({ userId, now }: { userId: string; now: Date }) {
                 .slice(0, 4)
                 .map((event) => (
                   <li key={event.id}>
+                    <DateMark date={event.date} hue={EVENT_HUES[event.type]} />
                     <div>
                       <b>{event.title}</b>
                       <span>{dayRange(event.date, event.endDate)}</span>

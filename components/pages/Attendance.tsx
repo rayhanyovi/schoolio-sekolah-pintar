@@ -518,7 +518,7 @@ function LessonAttendance({
 
       {(isStarted || (isClosed && !takenByOther)) && (
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader className="roster-head">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <CardTitle className="text-lg">
                 {rosterQuery.isPending

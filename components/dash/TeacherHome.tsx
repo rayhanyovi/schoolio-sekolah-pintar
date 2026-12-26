@@ -22,6 +22,7 @@ import {
   Tasks,
   type News,
 } from "./parts";
+import { ClassMark, SubjectMark } from "./marks";
 import {
   useActiveTasks,
   useAttendance,
@@ -64,6 +65,16 @@ export function TeacherHome({
       .map((id) => classNames.data?.get(id))
       .filter(Boolean)
       .join(", ") || task.subjectName;
+
+  // Their own subject is the same all day; the class is what differs.
+  const markOf = (task: AssignmentSummary) => {
+    const className = classNames.data?.get(task.classIds[0] ?? "");
+    return className && task.classIds.length === 1 ? (
+      <ClassMark name={className} />
+    ) : (
+      <SubjectMark name={task.subjectName} />
+    );
+  };
 
   const news = (): News | null => {
     if (schedules.isPending || attendance.isPending) return null;
@@ -150,7 +161,15 @@ export function TeacherHome({
           link={{ label: "Jadwal seminggu", href: "/dashboard/schedules" }}
         >
           <Loaded from={[schedules]}>
-            {() => <Lessons lessons={lessons} detail={detail} tag={tag} dayOff={dayOff} />}
+            {() => (
+              <Lessons
+                lessons={lessons}
+                detail={detail}
+                tag={tag}
+                dayOff={dayOff}
+                mark={(lesson) => <ClassMark name={lesson.className} />}
+              />
+            )}
           </Loaded>
         </Box>
         <Box
@@ -164,6 +183,7 @@ export function TeacherHome({
                   <ul className="rows">
                     {toMark.slice(0, 5).map((item) => (
                       <li key={item.id}>
+                        {markOf(item)}
                         <div>
                           <b>
                             <Link href={`/dashboard/assignments/${item.id}`}>
@@ -196,6 +216,8 @@ export function TeacherHome({
                 tasks={running}
                 now={now}
                 detail={classOf}
+                mark={markOf}
+                isNarrow
                 href={(task) => `/dashboard/assignments/${task.id}`}
                 none="Tidak ada tugas yang sedang berjalan."
               />
