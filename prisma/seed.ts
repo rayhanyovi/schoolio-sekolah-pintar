@@ -1,9 +1,27 @@
+/*
+ * Fills the database with a demo school that has been running for about a year,
+ * counted back from the day this is run. EMPTIES EVERY SCHOOL TABLE FIRST.
+ */
+import { randomUUID } from "node:crypto";
 import { writeFileSync } from "node:fs";
 import path from "node:path";
-import { PrismaClient, Role } from "@prisma/client";
+import { PrismaClient, Role, type Prisma } from "@prisma/client";
+import { buildAttendanceSessionKey } from "../lib/attendance-session-key";
 import { resolveDatabaseUrl } from "../lib/database-url";
 import { DEMO_CATALOG } from "../lib/demo-catalog";
 import { hashPassword } from "../lib/password";
+import { addSampleFiles } from "./sample-files";
+import {
+  CONTENT,
+  FEEDBACK,
+  FIRST_NAMES,
+  LAST_NAMES,
+  PARENT_NAMES,
+  STUDENT_NOTES,
+  TALKS,
+  OWN_NOTES,
+  TEACHER_NOTES,
+} from "./seed-content";
 
 const prisma = new PrismaClient({
   datasources: {
@@ -17,23 +35,6 @@ const DEMO_PASSWORD = DEMO_CATALOG.password;
 const DEMO_DOC_PATH = path.resolve(process.cwd(), "docs", "DEMO_CREDENTIALS.md");
 
 const SCHOOL = DEMO_CATALOG.templateSchool;
-
-const ACADEMIC_YEARS = [
-  {
-    year: "2024/2025",
-    semester: "ODD" as const,
-    startDate: new Date("2024-07-15T00:00:00.000Z"),
-    endDate: new Date("2024-12-20T00:00:00.000Z"),
-    isActive: false,
-  },
-  {
-    year: "2025/2026",
-    semester: "EVEN" as const,
-    startDate: new Date("2026-01-06T00:00:00.000Z"),
-    endDate: new Date("2026-06-20T00:00:00.000Z"),
-    isActive: true,
-  },
-];
 
 const MAJORS = [
   {
@@ -52,8 +53,8 @@ const SCHEDULE_TEMPLATES = [
   { name: "Jam 1", startTime: "07:00", endTime: "07:45", duration: 45, isBreak: false, position: 1 },
   { name: "Jam 2", startTime: "07:45", endTime: "08:30", duration: 45, isBreak: false, position: 2 },
   { name: "Jam 3", startTime: "08:30", endTime: "09:15", duration: 45, isBreak: false, position: 3 },
-  { name: "Istirahat 1", startTime: "09:15", endTime: "09:35", duration: 20, isBreak: true, position: 4 },
-  { name: "Jam 4", startTime: "09:35", endTime: "10:20", duration: 45, isBreak: false, position: 5 },
+  { name: "Jam 4", startTime: "09:15", endTime: "10:00", duration: 45, isBreak: false, position: 4 },
+  { name: "Istirahat 1", startTime: "10:00", endTime: "10:20", duration: 20, isBreak: true, position: 5 },
   { name: "Jam 5", startTime: "10:20", endTime: "11:05", duration: 45, isBreak: false, position: 6 },
   { name: "Jam 6", startTime: "11:05", endTime: "11:50", duration: 45, isBreak: false, position: 7 },
   { name: "Istirahat 2", startTime: "11:50", endTime: "12:30", duration: 40, isBreak: true, position: 8 },
@@ -207,7 +208,6 @@ type DemoSubject = {
   name: string;
   category: "LANGUAGE" | "SCIENCE" | "SOCIAL";
   color: string;
-  hoursPerWeek: number;
   appliesToAllMajors: boolean;
   teacherIdentifiers: readonly string[];
   majorCodes?: readonly ("MIPA" | "IPS")[];
@@ -219,7 +219,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Bahasa Indonesia",
     category: "LANGUAGE" as const,
     color: "bg-rose-500",
-    hoursPerWeek: 4,
     appliesToAllMajors: true,
     teacherIdentifiers: ["guru.siska"],
   },
@@ -228,7 +227,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Bahasa Inggris",
     category: "LANGUAGE" as const,
     color: "bg-sky-500",
-    hoursPerWeek: 4,
     appliesToAllMajors: true,
     teacherIdentifiers: ["guru.yoga"],
   },
@@ -237,7 +235,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Matematika",
     category: "SCIENCE" as const,
     color: "bg-emerald-500",
-    hoursPerWeek: 5,
     appliesToAllMajors: true,
     teacherIdentifiers: ["guru.ahmad"],
   },
@@ -246,7 +243,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Informatika",
     category: "SCIENCE" as const,
     color: "bg-indigo-500",
-    hoursPerWeek: 3,
     appliesToAllMajors: true,
     teacherIdentifiers: ["guru.hana"],
   },
@@ -255,7 +251,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Pendidikan Pancasila",
     category: "SOCIAL" as const,
     color: "bg-amber-500",
-    hoursPerWeek: 2,
     appliesToAllMajors: true,
     teacherIdentifiers: ["guru.bima"],
   },
@@ -264,7 +259,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Fisika",
     category: "SCIENCE" as const,
     color: "bg-cyan-600",
-    hoursPerWeek: 4,
     appliesToAllMajors: false,
     majorCodes: ["MIPA"],
     teacherIdentifiers: ["guru.deni"],
@@ -274,7 +268,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Biologi",
     category: "SCIENCE" as const,
     color: "bg-lime-600",
-    hoursPerWeek: 4,
     appliesToAllMajors: false,
     majorCodes: ["MIPA"],
     teacherIdentifiers: ["guru.ratih"],
@@ -284,7 +277,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Kimia",
     category: "SCIENCE" as const,
     color: "bg-violet-600",
-    hoursPerWeek: 4,
     appliesToAllMajors: false,
     majorCodes: ["MIPA"],
     teacherIdentifiers: ["guru.nanda"],
@@ -294,7 +286,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Sejarah Indonesia",
     category: "SOCIAL" as const,
     color: "bg-orange-600",
-    hoursPerWeek: 3,
     appliesToAllMajors: false,
     majorCodes: ["IPS"],
     teacherIdentifiers: ["guru.rina"],
@@ -304,7 +295,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Ekonomi",
     category: "SOCIAL" as const,
     color: "bg-yellow-600",
-    hoursPerWeek: 4,
     appliesToAllMajors: false,
     majorCodes: ["IPS"],
     teacherIdentifiers: ["guru.fitri"],
@@ -314,7 +304,6 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Geografi",
     category: "SOCIAL" as const,
     color: "bg-teal-600",
-    hoursPerWeek: 4,
     appliesToAllMajors: false,
     majorCodes: ["IPS"],
     teacherIdentifiers: ["guru.bagas"],
@@ -324,376 +313,389 @@ const SUBJECTS: readonly DemoSubject[] = [
     name: "Sosiologi",
     category: "SOCIAL" as const,
     color: "bg-fuchsia-600",
-    hoursPerWeek: 3,
     appliesToAllMajors: false,
     majorCodes: ["IPS"],
     teacherIdentifiers: ["guru.mira"],
   },
 ] as const;
 
-const CLASSES = [
-  {
-    key: "xmipa1",
-    name: "X MIPA 1",
-    grade: 10,
-    major: "MIPA",
-    section: "1",
-    room: "Gedung A - 201",
-    homeroomTeacherIdentifier: "guru.ratih",
-  },
-  {
-    key: "xips1",
-    name: "X IPS 1",
-    grade: 10,
-    major: "IPS",
-    section: "1",
-    room: "Gedung A - 205",
-    homeroomTeacherIdentifier: "guru.rina",
-  },
-  {
-    key: "ximipa1",
-    name: "XI MIPA 1",
-    grade: 11,
-    major: "MIPA",
-    section: "1",
-    room: "Gedung B - 302",
-    homeroomTeacherIdentifier: "guru.deni",
-  },
-  {
-    key: "xiips1",
-    name: "XI IPS 1",
-    grade: 11,
-    major: "IPS",
-    section: "1",
-    room: "Gedung B - 306",
-    homeroomTeacherIdentifier: "guru.bagas",
-  },
-] as const;
+type Major = "MIPA" | "IPS";
+type Grade = 10 | 11 | 12;
 
-const CLASS_ROSTERS = {
+const CLASSES: readonly {
+  key: string;
+  name: string;
+  grade: Grade;
+  major: Major;
+  room: string;
+  homeroom: string;
+}[] = [
+  { key: "xmipa1", name: "X MIPA 1", grade: 10, major: "MIPA", room: "Gedung A - 201", homeroom: "guru.ratih" },
+  { key: "xips1", name: "X IPS 1", grade: 10, major: "IPS", room: "Gedung A - 205", homeroom: "guru.rina" },
+  { key: "ximipa1", name: "XI MIPA 1", grade: 11, major: "MIPA", room: "Gedung B - 302", homeroom: "guru.deni" },
+  { key: "xiips1", name: "XI IPS 1", grade: 11, major: "IPS", room: "Gedung B - 306", homeroom: "guru.bagas" },
+  { key: "xiimipa1", name: "XII MIPA 1", grade: 12, major: "MIPA", room: "Gedung C - 401", homeroom: "guru.nanda" },
+  { key: "xiiips1", name: "XII IPS 1", grade: 12, major: "IPS", room: "Gedung C - 405", homeroom: "guru.mira" },
+];
+
+const CLASS_SIZE = 12;
+
+type Gender = "FEMALE" | "MALE";
+/** The students the demo accounts and its documentation mention by name. */
+const NAMED_STUDENTS: Record<string, readonly [string, string, Gender][]> = {
   xmipa1: [
-    { studentName: "Alya Safitri", parentName: "Budi Safitri" },
-    { studentName: "Fikri Maulana", parentName: "Rina Maulana" },
-    { studentName: "Nadira Putri", parentName: "Dedi Putra" },
-    { studentName: "Rafi Hidayat", parentName: "Maya Hidayat" },
-    { studentName: "Salma Khairunnisa", parentName: "Rizal Khairuddin" },
-    { studentName: "Tegar Ramadhan", parentName: "Santi Ramadhan" },
+    ["Alya Safitri", "Budi Safitri", "FEMALE"],
+    ["Fikri Maulana", "Rina Maulana", "MALE"],
+    ["Nadira Putri", "Dedi Putra", "FEMALE"],
+    ["Rafi Hidayat", "Maya Hidayat", "MALE"],
+    ["Salma Khairunnisa", "Rizal Khairuddin", "FEMALE"],
+    ["Tegar Ramadhan", "Santi Ramadhan", "MALE"],
   ],
   xips1: [
-    { studentName: "Citra Lestari", parentName: "Joko Lestari" },
-    { studentName: "Dava Prakoso", parentName: "Murni Prakoso" },
-    { studentName: "Intan Permata", parentName: "Heri Permata" },
-    { studentName: "Kevin Saputra", parentName: "Lina Saputra" },
-    { studentName: "Nabila Zahra", parentName: "Arif Zahra" },
-    { studentName: "Reza Firmansyah", parentName: "Tuti Firmansyah" },
+    ["Citra Lestari", "Joko Lestari", "FEMALE"],
+    ["Dava Prakoso", "Murni Prakoso", "MALE"],
+    ["Intan Permata", "Heri Permata", "FEMALE"],
+    ["Kevin Saputra", "Lina Saputra", "MALE"],
+    ["Nabila Zahra", "Arif Zahra", "FEMALE"],
+    ["Reza Firmansyah", "Tuti Firmansyah", "MALE"],
   ],
   ximipa1: [
-    { studentName: "Anindya Larasati", parentName: "Rudy Larasati" },
-    { studentName: "Farrel Akbar", parentName: "Nina Akbar" },
-    { studentName: "Ghea Maharani", parentName: "Agus Maharana" },
-    { studentName: "Mikail Fadhil", parentName: "Dewi Fadhilah" },
-    { studentName: "Putri Azzahra", parentName: "Slamet Azzam" },
-    { studentName: "Zidan Pratama", parentName: "Meli Pratama" },
+    ["Anindya Larasati", "Rudy Larasati", "FEMALE"],
+    ["Farrel Akbar", "Nina Akbar", "MALE"],
+    ["Ghea Maharani", "Agus Maharana", "FEMALE"],
+    ["Mikail Fadhil", "Dewi Fadhilah", "MALE"],
+    ["Putri Azzahra", "Slamet Azzam", "FEMALE"],
+    ["Zidan Pratama", "Meli Pratama", "MALE"],
   ],
   xiips1: [
-    { studentName: "Bintang Salsabila", parentName: "Hari Salsabila" },
-    { studentName: "Dinda Amalia", parentName: "Roni Amalia" },
-    { studentName: "Luthfi Alfarizi", parentName: "Indah Alfarizi" },
-    { studentName: "Rara Puspaningrum", parentName: "Yanto Puspa" },
-    { studentName: "Syifa Aulia", parentName: "Nur Auliawan" },
-    { studentName: "Vino Pranata", parentName: "Rika Pranata" },
+    ["Bintang Salsabila", "Hari Salsabila", "FEMALE"],
+    ["Dinda Amalia", "Roni Amalia", "FEMALE"],
+    ["Luthfi Alfarizi", "Indah Alfarizi", "MALE"],
+    ["Rara Puspaningrum", "Yanto Puspa", "FEMALE"],
+    ["Syifa Aulia", "Nur Auliawan", "FEMALE"],
+    ["Vino Pranata", "Rika Pranata", "MALE"],
   ],
-} as const;
-
-const MIPA_SCHEDULE = {
-  MON: ["BIND", "MTKW", "BING", "FIS", "BIO", "INFO", "KIM", "PPKN"],
-  TUE: ["MTKW", "BIND", "BIO", "KIM", "BING", "INFO", "FIS", "PPKN"],
-  WED: ["FIS", "MTKW", "BIND", "INFO", "BIO", "BING", "KIM", "PPKN"],
-  THU: ["BING", "BIND", "MTKW", "KIM", "FIS", "BIO", "INFO", "PPKN"],
-  FRI: ["PPKN", "BIND", "BIO", "MTKW", "BING", "FIS", "INFO", "KIM"],
-} as const;
-
-const IPS_SCHEDULE = {
-  MON: ["BIND", "MTKW", "BING", "SEJ", "EKO", "GEO", "SOS", "PPKN"],
-  TUE: ["MTKW", "BIND", "EKO", "GEO", "BING", "INFO", "SEJ", "PPKN"],
-  WED: ["SEJ", "MTKW", "BIND", "INFO", "SOS", "BING", "EKO", "PPKN"],
-  THU: ["BING", "BIND", "MTKW", "GEO", "SEJ", "SOS", "INFO", "PPKN"],
-  FRI: ["PPKN", "BIND", "EKO", "MTKW", "BING", "SEJ", "INFO", "GEO"],
-} as const;
-
-const CORE_ASSIGNMENTS = [
-  {
-    title: "Refleksi Literasi Pekan Ini",
-    subjectCode: "BIND",
-    kind: "HOMEWORK" as const,
-    gradeComponent: "HOMEWORK" as const,
-    deliveryType: "ESSAY" as const,
-    allowLateSubmission: true,
-    dueDate: new Date("2026-05-07T08:00:00.000Z"),
-  },
-  {
-    title: "Latihan Numerasi Bab 4",
-    subjectCode: "MTKW",
-    kind: "QUIZ" as const,
-    gradeComponent: "QUIZ" as const,
-    deliveryType: "MCQ" as const,
-    allowLateSubmission: false,
-    dueDate: new Date("2026-05-09T03:00:00.000Z"),
-  },
-] as const;
-
-const SPECIAL_ASSIGNMENTS = {
-  MIPA: [
-    {
-      title: "Laporan Praktikum Difusi",
-      subjectCode: "BIO",
-      kind: "PROJECT" as const,
-      gradeComponent: "PRACTICAL" as const,
-      deliveryType: "FILE" as const,
-      allowLateSubmission: true,
-      dueDate: new Date("2026-05-12T06:00:00.000Z"),
-    },
-    {
-      title: "Analisis Gerak Lurus",
-      subjectCode: "FIS",
-      kind: "HOMEWORK" as const,
-      gradeComponent: "HOMEWORK" as const,
-      deliveryType: "ESSAY" as const,
-      allowLateSubmission: false,
-      dueDate: new Date("2026-05-14T03:00:00.000Z"),
-    },
-  ],
-  IPS: [
-    {
-      title: "Observasi Pasar Tradisional",
-      subjectCode: "EKO",
-      kind: "PROJECT" as const,
-      gradeComponent: "PRACTICAL" as const,
-      deliveryType: "FILE" as const,
-      allowLateSubmission: true,
-      dueDate: new Date("2026-05-12T06:00:00.000Z"),
-    },
-    {
-      title: "Esai Dinamika Sosial Remaja",
-      subjectCode: "SOS",
-      kind: "HOMEWORK" as const,
-      gradeComponent: "HOMEWORK" as const,
-      deliveryType: "ESSAY" as const,
-      allowLateSubmission: false,
-      dueDate: new Date("2026-05-14T03:00:00.000Z"),
-    },
-  ],
-} as const;
-
-const NOTIFICATION_SEED = [
-  {
-    recipientIdentifier: "admin.sekolah",
-    triggeredByIdentifier: "admin.kurikulum",
-    type: "SYSTEM" as const,
-    title: "Ringkasan Kesiapan Semester",
-    message: "Seluruh kelas aktif, jadwal terbit, dan 24 akun siswa siap digunakan untuk demo.",
-  },
-  {
-    recipientIdentifier: "guru.ratih",
-    triggeredByIdentifier: "admin.kurikulum",
-    type: "ASSIGNMENT_NEW" as const,
-    title: "Tugas baru untuk X MIPA 1",
-    message: "Laporan Praktikum Difusi sudah dipublikasikan untuk X MIPA 1 dan XI MIPA 1.",
-  },
-  {
-    recipientIdentifier: "siswa.xmipa1.01",
-    triggeredByIdentifier: "guru.ratih",
-    type: "ASSIGNMENT_DEADLINE" as const,
-    title: "Batas pengumpulan besok",
-    message: "Jangan lupa unggah laporan praktikum Biologi sebelum Kamis pukul 13.00 WIB.",
-  },
-  {
-    recipientIdentifier: "ortu.xmipa1.01",
-    triggeredByIdentifier: "guru.ratih",
-    type: "ATTENDANCE_ALERT" as const,
-    title: "Kehadiran anak perlu perhatian",
-    message: "Alya Safitri tercatat terlambat hadir pada sesi pertama hari Senin.",
-  },
-] as const;
-
-const splitName = (name: string) => {
-  const parts = name.trim().split(/\s+/);
-  return {
-    firstName: parts[0] ?? name,
-    lastName: parts.slice(1).join(" ") || null,
-  };
 };
+
+/** Double lessons a week. A class has 22: four a day, three on Friday and Saturday. */
+const LESSONS_A_WEEK: Record<string, number> = {
+  BIND: 3, BING: 3, MTKW: 3, INFO: 2, PPKN: 2,
+  FIS: 3, BIO: 3, KIM: 3,
+  SEJ: 2, EKO: 3, GEO: 2, SOS: 2,
+};
+const DAYS = ["MON", "TUE", "WED", "THU", "FRI", "SAT"] as const;
+const BLOCKS = [
+  { startTime: "07:00", endTime: "08:30" },
+  { startTime: "08:30", endTime: "10:00" },
+  { startTime: "10:20", endTime: "11:50" },
+  { startTime: "12:30", endTime: "14:00" },
+] as const;
+const SLOTS = DAYS.flatMap((_, day) =>
+  BLOCKS.slice(0, day < 4 ? 4 : 3).map((__, block) => ({ day, block })),
+);
+
+/* ---- chance, the same on every run ---- */
+
+const seededRandom = (seed: number) => () => {
+  seed = (seed + 0x6d2b79f5) | 0;
+  let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
+  t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const random = seededRandom(20260713);
+const chance = (part: number) => random() < part;
+const between = (low: number, high: number) =>
+  low + Math.floor(random() * (high - low + 1));
+const pick = <T>(items: readonly T[]): T =>
+  items[Math.floor(random() * items.length)];
+const newId = () => `c${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+
+/* ---- dates ----
+   A day is stored as midnight UTC, the way the attendance page saves it.
+   Everything is counted from today, so the school is always mid-semester. */
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = new Date();
+const TODAY = new Date(
+  `${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(NOW)}T00:00:00.000Z`,
+);
+const plus = (day: Date, days: number) => new Date(day.getTime() + days * DAY);
+/** A time on that day in Jakarta. */
+const at = (day: Date, time: string) => {
+  const [hours, minutes] = time.split(":").map(Number);
+  return new Date(day.getTime() + ((hours - 7) * 60 + minutes) * 60_000);
+};
+const key = (day: Date) => day.toISOString().slice(0, 10);
+const daysAgo = (days: number, time = "09:00") => at(plus(TODAY, -days), time);
+/** Nothing in the past may be dated after this moment. */
+const past = (date: Date) =>
+  date > NOW ? new Date(NOW.getTime() - 5 * 60_000) : date;
+
+const MONDAY = plus(TODAY, -((TODAY.getUTCDay() + 6) % 7));
+
+const semesterName = (start: Date) => {
+  const year = start.getUTCFullYear();
+  const month = start.getUTCMonth();
+  return month >= 5 && month <= 10
+    ? { year: `${year}/${year + 1}`, semester: "ODD" as const }
+    : month === 11
+      ? { year: `${year}/${year + 1}`, semester: "EVEN" as const }
+      : { year: `${year - 1}/${year}`, semester: "EVEN" as const };
+};
+const CURRENT = {
+  start: plus(MONDAY, -23 * 7),
+  end: plus(MONDAY, 3 * 7 + 5),
+  midterm: 10,
+  isActive: true,
+};
+const PREVIOUS = {
+  start: plus(CURRENT.start, -27 * 7),
+  end: plus(CURRENT.start, -23),
+  midterm: 9,
+  isActive: false,
+};
+
+const HOLIDAYS: Record<string, string> = {
+  "2026-01-01": "Tahun Baru 2026",
+  "2026-01-16": "Isra Mikraj",
+  "2026-02-17": "Tahun Baru Imlek",
+  "2026-03-19": "Hari Suci Nyepi",
+  "2026-04-03": "Wafat Yesus Kristus",
+  "2026-05-01": "Hari Buruh",
+  "2026-05-14": "Kenaikan Yesus Kristus",
+  "2026-05-27": "Idul Adha",
+  "2026-06-01": "Hari Lahir Pancasila",
+  "2026-06-16": "Tahun Baru Islam",
+  "2026-08-17": "Hari Kemerdekaan",
+  "2026-08-25": "Maulid Nabi Muhammad",
+  "2026-12-25": "Hari Raya Natal",
+  "2027-01-01": "Tahun Baru 2027",
+};
+const EID_BREAK = { from: "2026-03-20", to: "2026-03-28" };
+const isSchoolDay = (day: Date) =>
+  day.getUTCDay() !== 0 &&
+  !HOLIDAYS[key(day)] &&
+  !(key(day) >= EID_BREAK.from && key(day) <= EID_BREAK.to);
+const nextSchoolDay = (day: Date) => {
+  while (!isSchoolDay(day)) day = plus(day, 1);
+  return day;
+};
+
+/* ---- the timetable ---- */
+
+const subjectsOf = (major: Major) =>
+  SUBJECTS.filter(
+    (subject) => subject.appliesToAllMajors || subject.majorCodes?.includes(major),
+  );
+
+/**
+ * Fills each class's week so that no teacher is in two rooms at once and no
+ * class has a subject twice in a day. Starts at random and keeps swapping.
+ */
+const buildTimetable = () => {
+  const weeks = CLASSES.map((classroom) =>
+    subjectsOf(classroom.major)
+      .flatMap((subject) => Array<string>(LESSONS_A_WEEK[subject.code]).fill(subject.code))
+      .sort(() => random() - 0.5),
+  );
+  const cost = () => {
+    let total = 0;
+    SLOTS.forEach((_, slot) => {
+      const taught = weeks.map((week) => week[slot]);
+      total += 10 * (taught.length - new Set(taught).size);
+    });
+    for (const week of weeks) {
+      DAYS.forEach((_, day) => {
+        const taught = week.filter((__, slot) => SLOTS[slot].day === day);
+        total += 3 * (taught.length - new Set(taught).size);
+      });
+    }
+    // The teacher in the public demo should have something to show every day.
+    DAYS.forEach((_, day) => {
+      const teaches = weeks.some((week) =>
+        week.some((code, slot) => code === "FIS" && SLOTS[slot].day === day),
+      );
+      if (!teaches) total += 5;
+    });
+    return total;
+  };
+
+  let current = cost();
+  for (let heat = 6; current > 0 && heat > 0.02; heat *= 0.9999) {
+    const week = pick(weeks);
+    const a = between(0, SLOTS.length - 1);
+    const b = between(0, SLOTS.length - 1);
+    [week[a], week[b]] = [week[b], week[a]];
+    const next = cost();
+    if (next <= current || random() < Math.exp((current - next) / heat)) {
+      current = next;
+    } else {
+      [week[a], week[b]] = [week[b], week[a]];
+    }
+  }
+  if (current > 0) throw new Error("Jadwal bentrok, coba angka acak lain.");
+  return weeks;
+};
+
+/* ---- database ---- */
 
 const truncateTables = async () => {
   const tables = [
-    "AttendanceRecord",
-    "TeacherAttendance",
-    "AttendanceSession",
-    "AssignmentSubmission",
-    "AssignmentQuestion",
-    "AssignmentClass",
-    "Assignment",
-    "MaterialAttachment",
-    "UploadScanJob",
-    "UploadIntent",
-    "Material",
-    "ForumReply",
-    "ForumThread",
-    "Note",
-    "CalendarEventClass",
-    "CalendarEvent",
-    "ClassSchedule",
-    "GradeWeight",
-    "SubjectTeacher",
-    "SubjectClass",
-    "SubjectMajor",
-    "Subject",
-    "StudentClassEnrollment",
-    "StudentProfile",
-    "TeacherProfile",
-    "ParentProfile",
-    "ParentStudent",
-    "Class",
-    "ReportCardSnapshot",
-    "AcademicYear",
-    "MajorTeacher",
-    "Major",
-    "ScheduleTemplate",
-    "Notification",
-    "NotificationPreference",
-    "ParentInvite",
-    "QuestionPackageItem",
-    "QuestionPackage",
-    "Question",
-    "PasswordResetToken",
-    "AuthCredential",
-    "AuditLog",
-    "SystemHeartbeat",
-    "DemoInstance",
-    "User",
+    "AttendanceRecord", "TeacherAttendance", "AttendanceSession",
+    "AssignmentSubmission", "AssignmentQuestion", "AssignmentClass", "Assignment",
+    "MaterialAttachment", "UploadScanJob", "UploadIntent", "Material",
+    "ForumReply", "ForumThread", "Note", "CalendarEventClass", "CalendarEvent",
+    "ClassSchedule", "GradeWeight", "SubjectTeacher", "SubjectClass",
+    "SubjectMajor", "Subject", "StudentClassEnrollment", "StudentProfile",
+    "TeacherProfile", "ParentProfile", "ParentStudent", "Class",
+    "ReportCardSnapshot", "AcademicYear", "MajorTeacher", "Major",
+    "ScheduleTemplate", "Notification", "NotificationPreference", "ParentInvite",
+    "QuestionPackageItem", "QuestionPackage", "Question", "PasswordResetToken",
+    "AuthCredential", "AuditLog", "SystemHeartbeat", "DemoInstance", "User",
     "SchoolProfile",
   ];
-
-  const query = `TRUNCATE TABLE ${tables.map((table) => `"${table}"`).join(", ")} CASCADE;`;
-  await prisma.$executeRawUnsafe(query);
+  await prisma.$executeRawUnsafe(
+    `TRUNCATE TABLE ${tables.map((table) => `"${table}"`).join(", ")} CASCADE;`,
+  );
 };
 
-type CreatedAccount = {
-  identifier: string;
-  email: string | null;
-  name: string;
-  role: Role;
-  password: string;
-  className?: string;
-  linkedStudentName?: string;
+const inBatches = async <T>(rows: T[], write: (batch: T[]) => Promise<unknown>) => {
+  for (let start = 0; start < rows.length; start += 1000) {
+    await write(rows.slice(start, start + 1000));
+  }
 };
 
-const createdAccounts: CreatedAccount[] = [];
+/* ---- people ---- */
 
-const createUserWithCredential = async ({
-  identifier,
-  email,
-  name,
-  role,
-  schoolId,
-  phone,
-  address,
-  bio,
-  title,
-  classId,
-  gender,
-}: {
+type Account = {
+  id: string;
   identifier: string;
-  email: string | null;
+  email: string;
   name: string;
   role: Role;
-  schoolId: string;
+  createdAt: Date;
+  gender?: Gender;
   phone?: string;
   address?: string;
   bio?: string;
   title?: string;
-  classId?: string;
-  gender?: "MALE" | "FEMALE";
-}) => {
-  const { firstName, lastName } = splitName(name);
-  const password = DEMO_PASSWORD;
-  const hashedPassword = await hashPassword(password);
-
-  const user = await prisma.user.create({
-    data: {
-      schoolId,
-      email,
-      name,
-      firstName,
-      lastName,
-      phone: phone ?? null,
-      address: address ?? null,
-      bio: bio ?? null,
-      role,
-      onboardingCompletedAt: new Date(),
-      roleSelectedAt: new Date(),
-    },
-  });
-
-  await prisma.authCredential.create({
-    data: {
-      userId: user.id,
-      identifier,
-      passwordHash: hashedPassword.passwordHash,
-      passwordSalt: hashedPassword.passwordSalt,
-      mustChangePassword: false,
-      isDefaultPassword: false,
-    },
-  });
-
-  await prisma.notificationPreference.create({
-    data: {
-      userId: user.id,
-      emailNotifications: true,
-      assignmentReminders: true,
-      attendanceAlerts: true,
-      gradePublished: role !== Role.PARENT,
-    },
-  });
-
-  if (role === Role.TEACHER) {
-    await prisma.teacherProfile.create({
-      data: {
-        userId: user.id,
-        title: title ?? null,
-      },
-    });
-  }
-
-  if (role === Role.STUDENT) {
-    await prisma.studentProfile.create({
-      data: {
-        userId: user.id,
-        classId: classId ?? null,
-        gender: gender ?? null,
-        status: "ACTIVE",
-      },
-    });
-  }
-
-  if (role === Role.PARENT) {
-    await prisma.parentProfile.create({
-      data: {
-        userId: user.id,
-      },
-    });
-  }
-
-  return { ...user, identifier, password };
+};
+type Student = Account & {
+  parent: Account;
+  /** Which class they are in now; null once they have graduated. */
+  classKey: string | null;
+  /** How well they do, around which their marks fall. */
+  level: number;
+  /** How often they are in class. */
+  presence: number;
 };
 
-const buildDemoCredentialsMarkdown = () => {
-  const admins = createdAccounts.filter((account) => account.role === Role.ADMIN);
-  const teachers = createdAccounts.filter((account) => account.role === Role.TEACHER);
-  const students = createdAccounts.filter((account) => account.role === Role.STUDENT);
-  const parents = createdAccounts.filter((account) => account.role === Role.PARENT);
+const firstNames = {
+  FEMALE: [...FIRST_NAMES.FEMALE],
+  MALE: [...FIRST_NAMES.MALE],
+};
 
-  const lines = [
+const makeStudents = (
+  group: string,
+  classKey: string | null,
+  createdAt: Date,
+): Student[] =>
+  Array.from({ length: CLASS_SIZE }, (_, index) => {
+    const number = String(index + 1).padStart(2, "0");
+    const known = NAMED_STUDENTS[group]?.[index];
+    const gender: Gender = known?.[2] ?? (index % 2 ? "MALE" : "FEMALE");
+    const lastName = pick(LAST_NAMES);
+    const name = known?.[0] ?? `${firstNames[gender].shift()} ${lastName}`;
+    const isPublicStudent = group === "xmipa1" && index === 0;
+    const account = (prefix: string, role: Role, who: string): Account => ({
+      id: newId(),
+      identifier: `${prefix}.${group}.${number}`,
+      email: `${prefix}.${group}.${number}@demo.schoolio.id`,
+      name: who,
+      role,
+      createdAt: new Date(createdAt.getTime() + index * 60_000),
+      address: pick(["Depok", "Mlati", "Gamping", "Ngaglik", "Kalasan", "Godean", "Kasihan"]) + ", DI Yogyakarta",
+    });
+    return {
+      ...account("siswa", Role.STUDENT, name),
+      gender,
+      parent: {
+        ...account("ortu", Role.PARENT, known?.[1] ?? `${pick(PARENT_NAMES)} ${lastName}`),
+        phone: `0813-${between(1000, 9999)}-${between(1000, 9999)}`,
+      },
+      classKey,
+      level: isPublicStudent ? 86 : between(70, 93),
+      presence: isPublicStudent ? 0.985 : 0.93 + random() * 0.06,
+    };
+  });
+
+const createAccounts = async (accounts: Account[], schoolId: string) => {
+  await prisma.user.createMany({
+    data: accounts.map((account) => {
+      const [firstName, ...rest] = account.name.split(" ");
+      return {
+        id: account.id,
+        schoolId,
+        email: account.email,
+        name: account.name,
+        firstName,
+        lastName: rest.join(" ") || null,
+        role: account.role,
+        phone: account.phone ?? null,
+        address: account.address ?? null,
+        bio: account.bio ?? null,
+        createdAt: account.createdAt,
+        onboardingCompletedAt: account.createdAt,
+        roleSelectedAt: account.createdAt,
+      };
+    }),
+  });
+  await prisma.authCredential.createMany({
+    data: await Promise.all(
+      accounts.map(async (account) => ({
+        userId: account.id,
+        identifier: account.identifier,
+        ...(await hashPassword(DEMO_PASSWORD)),
+        createdAt: account.createdAt,
+      })),
+    ),
+  });
+  await prisma.notificationPreference.createMany({
+    data: accounts.map((account) => ({ userId: account.id })),
+  });
+};
+
+/* ---- the printed list of accounts ---- */
+
+const buildDemoCredentialsMarkdown = (
+  staff: Account[],
+  students: Student[],
+  semester: string,
+) => {
+  const row = (...cells: string[]) => `| ${cells.join(" | ")} |`;
+  const code = (value: string) => `\`${value}\``;
+  const table = (heads: string[], rows: string[]) => [
+    row(...heads),
+    `|${heads.map(() => "---").join("|")}|`,
+    ...rows,
+    "",
+  ];
+  const people = (accounts: Account[]) =>
+    table(
+      ["Nama", "Identifier", "Email", "Password"],
+      accounts.map((account) =>
+        row(account.name, code(account.identifier), account.email, code(DEMO_PASSWORD)),
+      ),
+    );
+  const families = (group: Student[]) =>
+    table(
+      ["Siswa", "Identifier Siswa", "Orang Tua", "Identifier Ortu", "Password"],
+      group.map((student) =>
+        row(student.name, code(student.identifier), student.parent.name, code(student.parent.identifier), code(DEMO_PASSWORD)),
+      ),
+    );
+
+  return [
     "# Demo Credentials",
     "",
     `Dokumen ini dibuat untuk dataset seed demo **${SCHOOL.name}**.`,
@@ -701,791 +703,888 @@ const buildDemoCredentialsMarkdown = () => {
     "## Ringkasan",
     "",
     `- Sekolah: **${SCHOOL.name}**`,
-    `- Kode sekolah: \`${SCHOOL.schoolCode}\``,
-    `- Semester aktif: **2025/2026 - Genap**`,
-    `- Password semua akun demo: \`${DEMO_PASSWORD}\``,
+    `- Kode sekolah: ${code(SCHOOL.schoolCode)}`,
+    `- Semester aktif: **${semester}**`,
+    `- Password semua akun demo: ${code(DEMO_PASSWORD)}`,
     "- Semua identifier login menggunakan huruf kecil.",
     "",
     "## Peran Demo Publik",
     "",
-    "| Peran | Nama | Identifier | Email | Password |",
-    "|---|---|---|---|---|",
-    ...DEMO_CATALOG.publicRoles.map(
-      (account) =>
-        `| ${account.label} | ${account.name} | \`${account.identifier}\` | ${account.email} | \`${DEMO_PASSWORD}\` |`
+    ...table(
+      ["Peran", "Nama", "Identifier", "Email", "Password"],
+      DEMO_CATALOG.publicRoles.map((account) =>
+        row(account.label, account.name, code(account.identifier), account.email, code(DEMO_PASSWORD)),
+      ),
     ),
-    "",
-    "## Akun Utama",
-    "",
-    "| Role | Nama | Identifier | Email | Password |",
-    "|---|---|---|---|---|",
-    ...[...admins, ...teachers.slice(0, 4), ...students.slice(0, 2), ...parents.slice(0, 2)].map(
-      (account) =>
-        `| ${account.role} | ${account.name} | \`${account.identifier}\` | ${account.email ?? "-"} | \`${account.password}\` |`
-    ),
-    "",
     "## Admin",
     "",
-    "| Nama | Identifier | Email | Password |",
-    "|---|---|---|---|",
-    ...admins.map(
-      (account) =>
-        `| ${account.name} | \`${account.identifier}\` | ${account.email ?? "-"} | \`${account.password}\` |`
-    ),
-    "",
+    ...people(staff.filter((account) => account.role === Role.ADMIN)),
     "## Guru",
     "",
-    "| Nama | Identifier | Email | Password |",
-    "|---|---|---|---|",
-    ...teachers.map(
-      (account) =>
-        `| ${account.name} | \`${account.identifier}\` | ${account.email ?? "-"} | \`${account.password}\` |`
-    ),
-    "",
+    ...people(staff.filter((account) => account.role === Role.TEACHER)),
     "## Siswa dan Orang Tua",
     "",
-  ];
-
-  for (const classroom of CLASSES) {
-    const classStudents = students.filter((account) => account.className === classroom.name);
-    const classParents = parents.filter((account) => account.className === classroom.name);
-
-    lines.push(`### ${classroom.name}`);
-    lines.push("");
-    lines.push("| Siswa | Identifier Siswa | Orang Tua | Identifier Ortu | Password |");
-    lines.push("|---|---|---|---|---|");
-
-    for (let index = 0; index < classStudents.length; index += 1) {
-      const student = classStudents[index];
-      const parent = classParents[index];
-      lines.push(
-        `| ${student?.name ?? "-"} | \`${student?.identifier ?? "-"}\` | ${parent?.name ?? "-"} | \`${parent?.identifier ?? "-"}\` | \`${DEMO_PASSWORD}\` |`
-      );
-    }
-
-    lines.push("");
-  }
-
-  lines.push("## Catatan Demo");
-  lines.push("");
-  lines.push("- Akun siswa dan orang tua sudah saling terhubung.");
-  lines.push("- Semua akun sudah melewati onboarding dan siap login.");
-  lines.push("- Dataset berisi jadwal kelas, tugas, materi, forum, absensi, notifikasi, dan contoh rapor.");
-  lines.push("");
-
-  return `${lines.join("\n")}\n`;
+    ...CLASSES.flatMap((classroom) => [
+      `### ${classroom.name}`,
+      "",
+      ...families(students.filter((student) => student.classKey === classroom.key)),
+    ]),
+    "### Lulus tahun lalu",
+    "",
+    ...families(students.filter((student) => !student.classKey)),
+    "## Catatan Demo",
+    "",
+    "- Akun siswa dan orang tua sudah saling terhubung.",
+    "- Semua akun sudah melewati onboarding dan siap login.",
+    "- Isinya sekitar satu tahun kegiatan sekolah, dihitung mundur dari hari seed dijalankan.",
+    "",
+  ].join("\n");
 };
+
+/* ---- the school ---- */
 
 async function main() {
   await truncateTables();
 
   const school = await prisma.schoolProfile.create({
-    data: SCHOOL,
+    data: { ...SCHOOL, createdAt: plus(PREVIOUS.start, -21) },
   });
 
-  const academicYears = await Promise.all(
-    ACADEMIC_YEARS.map((academicYear) =>
-      prisma.academicYear.create({
-        data: {
-          schoolId: school.id,
-          ...academicYear,
-        },
-      })
-    )
+  const semesters = [
+    { ...PREVIOUS, ...semesterName(PREVIOUS.start), id: newId() },
+    { ...CURRENT, ...semesterName(CURRENT.start), id: newId() },
+  ];
+  const [previous, current] = semesters;
+  await prisma.academicYear.createMany({
+    data: semesters.map((item) => ({
+      id: item.id,
+      schoolId: school.id,
+      year: item.year,
+      semester: item.semester,
+      startDate: item.start,
+      endDate: item.end,
+      isActive: item.isActive,
+      createdAt: plus(item.start, -14),
+    })),
+  });
+  await prisma.scheduleTemplate.createMany({
+    data: SCHEDULE_TEMPLATES.map((slot) => ({ schoolId: school.id, ...slot })),
+  });
+
+  const majors = MAJORS.map((major) => ({ ...major, id: newId(), schoolId: school.id }));
+  await prisma.major.createMany({ data: majors });
+  const majorId = (code: string) => majors.find((major) => major.code === code)!.id;
+
+  /* people */
+  const staff: Account[] = STAFF.map((person, index) => ({
+    ...person,
+    id: newId(),
+    createdAt: at(plus(PREVIOUS.start, -14), `09:${String(index).padStart(2, "0")}`),
+  }));
+  const staffId = (identifier: string) =>
+    staff.find((person) => person.identifier === identifier)!.id;
+  const teachers = staff.filter((person) => person.role === Role.TEACHER);
+  const adminId = staffId("admin.kurikulum");
+  const teacherOf = new Map(
+    SUBJECTS.map((subject) => [subject.code, staffId(subject.teacherIdentifiers[0])]),
   );
 
-  const activeAcademicYear = academicYears.find((item) => item.isActive);
-  const archivedAcademicYear = academicYears.find((item) => !item.isActive);
-  if (!activeAcademicYear || !archivedAcademicYear) {
-    throw new Error("Academic year demo tidak lengkap.");
-  }
+  const joinedLastYear = at(plus(PREVIOUS.start, -7), "10:00");
+  const joinedThisYear = at(plus(CURRENT.start, -10), "10:00");
+  const students = [
+    ...CLASSES.flatMap((classroom) =>
+      makeStudents(
+        classroom.key,
+        classroom.key,
+        classroom.grade === 10 ? joinedThisYear : joinedLastYear,
+      ),
+    ),
+    ...makeStudents("alumnimipa", null, joinedLastYear),
+    ...makeStudents("alumniips", null, joinedLastYear),
+  ];
+  await createAccounts(
+    [...staff, ...students, ...students.map((student) => student.parent)],
+    school.id,
+  );
+  await prisma.teacherProfile.createMany({
+    data: teachers.map((teacher) => ({ userId: teacher.id, title: teacher.title })),
+  });
+  await prisma.parentProfile.createMany({
+    data: students.map((student) => ({ userId: student.parent.id })),
+  });
+  await prisma.parentStudent.createMany({
+    data: students.map((student) => ({ parentId: student.parent.id, studentId: student.id })),
+  });
 
-  await prisma.scheduleTemplate.createMany({
-    data: SCHEDULE_TEMPLATES.map((slot) => ({
+  /* classes: this year's, and last year's with everyone one grade lower */
+  const rosterNow = (classKey: string) =>
+    students.filter((student) => student.classKey === classKey);
+  const oneGradeUp = (grade: Grade, major: Major) =>
+    grade === 12
+      ? students.filter((student) =>
+          student.identifier.includes(major === "MIPA" ? ".alumnimipa." : ".alumniips."),
+        )
+      : rosterNow(
+          CLASSES.find((item) => item.grade === grade + 1 && item.major === major)!.key,
+        );
+  const classes = semesters.flatMap((semester) =>
+    CLASSES.map((classroom) => ({
+      ...classroom,
+      id: newId(),
+      semester,
+      roster: semester.isActive
+        ? rosterNow(classroom.key)
+        : oneGradeUp(classroom.grade, classroom.major),
+    })),
+  );
+  await prisma.class.createMany({
+    data: classes.map(({ id, name, grade, major, homeroom, semester, roster }) => {
+      const maleCount = roster.filter((student) => student.gender === "MALE").length;
+      return {
+        id, name, grade, major,
+        schoolId: school.id,
+        section: "1",
+        academicYearId: semester.id,
+        homeroomTeacherId: staffId(homeroom),
+        studentCount: roster.length,
+        maleCount,
+        femaleCount: roster.length - maleCount,
+        createdAt: plus(semester.start, -12),
+      };
+    }),
+  });
+  await prisma.studentProfile.createMany({
+    data: students.map((student) => ({
+      userId: student.id,
+      gender: student.gender,
+      classId: student.classKey
+        ? classes.find((item) => item.semester === current && item.key === student.classKey)!.id
+        : null,
+      status: student.classKey ? ("ACTIVE" as const) : ("GRADUATED" as const),
+      createdAt: student.createdAt,
+    })),
+  });
+  await prisma.studentClassEnrollment.createMany({
+    data: classes.flatMap(({ id, semester, roster }) =>
+      roster.map((student) => ({
+        studentId: student.id,
+        classId: id,
+        academicYearId: semester.id,
+        startedAt: semester.start,
+        endedAt: semester.isActive ? null : semester.end,
+      })),
+    ),
+  });
+
+  /* subjects and the question bank */
+  const subjects = SUBJECTS.map((subject) => ({
+    ...subject,
+    id: newId(),
+    packageId: newId(),
+    questions: {
+      MCQ: CONTENT[subject.code].mcq.map(() => newId()),
+      ESSAY: [newId()],
+      FILE: [] as string[],
+    },
+  }));
+  const subjectOf = (code: string) => subjects.find((subject) => subject.code === code)!;
+  await prisma.subject.createMany({
+    data: subjects.map((subject) => ({
+      id: subject.id,
       schoolId: school.id,
-      ...slot,
+      name: subject.name,
+      code: subject.code,
+      category: subject.category,
+      description: `${CONTENT[subject.code].topics[10][0]} sampai ${CONTENT[subject.code].topics[12][7]}.`,
+      color: subject.color,
+      hoursPerWeek: LESSONS_A_WEEK[subject.code] * 2,
+      appliesToAllMajors: subject.appliesToAllMajors,
+    })),
+  });
+  await prisma.subjectTeacher.createMany({
+    data: subjects.map((subject) => ({ subjectId: subject.id, teacherId: teacherOf.get(subject.code)! })),
+  });
+  const majorLinks = subjects.flatMap((subject) =>
+    (subject.majorCodes ?? []).map((code) => ({ subject, majorId: majorId(code) })),
+  );
+  await prisma.subjectMajor.createMany({
+    data: majorLinks.map((link) => ({ subjectId: link.subject.id, majorId: link.majorId })),
+  });
+  await prisma.majorTeacher.createMany({
+    data: majorLinks.map((link) => ({ majorId: link.majorId, teacherId: teacherOf.get(link.subject.code)! })),
+  });
+  const taught = classes.flatMap((classroom) =>
+    subjectsOf(classroom.major).map((subject) => ({ classroom, subject: subjectOf(subject.code) })),
+  );
+  await prisma.subjectClass.createMany({
+    data: taught.map(({ classroom, subject }) => ({ classId: classroom.id, subjectId: subject.id })),
+  });
+  const weightsOf = (category: string) =>
+    category === "SCIENCE"
+      ? { homeworkWeight: 20, quizWeight: 25, examWeight: 30, practicalWeight: 25 }
+      : { homeworkWeight: 30, quizWeight: 25, examWeight: 30, practicalWeight: 15 };
+  await prisma.gradeWeight.createMany({
+    data: taught.map(({ classroom, subject }) => ({
+      classId: classroom.id,
+      subjectId: subject.id,
+      semester: classroom.semester.semester,
+      ...weightsOf(subject.category),
+    })),
+  });
+  await prisma.question.createMany({
+    data: subjects.flatMap((subject, order) => {
+      const { mcq, essay } = CONTENT[subject.code];
+      const createdAt = daysAgo(150 - order * 9);
+      return [
+        ...mcq.map((question, index) => ({
+          id: subject.questions.MCQ[index],
+          type: "MCQ" as const,
+          subjectId: subject.id,
+          topic: question.topic,
+          difficulty: index ? ("EASY" as const) : ("MEDIUM" as const),
+          text: question.text,
+          options: [...question.options],
+          correctAnswers: [question.answer],
+          points: 10,
+          usageCount: between(4, 18),
+          createdAt,
+        })),
+        {
+          id: subject.questions.ESSAY[0],
+          type: "ESSAY" as const,
+          subjectId: subject.id,
+          topic: essay.topic,
+          difficulty: "MEDIUM" as const,
+          text: essay.text,
+          rubric: "Ketepatan konsep 50, contoh nyata 30, susunan tulisan 20.",
+          points: 20,
+          usageCount: between(2, 9),
+          createdAt,
+        },
+      ];
+    }),
+  });
+  await prisma.questionPackage.createMany({
+    data: subjects.map((subject, order) => ({
+      id: subject.packageId,
+      name: `Latihan Dasar ${subject.name}`,
+      description: "Dua soal pilihan ganda dan satu esai untuk pemanasan sebelum ulangan.",
+      subjectId: subject.id,
+      usageCount: between(3, 12),
+      lastUsedAt: daysAgo(between(1, 20)),
+      createdAt: daysAgo(149 - order * 9),
+    })),
+  });
+  await prisma.questionPackageItem.createMany({
+    data: subjects.flatMap((subject) =>
+      [...subject.questions.MCQ, ...subject.questions.ESSAY].map((questionId, index) => ({
+        packageId: subject.packageId, questionId, position: index + 1,
+      })),
+    ),
+  });
+
+  /* the timetable, the same in both semesters */
+  const timetable = buildTimetable();
+  const lessons = classes.flatMap((classroom) => {
+    const week = timetable[CLASSES.findIndex((item) => item.key === classroom.key)];
+    return SLOTS.map(({ day, block }, slot) => ({
+      id: newId(),
+      classroom,
+      subject: subjectOf(week[slot]),
+      teacherId: teacherOf.get(week[slot])!,
+      day,
+      block,
+      ...BLOCKS[block],
+    }));
+  });
+  await prisma.classSchedule.createMany({
+    data: lessons.map((lesson) => ({
+      id: lesson.id,
+      classId: lesson.classroom.id,
+      subjectId: lesson.subject.id,
+      teacherId: lesson.teacherId,
+      dayOfWeek: DAYS[lesson.day],
+      startTime: lesson.startTime,
+      endTime: lesson.endTime,
+      room: lesson.classroom.room,
+      color: lesson.subject.color,
+      createdAt: plus(lesson.classroom.semester.start, -8),
     })),
   });
 
-  const majorMap = new Map<string, { id: string; code: string; name: string }>();
-  for (const major of MAJORS) {
-    const createdMajor = await prisma.major.create({
-      data: {
-        schoolId: school.id,
-        ...major,
-      },
-    });
-    majorMap.set(major.code, createdMajor);
+  /* ---- attendance ----
+     Every lesson this semester, the first lesson of the day before that.
+     Someone who is ill or has leave misses the whole day. */
+  type Status = "PRESENT" | "ABSENT" | "SICK" | "PERMIT";
+  const away = new Map<string, { status: Status; note: string }>();
+  const awayKey = (student: Student, day: Date) => `${student.id} ${key(day)}`;
+  for (const student of students) {
+    for (let day = PREVIOUS.start; day <= TODAY; day = plus(day, 1)) {
+      if (!isSchoolDay(day) || !chance((1 - student.presence) * 0.55)) continue;
+      const isIll = chance(0.62);
+      const length = isIll ? between(1, 3) : 1;
+      const note = isIll
+        ? pick(["Demam, ada surat dokter.", "Sakit perut, kabar dari orang tua.", "Flu berat, istirahat di rumah."])
+        : pick(["Acara keluarga, surat sudah diterima.", "Mengikuti lomba tingkat kabupaten.", "Mengurus dokumen kependudukan."]);
+      for (let i = 0; i < length; i += 1) {
+        away.set(awayKey(student, plus(day, i)), { status: isIll ? "SICK" : "PERMIT", note });
+      }
+      day = plus(day, length + 6);
+    }
   }
+  const alya = students[0];
+  for (let i = 0; i <= 13; i += 1) away.delete(awayKey(alya, plus(TODAY, -i)));
+  away.set(awayKey(alya, plus(MONDAY, 1)), { status: "SICK", note: "Demam, ada surat dokter." });
 
-  const userMap = new Map<string, Awaited<ReturnType<typeof createUserWithCredential>>>();
-  for (const staff of STAFF) {
-    const user = await createUserWithCredential({
-      identifier: staff.identifier,
-      email: staff.email,
-      name: staff.name,
-      role: staff.role,
-      schoolId: school.id,
-      phone: staff.phone,
-      address: staff.address,
-      bio: staff.bio,
-      title: "title" in staff ? staff.title : undefined,
-    });
+  const sessions: Prisma.AttendanceSessionCreateManyInput[] = [];
+  const records: Prisma.AttendanceRecordCreateManyInput[] = [];
+  const teacherDays: Prisma.TeacherAttendanceCreateManyInput[] = [];
+  const absences: { student: Student; lesson: (typeof lessons)[number]; sessionId: string; day: Date }[] = [];
 
-    userMap.set(staff.identifier, user);
-    createdAccounts.push({
-      identifier: staff.identifier,
-      email: staff.email,
-      name: staff.name,
-      role: staff.role,
-      password: DEMO_PASSWORD,
-    });
+  const started = lessons.filter(
+    (lesson) =>
+      lesson.classroom.semester === current &&
+      DAYS[lesson.day] === DAYS[TODAY.getUTCDay() - 1] &&
+      at(TODAY, lesson.startTime) <= NOW,
+  );
+  const lastBlock = Math.max(-1, ...started.map((lesson) => lesson.block));
+
+  for (const semester of semesters) {
+    const lastDay = semester.end < TODAY ? semester.end : TODAY;
+    for (let day = semester.start; day <= lastDay; day = plus(day, 1)) {
+      if (!isSchoolDay(day)) continue;
+      const isToday = day.getTime() === TODAY.getTime();
+      const today = lessons.filter(
+        (lesson) => lesson.classroom.semester === semester && lesson.day === day.getUTCDay() - 1,
+      );
+
+      const outToday = new Map<string, Status>();
+      for (const teacher of teachers) {
+        if (!isToday && today.some((lesson) => lesson.teacherId === teacher.id) && chance(0.018)) {
+          outToday.set(teacher.id, chance(0.6) ? "SICK" : "PERMIT");
+        }
+      }
+      const firstSession = new Map<string, string>();
+
+      for (const lesson of today) {
+        if (!semester.isActive && lesson.block > 0) continue;
+        const isOut = outToday.has(lesson.teacherId);
+        const busy = new Set(
+          today.filter((other) => other.block === lesson.block).map((other) => other.teacherId),
+        );
+        const substitutes = teachers.filter(
+          (teacher) => !busy.has(teacher.id) && !outToday.has(teacher.id),
+        );
+        const takenBy = isOut && substitutes.length ? pick(substitutes).id : lesson.teacherId;
+        // Today's last lesson is left for whoever tries the demo.
+        const isTaken = !isToday || lesson.block < lastBlock;
+        const sessionId = newId();
+        if (!firstSession.has(takenBy)) firstSession.set(takenBy, sessionId);
+        sessions.push({
+          id: sessionId,
+          sessionKey: buildAttendanceSessionKey({
+            classId: lesson.classroom.id,
+            subjectId: lesson.subject.id,
+            date: day,
+            scheduleId: lesson.id,
+          }),
+          classId: lesson.classroom.id,
+          subjectId: lesson.subject.id,
+          teacherId: lesson.teacherId,
+          takenByTeacherId: takenBy,
+          scheduleId: lesson.id,
+          date: day,
+          startTime: lesson.startTime,
+          endTime: lesson.endTime,
+          status: isTaken ? "FINALIZED" : "OPEN",
+          lockedAt: isTaken ? at(day, lesson.endTime) : null,
+          finalizedAt: isTaken ? at(day, lesson.endTime) : null,
+          createdAt: past(at(day, lesson.startTime)),
+        });
+        if (!isTaken) continue;
+        for (const student of lesson.classroom.roster) {
+          const reason = away.get(awayKey(student, day));
+          const skips = !reason && student !== alya && chance((1 - student.presence) * 0.16);
+          if (skips) absences.push({ student, lesson, sessionId, day });
+          records.push({
+            sessionId,
+            studentId: student.id,
+            status: reason?.status ?? (skips ? "ABSENT" : "PRESENT"),
+            note: reason?.note ?? (skips ? "Tanpa keterangan." : null),
+            recordedAt: at(day, lesson.startTime),
+          });
+        }
+      }
+      if (isToday && lastBlock < 1) continue;
+      for (const teacher of teachers) {
+        const status = outToday.get(teacher.id);
+        const sessionId = firstSession.get(teacher.id);
+        if (!status && !sessionId) continue;
+        teacherDays.push({
+          teacherId: teacher.id,
+          sessionId: status ? null : sessionId,
+          date: day,
+          status: status ?? "PRESENT",
+          note: status ? "Kelas diisi guru pengganti." : null,
+          isAllDay: Boolean(status),
+          createdAt: past(at(day, "07:00")),
+        });
+      }
+    }
   }
+  await inBatches(sessions, (data) => prisma.attendanceSession.createMany({ data }));
+  await inBatches(records, (data) => prisma.attendanceRecord.createMany({ data }));
+  await inBatches(teacherDays, (data) => prisma.teacherAttendance.createMany({ data }));
 
-  const subjectMap = new Map<string, { id: string; code: string; name: string; color: string | null }>();
-  const questionPackageMap = new Map<string, string>();
+  /* ---- assignments, marks and materials ---- */
+  type Component = "HOMEWORK" | "QUIZ" | "PRACTICAL" | "EXAM";
+  type Work = {
+    id: string;
+    title: string;
+    text: string;
+    component: Component;
+    as: "ESSAY" | "MCQ" | "FILE";
+    due: Date;
+    given: Date;
+    classroom: (typeof classes)[number];
+    subject: (typeof subjects)[number];
+  };
+  const LAB = ["FIS", "BIO", "KIM"];
+  const work: Work[] = [];
+  const materials: Prisma.MaterialCreateManyInput[] = [];
+  const attachments: Prisma.MaterialAttachmentCreateManyInput[] = [];
 
-  for (const subject of SUBJECTS) {
-    const createdSubject = await prisma.subject.create({
-      data: {
-        schoolId: school.id,
-        name: subject.name,
-        code: subject.code,
-        category: subject.category,
-        description: `${subject.name} untuk pembelajaran semester genap ${activeAcademicYear.year}.`,
-        color: subject.color,
-        hoursPerWeek: subject.hoursPerWeek,
-        appliesToAllMajors: subject.appliesToAllMajors,
-      },
+  taught.forEach(({ classroom, subject }, order) => {
+    const { semester } = classroom;
+    const all = CONTENT[subject.code].topics[classroom.grade];
+    const topics = semester.isActive ? all.slice(0, 5) : all.slice(5);
+    const add = (
+      week: number,
+      item: Pick<Work, "title" | "text" | "component" | "as">,
+      days?: number,
+    ) => {
+      const day = nextSchoolDay(
+        days === undefined
+          ? plus(semester.start, week * 7 + ((order * 5) % 6))
+          : plus(TODAY, days),
+      );
+      const isTest = item.component === "QUIZ" || item.component === "EXAM";
+      work.push({
+        ...item,
+        id: newId(),
+        classroom,
+        subject,
+        due: at(day, isTest ? "14:00" : "21:00"),
+        given: past(at(plus(day, isTest ? -5 : -9), "10:15")),
+      });
+    };
+    const homework = (topic: string) => ({
+      title: subject.category === "SCIENCE" ? `Latihan ${topic}` : `Rangkuman ${topic}`,
+      text:
+        subject.category === "SCIENCE"
+          ? `Kerjakan soal latihan ${topic} di modul. Tulis langkahnya, bukan hanya jawabannya.`
+          : `Tulis rangkuman ${topic} dengan kata-kata sendiri, sekitar satu halaman.`,
+      component: "HOMEWORK" as const,
+      as: subject.category === "SCIENCE" ? ("FILE" as const) : ("ESSAY" as const),
+    });
+    const quiz = (topic: string) => ({
+      title: `Kuis ${topic}`,
+      text: `Kuis singkat tentang ${topic}. Waktu pengerjaan 30 menit.`,
+      component: "QUIZ" as const,
+      as: "MCQ" as const,
+    });
+    const practical = (topic: string) => ({
+      title: `${LAB.includes(subject.code) ? "Praktikum" : "Proyek"} ${topic}`,
+      text: `Dikerjakan berkelompok, dikumpulkan sendiri-sendiri. Lampirkan foto prosesnya.`,
+      component: "PRACTICAL" as const,
+      as: "FILE" as const,
+    });
+    const exam = (name: string) => ({
+      title: `${name} ${subject.name}`,
+      text: `Mencakup ${topics[0]} sampai ${topics[1]}.`,
+      component: "EXAM" as const,
+      as: "MCQ" as const,
     });
 
-    subjectMap.set(subject.code, createdSubject);
+    if (semester.isActive) {
+      add(2, homework(topics[0]));
+      add(5, quiz(topics[0]));
+      add(8, practical(topics[1]));
+      add(semester.midterm, exam("PTS"));
+      add(13, homework(topics[2]));
+      add(16, quiz(topics[2]));
+      add(19, practical(topics[3]));
+      add(0, quiz(topics[4]), -(2 + (order % 5)));
+      const { running } = CONTENT[subject.code];
+      add(0, { title: running.title, text: running.text, as: running.as, component: running.as === "MCQ" ? "QUIZ" : running.as === "FILE" ? "PRACTICAL" : "HOMEWORK" }, 1 + ((order * 4) % 11));
+    } else {
+      add(3, homework(topics[0]));
+      add(6, quiz(topics[0]));
+      add(semester.midterm, exam("PTS"));
+      add(15, practical(topics[1]));
+      add(18, quiz(topics[2]));
+      add(22, exam("PAS"));
+    }
 
-    if (!subject.appliesToAllMajors && subject.majorCodes) {
-      await prisma.subjectMajor.createMany({
-        data: subject.majorCodes.map((majorCode) => ({
-          subjectId: createdSubject.id,
-          majorId: majorMap.get(majorCode)?.id ?? "",
+    topics.forEach((topic, index) => {
+      const day = nextSchoolDay(plus(semester.start, 1 + index * (semester.isActive ? 28 : 42) + (order % 5)));
+      const createdAt = at(day, "08:10");
+      if (createdAt > NOW) return;
+      const id = newId();
+      materials.push({
+        id,
+        title: topic,
+        description: `Modul ${subject.name} kelas ${classroom.grade}: penjelasan, contoh, dan latihan ${topic}.`,
+        subjectId: subject.id,
+        classId: classroom.id,
+        teacherId: teacherOf.get(subject.code)!,
+        createdAt,
+        updatedAt: createdAt,
+      });
+      const fileName = `${topic.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`;
+      attachments.push({
+        materialId: id,
+        fileName,
+        fileType: "application/pdf",
+        sizeLabel: `${(between(6, 38) / 10).toFixed(1)} MB`,
+        scanStatus: "CLEAN",
+        createdAt,
+      });
+    });
+  });
+
+  const isClosed = (item: Work) => item.due < plus(TODAY, -7);
+  const allowsLate = (item: Work) => item.component === "HOMEWORK" || item.component === "PRACTICAL";
+  await inBatches(work, (batch) =>
+    prisma.assignment.createMany({
+      data: batch.map((item) => ({
+        id: item.id,
+        title: item.title,
+        description: item.text,
+        subjectId: item.subject.id,
+        teacherId: teacherOf.get(item.subject.code)!,
+        dueDate: item.due,
+        allowLateSubmission: allowsLate(item),
+        lateUntil: allowsLate(item) ? plus(item.due, 2) : null,
+        maxAttempts: item.component === "QUIZ" ? 2 : 1,
+        gradingPolicy: item.component === "QUIZ" ? ("HIGHEST" as const) : ("LATEST" as const),
+        gradeComponent: item.component,
+        kind: item.component === "PRACTICAL" ? ("PROJECT" as const) : item.component,
+        deliveryType: item.as,
+        status: isClosed(item) ? ("CLOSED" as const) : ("ACTIVE" as const),
+        questionPackageId: item.as === "FILE" ? null : item.subject.packageId,
+        createdAt: item.given,
+        updatedAt: item.given,
+      })),
+    }),
+  );
+  await prisma.assignmentClass.createMany({
+    data: work.map((item) => ({ assignmentId: item.id, classId: item.classroom.id })),
+  });
+  await prisma.assignmentQuestion.createMany({
+    data: work.flatMap((item) =>
+      item.subject.questions[item.as].map((questionId, index) => ({
+        assignmentId: item.id, questionId, position: index + 1,
+      })),
+    ),
+  });
+
+  type Mark = { item: Work; student: Student; grade: number | null; id: string; submittedAt: Date; createdAt: Date };
+  const marks: Mark[] = [];
+  // Each student is a little better at some subjects than at others.
+  const leaning = new Map<string, number>();
+  for (const item of work) {
+    const isRunning = item.due > NOW;
+    const isRecent = !isClosed(item);
+    for (const student of item.classroom.roster) {
+      const missing = isRunning
+        ? !chance(0.34)
+        : student !== alya && item.component !== "EXAM" && chance((94 - student.level) / 240);
+      if (missing) continue;
+      const own = `${student.id} ${item.subject.code}`;
+      if (!leaning.has(own)) leaning.set(own, between(-6, 6));
+      const isLate = !isRunning && allowsLate(item) && chance(0.07);
+      const submittedAt = past(
+        isRunning
+          ? new Date(item.given.getTime() + random() * Math.max(0, NOW.getTime() - item.given.getTime()))
+          : new Date(item.due.getTime() + (isLate ? 1 : -1) * between(1, 30) * 60 * 60 * 1000),
+      );
+      const isGraded = !isRunning && (!isRecent || chance(0.6));
+      const grade = Math.min(100, Math.max(48, Math.round(
+        student.level + leaning.get(own)! + between(-7, 7) - (item.component === "EXAM" ? 4 : 0) - (isLate ? 5 : 0),
+      )));
+      marks.push({ id: newId(), item, student, grade: isGraded ? grade : null, submittedAt, createdAt: submittedAt });
+    }
+  }
+  const answerFor = ({ item, student }: Mark) =>
+    item.as === "FILE"
+      ? { fileName: `${student.name.split(" ")[0].toLowerCase()}-${item.title.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.pdf`, size: between(180, 2400) * 1024, type: "application/pdf" }
+      : { text: item.as === "MCQ" ? "1. B\n2. C\nAlasan sudah saya tulis di lembar kerja." : `${item.title}\n\nMenurut saya bagian yang paling penting adalah contoh yang dekat dengan kehidupan sehari-hari. Penjelasan lengkap ada di paragraf berikutnya.` };
+  await inBatches(marks, (batch) =>
+    prisma.assignmentSubmission.createMany({
+      data: batch.map((mark) => ({
+        id: mark.id,
+        assignmentId: mark.item.id,
+        studentId: mark.student.id,
+        status: mark.grade === null ? ("SUBMITTED" as const) : ("GRADED" as const),
+        attemptCount: 1,
+        submittedAt: mark.submittedAt,
+        grade: mark.grade,
+        feedback: mark.grade === null ? null : pick(FEEDBACK[mark.grade >= 88 ? "high" : mark.grade >= 72 ? "middle" : "low"]),
+        response: answerFor(mark),
+        createdAt: mark.createdAt,
+        updatedAt: mark.createdAt,
+      })),
+    }),
+  );
+  await prisma.material.createMany({ data: materials });
+  await prisma.materialAttachment.createMany({ data: attachments });
+  await addSampleFiles(prisma, school.id);
+
+  /* ---- last semester's report cards, in the shape the app publishes ---- */
+  const COMPONENTS = ["HOMEWORK", "QUIZ", "EXAM", "PRACTICAL"] as const;
+  await prisma.reportCardSnapshot.createMany({
+    data: classes.filter((classroom) => classroom.semester === previous).map((classroom) => {
+      const publishedAt = at(plus(previous.end, -1), "13:00");
+      const cards = classroom.roster.map((student) => {
+        const reports = subjectsOf(classroom.major).map((subject) => {
+          const own = marks.filter((mark) => mark.student === student && mark.item.classroom === classroom && mark.item.subject.code === subject.code && mark.grade !== null);
+          const share = weightsOf(subject.category);
+          const weights = { HOMEWORK: share.homeworkWeight, QUIZ: share.quizWeight, EXAM: share.examWeight, PRACTICAL: share.practicalWeight };
+          const averages = COMPONENTS.map((component) => {
+            const grades = own.filter((mark) => mark.item.component === component).map((mark) => mark.grade!);
+            return grades.length ? grades.reduce((sum, grade) => sum + grade, 0) / grades.length : null;
+          });
+          const used = COMPONENTS.filter((_, index) => averages[index] !== null);
+          const total = used.reduce((sum, component) => sum + weights[component], 0);
+          return {
+            subjectId: subjectOf(subject.code).id,
+            subjectName: subject.name,
+            assignments: own.length,
+            finalGrade: total ? used.reduce((sum, component) => sum + averages[COMPONENTS.indexOf(component)]! * weights[component], 0) / total : 0,
+            componentAverages: Object.fromEntries(COMPONENTS.map((component, index) => [component, averages[index]])),
+            weights,
+          };
+        });
+        return {
+          studentId: student.id,
+          studentName: student.name,
+          overallAverage: reports.reduce((sum, item) => sum + item.finalGrade, 0) / reports.length,
+          subjects: reports,
+        };
+      });
+      return {
+        classId: classroom.id,
+        academicYearId: previous.id,
+        semester: previous.semester,
+        publishedById: adminId,
+        publishedAt,
+        snapshot: { generatedAt: publishedAt.toISOString(), classId: classroom.id, academicYearId: previous.id, semester: previous.semester, students: cards },
+      };
+    }),
+  });
+
+  /* ---- forum and notes ---- */
+  const currentClasses = classes.filter((classroom) => classroom.semester === current);
+  for (const talk of TALKS) {
+    // One class per topic, the demo student's own class where it takes that subject.
+    const classroom = [
+      ...currentClasses.filter((item) => item.roster.some((student) => student.id === alya.id)),
+      ...currentClasses,
+    ].find((item) => subjectsOf(item.major).some((subject) => subject.code === talk.subject));
+    if (classroom) {
+      const author = (by: "teacher" | number) =>
+        by === "teacher"
+          ? { authorId: teacherOf.get(talk.subject)!, authorRole: Role.TEACHER }
+          : { authorId: classroom.roster[by].id, authorRole: Role.STUDENT };
+      const createdAt = daysAgo(talk.daysAgo + classroom.grade - 10, "19:20");
+      const replyAt = (index: number) => past(new Date(createdAt.getTime() + (index + 1) * 95 * 60_000));
+      const id = newId();
+      await prisma.forumThread.create({
+        data: {
+          id,
+          title: talk.title,
+          content: talk.text,
+          subjectId: subjectOf(talk.subject).id,
+          classId: classroom.id,
+          ...author(talk.by),
+          status: talk.status ?? "OPEN",
+          isPinned: talk.pinned ?? false,
+          replyCount: talk.replies.length,
+          upvotes: talk.upvotes,
+          createdAt,
+          updatedAt: replyAt(talk.replies.length - 1),
+        },
+      });
+      await prisma.forumReply.createMany({
+        data: talk.replies.map((reply, index) => ({
+          threadId: id,
+          content: reply.text,
+          ...author(reply.by),
+          isAcceptedAnswer: reply.accepted ?? false,
+          upvotes: reply.accepted ? 5 : 1,
+          createdAt: replyAt(index),
+          updatedAt: replyAt(index),
         })),
       });
     }
-
-    await prisma.subjectTeacher.createMany({
-      data: subject.teacherIdentifiers.map((identifier) => ({
-        subjectId: createdSubject.id,
-        teacherId: userMap.get(identifier)?.id ?? "",
-      })),
-      skipDuplicates: true,
-    });
-
-    const essayQuestion = await prisma.question.create({
-      data: {
-        type: "ESSAY",
-        subjectId: createdSubject.id,
-        topic: `Refleksi ${subject.name}`,
-        difficulty: "MEDIUM",
-        text: `Jelaskan konsep inti yang paling penting dari topik ${subject.name} pada pekan ini.`,
-        rubric: "Ketepatan konsep, contoh kontekstual, dan struktur jawaban.",
-        points: 20,
-      },
-    });
-
-    const mcqQuestion = await prisma.question.create({
-      data: {
-        type: "MCQ",
-        subjectId: createdSubject.id,
-        topic: `Pemahaman dasar ${subject.name}`,
-        difficulty: "EASY",
-        text: `Pilih jawaban yang paling tepat terkait materi ${subject.name}.`,
-        options: ["Pilihan A", "Pilihan B", "Pilihan C", "Pilihan D"],
-        correctAnswers: [1],
-        points: 10,
-      },
-    });
-
-    const questionPackage = await prisma.questionPackage.create({
-      data: {
-        name: `Bank Soal ${subject.name}`,
-        description: `Paket soal dasar untuk ${subject.name} semester ${activeAcademicYear.semester}.`,
-        subjectId: createdSubject.id,
-        usageCount: 0,
-      },
-    });
-
-    await prisma.questionPackageItem.createMany({
-      data: [
-        { packageId: questionPackage.id, questionId: essayQuestion.id, position: 1 },
-        { packageId: questionPackage.id, questionId: mcqQuestion.id, position: 2 },
-      ],
-    });
-
-    questionPackageMap.set(subject.code, questionPackage.id);
   }
-
-  for (const subject of SUBJECTS) {
-    if (!subject.majorCodes) continue;
-    for (const majorCode of subject.majorCodes) {
-      const major = majorMap.get(majorCode);
-      if (!major) continue;
-      for (const teacherIdentifier of subject.teacherIdentifiers) {
-        const teacher = userMap.get(teacherIdentifier);
-        if (!teacher) continue;
-        await prisma.majorTeacher.create({
-          data: {
-            majorId: major.id,
-            teacherId: teacher.id,
-          },
-        });
-      }
-    }
-  }
-
-  const classMap = new Map<string, { id: string; name: string; major: string; room: string }>();
-  for (const classroom of CLASSES) {
-    const roster = CLASS_ROSTERS[classroom.key];
-    const maleCount = roster.filter((_, index) => index % 2 === 1).length;
-    const femaleCount = roster.length - maleCount;
-    const homeroomTeacher = userMap.get(classroom.homeroomTeacherIdentifier);
-
-    const createdClass = await prisma.class.create({
-      data: {
-        schoolId: school.id,
-        name: classroom.name,
-        grade: classroom.grade,
-        major: classroom.major,
-        section: classroom.section,
-        academicYearId: activeAcademicYear.id,
-        homeroomTeacherId: homeroomTeacher?.id ?? null,
-        studentCount: roster.length,
-        maleCount,
-        femaleCount,
-      },
-    });
-
-    classMap.set(classroom.key, {
-      id: createdClass.id,
-      name: createdClass.name,
-      major: classroom.major,
-      room: classroom.room,
-    });
-  }
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const applicableSubjects = SUBJECTS.filter(
-      (subject) => subject.appliesToAllMajors || subject.majorCodes?.includes(classroom.major)
-    );
-
-    await prisma.subjectClass.createMany({
-      data: applicableSubjects.map((subject) => ({
-        subjectId: subjectMap.get(subject.code)?.id ?? "",
-        classId: currentClass.id,
-      })),
-      skipDuplicates: true,
-    });
-
-    await prisma.gradeWeight.createMany({
-      data: applicableSubjects.map((subject) => ({
-        subjectId: subjectMap.get(subject.code)?.id ?? "",
-        classId: currentClass.id,
-        semester: activeAcademicYear.semester,
-        homeworkWeight: subject.category === "SCIENCE" ? 20 : 30,
-        quizWeight: 25,
-        examWeight: 30,
-        practicalWeight: subject.category === "SCIENCE" ? 25 : 15,
-      })),
-      skipDuplicates: true,
-    });
-  }
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const roster = CLASS_ROSTERS[classroom.key];
-    for (let index = 0; index < roster.length; index += 1) {
-      const entry = roster[index];
-      const sequence = String(index + 1).padStart(2, "0");
-      const studentIdentifier = `siswa.${classroom.key}.${sequence}`;
-      const parentIdentifier = `ortu.${classroom.key}.${sequence}`;
-      const studentEmail = `${studentIdentifier}@demo.schoolio.id`;
-      const parentEmail = `${parentIdentifier}@demo.schoolio.id`;
-      const gender = index % 2 === 0 ? "FEMALE" : "MALE";
-
-      const student = await createUserWithCredential({
-        identifier: studentIdentifier,
-        email: studentEmail,
-        name: entry.studentName,
-        role: Role.STUDENT,
-        schoolId: school.id,
-        address: `Siswa ${classroom.name}, ${SCHOOL.address}`,
-        bio: `Siswa aktif kelas ${classroom.name} semester ${activeAcademicYear.year}.`,
-        classId: currentClass.id,
-        gender,
-      });
-
-      const parent = await createUserWithCredential({
-        identifier: parentIdentifier,
-        email: parentEmail,
-        name: entry.parentName,
-        role: Role.PARENT,
-        schoolId: school.id,
-        phone: `0813-88${classroom.grade}${sequence}90`,
-        address: `Orang tua ${entry.studentName}, ${SCHOOL.address}`,
-        bio: `Akun orang tua untuk memantau progres ${entry.studentName}.`,
-      });
-
-      await prisma.parentStudent.create({
-        data: {
-          parentId: parent.id,
-          studentId: student.id,
-        },
-      });
-
-      await prisma.studentClassEnrollment.create({
-        data: {
-          studentId: student.id,
-          classId: currentClass.id,
-          academicYearId: activeAcademicYear.id,
-          startedAt: activeAcademicYear.startDate,
-        },
-      });
-
-      if (classroom.grade === 11) {
-        await prisma.studentClassEnrollment.create({
-          data: {
-            studentId: student.id,
-            classId: currentClass.id,
-            academicYearId: archivedAcademicYear.id,
-            startedAt: archivedAcademicYear.startDate,
-            endedAt: archivedAcademicYear.endDate,
-          },
-        });
-      }
-
-      createdAccounts.push({
-        identifier: studentIdentifier,
-        email: studentEmail,
-        name: entry.studentName,
-        role: Role.STUDENT,
-        password: DEMO_PASSWORD,
-        className: classroom.name,
-      });
-      createdAccounts.push({
-        identifier: parentIdentifier,
-        email: parentEmail,
-        name: entry.parentName,
-        role: Role.PARENT,
-        password: DEMO_PASSWORD,
-        className: classroom.name,
-        linkedStudentName: entry.studentName,
-      });
-
-      userMap.set(studentIdentifier, student);
-      userMap.set(parentIdentifier, parent);
-    }
-  }
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const scheduleMatrix = classroom.major === "MIPA" ? MIPA_SCHEDULE : IPS_SCHEDULE;
-    for (const [dayOfWeek, subjectCodes] of Object.entries(scheduleMatrix)) {
-      const lessonSlots = SCHEDULE_TEMPLATES.filter((slot) => !slot.isBreak).slice(0, subjectCodes.length);
-
-      for (let index = 0; index < subjectCodes.length; index += 1) {
-        const subjectCode = subjectCodes[index];
-        const subject = SUBJECTS.find((item) => item.code === subjectCode);
-        const subjectRecord = subjectMap.get(subjectCode);
-        const slot = lessonSlots[index];
-        if (!subject || !subjectRecord || !slot) continue;
-
-        await prisma.classSchedule.create({
-          data: {
-            classId: currentClass.id,
-            subjectId: subjectRecord.id,
-            teacherId: userMap.get(subject.teacherIdentifiers[0])?.id ?? null,
-            dayOfWeek: dayOfWeek as "MON" | "TUE" | "WED" | "THU" | "FRI",
-            startTime: slot.startTime,
-            endTime: slot.endTime,
-            room: currentClass.room,
-            color: subject.color,
-          },
-        });
-      }
-    }
-  }
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const assignmentBlueprints = [
-      ...CORE_ASSIGNMENTS,
-      ...(classroom.major === "MIPA" ? SPECIAL_ASSIGNMENTS.MIPA : SPECIAL_ASSIGNMENTS.IPS),
-    ];
-
-    for (const blueprint of assignmentBlueprints) {
-      const subject = SUBJECTS.find((item) => item.code === blueprint.subjectCode);
-      const subjectRecord = subjectMap.get(blueprint.subjectCode);
-      if (!subject || !subjectRecord) continue;
-
-      const assignment = await prisma.assignment.create({
-        data: {
-          title: `${blueprint.title} - ${currentClass.name}`,
-          description: `Tugas ${blueprint.title.toLowerCase()} untuk siswa kelas ${currentClass.name}.`,
-          subjectId: subjectRecord.id,
-          teacherId: userMap.get(subject.teacherIdentifiers[0])?.id ?? "",
-          dueDate: blueprint.dueDate,
-          allowLateSubmission: blueprint.allowLateSubmission,
-          lateUntil: blueprint.allowLateSubmission
-            ? new Date(blueprint.dueDate.getTime() + 2 * 24 * 60 * 60 * 1000)
-            : null,
-          maxAttempts: blueprint.deliveryType === "MCQ" ? 2 : 1,
-          gradingPolicy: blueprint.deliveryType === "MCQ" ? "HIGHEST" : "LATEST",
-          gradeComponent: blueprint.gradeComponent,
-          kind: blueprint.kind,
-          deliveryType: blueprint.deliveryType,
-          status: "ACTIVE",
-          questionPackageId:
-            blueprint.deliveryType === "MCQ" || blueprint.deliveryType === "ESSAY"
-              ? questionPackageMap.get(blueprint.subjectCode) ?? null
-              : null,
-        },
-      });
-
-      await prisma.assignmentClass.create({
-        data: {
-          assignmentId: assignment.id,
-          classId: currentClass.id,
-        },
-      });
-
-      const questionPackageId = questionPackageMap.get(blueprint.subjectCode);
-      if (questionPackageId) {
-        const packageItems = await prisma.questionPackageItem.findMany({
-          where: { packageId: questionPackageId },
-          orderBy: { position: "asc" },
-        });
-
-        await prisma.assignmentQuestion.createMany({
-          data: packageItems.map((item) => ({
-            assignmentId: assignment.id,
-            questionId: item.questionId,
-            position: item.position,
-          })),
-          skipDuplicates: true,
-        });
-      }
-
-      const roster = CLASS_ROSTERS[classroom.key];
-      for (let index = 0; index < roster.length; index += 1) {
-        const sequence = String(index + 1).padStart(2, "0");
-        const student = userMap.get(`siswa.${classroom.key}.${sequence}`);
-        if (!student) continue;
-
-        const isGraded = index < 4;
-        await prisma.assignmentSubmission.create({
-          data: {
-            assignmentId: assignment.id,
-            studentId: student.id,
-            status: isGraded ? "GRADED" : index === 4 ? "SUBMITTED" : "PENDING",
-            attemptCount: blueprint.deliveryType === "MCQ" ? 1 : 0,
-            submittedAt: isGraded || index === 4 ? new Date("2026-05-05T02:30:00.000Z") : null,
-            grade: isGraded ? 78 + index * 4 : null,
-            feedback: isGraded ? "Jawaban cukup baik, tingkatkan ketelitian pada analisis." : null,
-            response: isGraded || index === 4
-              ? {
-                  summary: `Respons demo untuk ${blueprint.title}`,
-                  attachment:
-                    blueprint.deliveryType === "FILE" ? "laporan-praktikum.pdf" : null,
-                }
-              : undefined,
-          },
-        });
-      }
-    }
-  }
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const materialSubjects = classroom.major === "MIPA" ? ["BIND", "BIO"] : ["BIND", "EKO"];
-    for (const subjectCode of materialSubjects) {
-      const subject = SUBJECTS.find((item) => item.code === subjectCode);
-      const subjectRecord = subjectMap.get(subjectCode);
-      if (!subject || !subjectRecord) continue;
-
-      const material = await prisma.material.create({
-        data: {
-          title: `Modul ${subjectRecord.name} - ${currentClass.name}`,
-          description: `Materi ringkas ${subjectRecord.name} untuk kelas ${currentClass.name}.`,
-          subjectId: subjectRecord.id,
-          classId: currentClass.id,
-          teacherId: userMap.get(subject.teacherIdentifiers[0])?.id ?? "",
-        },
-      });
-
-      await prisma.materialAttachment.create({
-        data: {
-          materialId: material.id,
-          fileName: `${subjectCode.toLowerCase()}-${classroom.key}.pdf`,
-          fileType: "application/pdf",
-          sizeLabel: "1.2 MB",
-          url: `https://cdn.demo.schoolio.id/materials/${subjectCode.toLowerCase()}-${classroom.key}.pdf`,
-          scanStatus: "CLEAN",
-        },
-      });
-    }
-  }
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const primarySubjectCode = classroom.major === "MIPA" ? "BIO" : "EKO";
-    const primarySubject = SUBJECTS.find((item) => item.code === primarySubjectCode);
-    const subjectRecord = subjectMap.get(primarySubjectCode);
-    const teacher = primarySubject
-      ? userMap.get(primarySubject.teacherIdentifiers[0])
-      : null;
-    const student = userMap.get(`siswa.${classroom.key}.01`);
-    if (!subjectRecord || !teacher || !student) continue;
-
-    const thread = await prisma.forumThread.create({
-      data: {
-        title: `Diskusi ${subjectRecord.name} Pekan 4 - ${currentClass.name}`,
-        content: `Silakan gunakan thread ini untuk berdiskusi tentang materi ${subjectRecord.name} dan tugas terbaru.`,
-        subjectId: subjectRecord.id,
-        classId: currentClass.id,
-        authorId: teacher.id,
-        authorRole: Role.TEACHER,
-        status: "OPEN",
-        isPinned: true,
-        replyCount: 2,
-        upvotes: 6,
-      },
-    });
-
-    await prisma.forumReply.createMany({
-      data: [
-        {
-          threadId: thread.id,
-          content: "Mohon perhatikan rubrik tugas dan contoh jawaban yang sudah saya unggah.",
-          authorId: teacher.id,
-          authorRole: Role.TEACHER,
-          isAcceptedAnswer: false,
-          upvotes: 3,
-        },
-        {
-          threadId: thread.id,
-          content: "Baik, Bu. Saya sudah lihat contoh laporan dan akan revisi bagian analisis.",
-          authorId: student.id,
-          authorRole: Role.STUDENT,
-          isAcceptedAnswer: false,
-          upvotes: 2,
-        },
-      ],
-    });
-
-    await prisma.note.create({
-      data: {
-        title: `Catatan belajar ${subjectRecord.name}`,
-        content: `Ringkasan belajar mandiri untuk materi ${subjectRecord.name} kelas ${currentClass.name}.`,
-        subjectId: subjectRecord.id,
-        classId: currentClass.id,
-        authorId: student.id,
-        visibility: "CLASS",
-        isPinned: false,
-        color: "bg-slate-500",
-        tags: ["ringkasan", "ujian-pekanan"],
-      },
-    });
-  }
-
-  const semesterKickoff = await prisma.calendarEvent.create({
-    data: {
-      title: "Rapat Koordinasi Tengah Semester",
-      description: "Sinkronisasi progres akademik, kedisiplinan, dan tindak lanjut remedial per kelas.",
-      date: new Date("2026-05-05T01:00:00.000Z"),
-      type: "ACADEMIC",
-      isRecurring: false,
-      createdById: userMap.get("admin.sekolah")?.id ?? null,
-    },
-  });
-
-  await prisma.calendarEventClass.createMany({
-    data: CLASSES.map((classroom) => ({
-      eventId: semesterKickoff.id,
-      classId: classMap.get(classroom.key)?.id ?? "",
-    })),
-    skipDuplicates: true,
-  });
-
-  const subjectTeacherByCode = (code: string) => {
-    const subject = SUBJECTS.find((item) => item.code === code);
-    return subject ? userMap.get(subject.teacherIdentifiers[0]) : null;
-  };
-
-  for (const classroom of CLASSES) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const attendanceSubjectCode = classroom.major === "MIPA" ? "BIO" : "EKO";
-    const subject = subjectMap.get(attendanceSubjectCode);
-    const teacher = subjectTeacherByCode(attendanceSubjectCode);
-    if (!subject || !teacher) continue;
-
-    const attendanceDates = [
-      new Date("2026-04-21T00:00:00.000Z"),
-      new Date("2026-04-28T00:00:00.000Z"),
-    ];
-
-    for (const date of attendanceDates) {
-      const session = await prisma.attendanceSession.create({
-        data: {
-          sessionKey: `${currentClass.id}:${subject.id}:${date.toISOString().slice(0, 10)}`,
-          classId: currentClass.id,
-          subjectId: subject.id,
-          teacherId: teacher.id,
-          takenByTeacherId: teacher.id,
-          status: "FINALIZED",
-          lockedAt: new Date(date.getTime() + 30 * 60 * 1000),
-          finalizedAt: new Date(date.getTime() + 45 * 60 * 1000),
-          date,
-          startTime: "07:00",
-          endTime: "07:45",
-        },
-      });
-
-      const roster = CLASS_ROSTERS[classroom.key];
-      await prisma.attendanceRecord.createMany({
-        data: roster.map((_, index) => {
-          const sequence = String(index + 1).padStart(2, "0");
-          const student = userMap.get(`siswa.${classroom.key}.${sequence}`);
-          const status =
-            index === 0 && date === attendanceDates[1]
-              ? "ABSENT"
-              : index === 3
-              ? "SICK"
-              : "PRESENT";
-
-          return {
-            sessionId: session.id,
-            studentId: student?.id ?? "",
-            status,
-            note:
-              status === "ABSENT"
-                ? "Tidak hadir, menunggu konfirmasi wali."
-                : status === "SICK"
-                ? "Sakit dengan surat dari orang tua."
-                : null,
-          };
-        }),
-      });
-
-      await prisma.teacherAttendance.create({
-        data: {
-          teacherId: teacher.id,
-          sessionId: session.id,
-          date,
-          status: "PRESENT",
-          note: "Mengajar sesuai jadwal.",
-          isAllDay: false,
-        },
-      });
-    }
-  }
-
-  for (const notification of NOTIFICATION_SEED) {
-    await prisma.notification.create({
-      data: {
-        recipientId: userMap.get(notification.recipientIdentifier)?.id ?? "",
-        triggeredById: userMap.get(notification.triggeredByIdentifier)?.id ?? null,
-        type: notification.type,
-        title: notification.title,
-        message: notification.message,
-        data: {
-          source: "demo-seed",
-        },
-      },
-    });
-  }
-
-  for (const classroom of CLASSES.filter((item) => item.grade === 11)) {
-    const currentClass = classMap.get(classroom.key);
-    if (!currentClass) continue;
-
-    const roster = CLASS_ROSTERS[classroom.key];
-    const reportItems = roster.map((entry, index) => ({
-      studentName: entry.studentName,
-      averageScore: 82 + index,
-      attendanceRate: index === 0 ? 95 : 97 + (index % 2),
-      note:
-        index % 2 === 0
-          ? "Aktif berdiskusi dan konsisten menyelesaikan tugas tepat waktu."
-          : "Perlu peningkatan kerapian dalam pengumpulan dokumen praktik.",
-    }));
-
-    await prisma.reportCardSnapshot.create({
-      data: {
-        classId: currentClass.id,
-        academicYearId: archivedAcademicYear.id,
-        semester: archivedAcademicYear.semester,
-        publishedById: userMap.get("admin.kurikulum")?.id ?? "",
-        publishedAt: new Date("2026-01-04T02:00:00.000Z"),
-        snapshot: {
-          className: currentClass.name,
-          homeroomTeacher: STAFF.find(
-            (staff) => staff.identifier === CLASSES.find((item) => item.key === classroom.key)?.homeroomTeacherIdentifier
-          )?.name,
-          summaries: reportItems,
-        },
-      },
-    });
-  }
-
-  await prisma.auditLog.createMany({
+  const NOTE_COLORS = ["bg-blue-100 dark:bg-blue-900/30", "bg-green-100 dark:bg-green-900/30", "bg-yellow-100 dark:bg-yellow-900/30"];
+  await prisma.note.createMany({
     data: [
-      {
-        actorId: userMap.get("admin.sekolah")?.id ?? null,
-        actorRole: Role.ADMIN,
-        action: "SCHOOL_PROFILE_UPDATED",
-        entityType: "SchoolProfile",
-        entityId: school.id,
-        afterData: {
-          website: SCHOOL.website,
-          principalName: SCHOOL.principalName,
-        },
-        reason: "Initial demo seed bootstrap",
-      },
-      {
-        actorId: userMap.get("admin.kurikulum")?.id ?? null,
-        actorRole: Role.ADMIN,
-        action: "REPORT_CARD_PUBLISHED",
-        entityType: "ReportCardSnapshot",
-        reason: "Demo data publishing flow",
-      },
+      ...currentClasses.flatMap((classroom) =>
+        STUDENT_NOTES.filter((note) => subjectsOf(classroom.major).some((subject) => subject.code === note.subject)).map((note, index) => ({
+          title: note.title,
+          content: note.text,
+          subjectId: subjectOf(note.subject).id,
+          classId: classroom.id,
+          authorId: classroom.roster[index % 2 ? 1 : 0].id,
+          visibility: "CLASS" as const,
+          isPinned: note.pinned,
+          color: NOTE_COLORS[index % 3],
+          tags: [...note.tags],
+          createdAt: daysAgo(note.daysAgo, "20:10"),
+          updatedAt: daysAgo(note.daysAgo, "20:10"),
+        })),
+      ),
+      ...OWN_NOTES.map((note, index) => ({
+        title: note.title,
+        content: note.text,
+        subjectId: note.subject ? subjectOf(note.subject).id : null,
+        authorId: alya.id,
+        isPinned: note.pinned,
+        color: NOTE_COLORS[(index + 1) % 3],
+        createdAt: daysAgo(note.daysAgo, "19:40"),
+        updatedAt: daysAgo(note.daysAgo, "19:40"),
+      })),
+      ...TEACHER_NOTES.map((note, index) => ({
+        title: note.title,
+        content: note.text,
+        authorId: staffId("guru.deni"),
+        isPinned: note.pinned,
+        color: NOTE_COLORS[(index + 2) % 3],
+        tags: [...note.tags],
+        createdAt: daysAgo(note.daysAgo, "15:30"),
+        updatedAt: daysAgo(note.daysAgo, "15:30"),
+      })),
     ],
   });
 
-  writeFileSync(DEMO_DOC_PATH, buildDemoCredentialsMarkdown(), "utf8");
+  /* ---- the calendar ---- */
+  type Event = [title: string, text: string, type: "ACADEMIC" | "HOLIDAY" | "ACTIVITY" | "DEADLINE", from: Date, to?: Date];
+  const week = (semester: { start: Date }, number: number, day = 0) =>
+    plus(semester.start, number * 7 + day);
+  const inRange = (day: string) => day >= key(PREVIOUS.start) && day <= key(CURRENT.end);
+  const eventRows: Event[] = [
+    ["Awal Semester", "Hari pertama masuk. Upacara pukul 07.00.", "ACADEMIC", previous.start],
+    ["Pentas Seni dan Pameran Karya", "Setiap kelas menampilkan satu karya. Orang tua diundang.", "ACTIVITY", week(previous, 6, 5)],
+    ["Penilaian Tengah Semester", "Jadwal per kelas ada di papan pengumuman.", "ACADEMIC", week(previous, 9), week(previous, 9, 5)],
+    ["Pesantren Kilat", "Kegiatan setengah hari, pulang pukul 11.00.", "ACTIVITY", week(previous, 8), week(previous, 8, 2)],
+    ["Kunjungan ke Museum Sonobudoyo", "Kelas X dan XI. Berangkat pukul 07.30.", "ACTIVITY", week(previous, 16, 3)],
+    ["Penilaian Akhir Semester", "Dua mata pelajaran setiap hari.", "ACADEMIC", week(previous, 22), week(previous, 22, 5)],
+    ["Pelepasan Kelas XII", "Di aula, mulai pukul 08.00.", "ACTIVITY", plus(previous.end, -3)],
+    ["Pembagian Rapor", "Diambil orang tua atau wali di ruang kelas.", "ACADEMIC", previous.end],
+    ["Masa Pengenalan Lingkungan Sekolah", "Untuk siswa baru kelas X.", "ACTIVITY", current.start, plus(current.start, 2)],
+    ["Lomba Hari Kemerdekaan", "Lomba antarkelas di lapangan.", "ACTIVITY", week(current, 4, 5)],
+    ["Rapat Orang Tua Siswa Kelas X", "Di aula, pukul 09.00.", "ACTIVITY", week(current, 6, 5)],
+    ["Penilaian Tengah Semester", "Jadwal per kelas ada di papan pengumuman.", "ACADEMIC", week(current, current.midterm), week(current, current.midterm, 5)],
+    ["Bulan Bahasa", "Lomba baca puisi, debat, dan mading kelas.", "ACTIVITY", week(current, 14), week(current, 14, 4)],
+    ["Kunjungan Industri Kelas XI", "Membawa bekal sendiri. Kembali pukul 16.00.", "ACTIVITY", week(current, 18, 3)],
+    ["Batas Pengumpulan Nilai", "Guru melengkapi nilai harian sebelum pekan penilaian.", "DEADLINE", week(current, 24, 3)],
+    ["Penilaian Akhir Semester", "Dua mata pelajaran setiap hari.", "ACADEMIC", week(current, 25), week(current, 25, 5)],
+    ["Class Meeting", "Pertandingan futsal, voli, dan catur antarkelas.", "ACTIVITY", week(current, 26), week(current, 26, 3)],
+    ["Pembagian Rapor", "Diambil orang tua atau wali di ruang kelas.", "ACADEMIC", current.end],
+    ...Object.entries(HOLIDAYS).filter(([day]) => inRange(day)).map(([day, name]): Event => [name, "Libur nasional.", "HOLIDAY", new Date(`${day}T00:00:00.000Z`)]),
+    ...(inRange(EID_BREAK.from) ? [["Libur Idul Fitri", "Masuk kembali hari Senin.", "HOLIDAY", new Date(`${EID_BREAK.from}T00:00:00.000Z`), new Date(`${EID_BREAK.to}T00:00:00.000Z`)] as Event] : []),
+  ];
+  await prisma.calendarEvent.createMany({
+    data: eventRows.map(([title, description, type, date, endDate]) => ({
+      title, description, type, date,
+      endDate: endDate ?? null,
+      createdById: adminId,
+      createdAt: past(plus(date, -30)),
+    })),
+  });
 
-  console.log(`Seed demo selesai untuk ${SCHOOL.name}.`);
-  console.log(`Akun demo: ${createdAccounts.length} user`);
-  console.log(`Dokumen kredensial demo ditulis ke ${DEMO_DOC_PATH}`);
+  /* ---- notifications: the newest few are unread ---- */
+  const notifications: Prisma.NotificationCreateManyInput[] = [];
+  const notify = (
+    recipientId: string,
+    createdAt: Date,
+    rest: Pick<Prisma.NotificationCreateManyInput, "type" | "title" | "message" | "data" | "triggeredById">,
+  ) => {
+    const isRead = createdAt < plus(NOW, -2);
+    notifications.push({ recipientId, ...rest, createdAt: past(createdAt), isRead, readAt: isRead ? plus(createdAt, 0.2) : null });
+  };
+  const longDate = (day: Date) =>
+    new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(day);
+  for (const item of work) {
+    if (item.classroom.semester !== current || item.given < plus(TODAY, -45)) continue;
+    for (const student of item.classroom.roster) {
+      notify(student.id, item.given, {
+        type: "ASSIGNMENT_NEW",
+        title: `Tugas Baru: ${item.title}`,
+        message: `Ada tugas baru dengan deadline ${longDate(item.due)}.`,
+        data: { assignmentId: item.id, subjectId: item.subject.id, dueDate: item.due.toISOString() },
+        triggeredById: teacherOf.get(item.subject.code)!,
+      });
+    }
+  }
+  for (const mark of marks) {
+    if (mark.grade === null || mark.item.due < plus(TODAY, -21)) continue;
+    for (const recipientId of [mark.student.id, mark.student.parent.id]) {
+      notify(recipientId, past(plus(mark.item.due, 1)), {
+        type: "GRADE_PUBLISHED",
+        title: "Nilai Dipublikasikan",
+        message: `Nilai terbaru telah dipublikasikan untuk submission ${mark.item.id}.`,
+        data: { assignmentId: mark.item.id, submissionId: mark.id, studentId: mark.student.id, grade: mark.grade },
+        triggeredById: teacherOf.get(mark.item.subject.code)!,
+      });
+    }
+  }
+  for (const { student, lesson, sessionId, day } of absences) {
+    if (day < plus(TODAY, -45)) continue;
+    for (const recipientId of [student.id, student.parent.id]) {
+      notify(recipientId, at(day, lesson.endTime), {
+        type: "ATTENDANCE_ALERT",
+        title: "Peringatan Kehadiran",
+        message: "Terdapat catatan ketidakhadiran (alpha) pada sesi terbaru.",
+        data: { sessionId, classId: lesson.classroom.id, subjectId: lesson.subject.id, date: day.toISOString() },
+        triggeredById: lesson.teacherId,
+      });
+    }
+  }
+  const finals = week(current, 25);
+  for (const person of [...staff, ...students.filter((student) => student.classKey).flatMap((student) => [student, student.parent])]) {
+    notify(person.id, daysAgo(1, "16:00"), {
+      type: "SYSTEM",
+      title: "Jadwal Penilaian Akhir Semester",
+      message: `Penilaian dimulai ${longDate(finals)}. Rinciannya ada di Kalender.`,
+      triggeredById: adminId,
+    });
+  }
+  await inBatches(notifications, (data) => prisma.notification.createMany({ data }));
+
+  await prisma.auditLog.createMany({
+    data: [
+      { actorId: staffId("admin.sekolah"), action: "SCHOOL_PROFILE_UPDATED", entityType: "SchoolProfile", entityId: school.id, createdAt: plus(PREVIOUS.start, -14) },
+      { actorId: adminId, action: "REPORT_CARD_SNAPSHOT_PUBLISHED", entityType: "ReportCardSnapshot", createdAt: at(plus(previous.end, -1), "13:00") },
+      { actorId: adminId, action: "ACADEMIC_YEAR_ROLLOVER", entityType: "AcademicYear", entityId: current.id, createdAt: plus(current.start, -12) },
+    ].map((row) => ({ ...row, actorRole: Role.ADMIN })),
+  });
+
+  const activeName = `${current.year} - ${current.semester === "ODD" ? "Ganjil" : "Genap"}`;
+  writeFileSync(DEMO_DOC_PATH, buildDemoCredentialsMarkdown(staff, students, activeName), "utf8");
+
+  console.log(`Seed demo selesai untuk ${SCHOOL.name}, semester ${activeName}.`);
+  console.log(
+    `${students.length} siswa, ${work.length} tugas, ${marks.length} pengumpulan, ${sessions.length} sesi absensi, ${records.length} catatan hadir, ${notifications.length} notifikasi.`,
+  );
 }
 
 main()
-  .then(async () => {
-    await prisma.$disconnect();
-  })
-  .catch(async (error) => {
+  .catch((error) => {
     console.error(error);
-    await prisma.$disconnect();
-    process.exit(1);
-  });
+    process.exitCode = 1;
+  })
+  .finally(() => prisma.$disconnect());

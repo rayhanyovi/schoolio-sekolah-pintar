@@ -60,5 +60,14 @@ export const createAssignmentSubmission = (
   payload: AssignmentPayload
 ) => apiPost<AssignmentPayload>(`/api/assignments/${id}/submissions`, payload);
 
+export const submitAssignmentFile = (id: string, file: File) => {
+  const form = new FormData();
+  form.set("file", file);
+  return apiPost<AssignmentPayload>(`/api/assignments/${id}/submissions`, form);
+};
+
+export const submissionFileUrl = (submissionId: string) =>
+  `/api/submissions/${submissionId}/file`;
+
 export const updateSubmission = (id: string, payload: AssignmentPayload) =>
   apiPatch<AssignmentPayload>(`/api/submissions/${id}`, payload);

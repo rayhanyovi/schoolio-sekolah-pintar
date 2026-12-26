@@ -526,6 +526,8 @@ model AssignmentSubmission {
   grade        Int?
   feedback     String?
   response     Json?
+  /// Kunci `StoredFile` untuk tugas berupa berkas. Hanya diisi server, tidak pernah dari body request.
+  fileKey      String?
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
@@ -785,8 +787,22 @@ model SchoolProfile {
   scheduleTemplates ScheduleTemplate[]
   majors            Major[]
   parentInvites     ParentInvite[]
+  storedFiles       StoredFile[]
   demoSandbox        DemoInstance?  @relation("DemoInstanceSchool")
   demoTemplates      DemoInstance[] @relation("DemoInstanceTemplateSchool")
+}
+
+/// Isi berkas (lampiran materi dan berkas tugas). Salinan demo memakai kunci
+/// yang sama dengan sekolah contohnya, jadi isinya tidak ikut digandakan.
+model StoredFile {
+  storageKey String   @id
+  schoolId   String
+  data       Bytes
+  createdAt  DateTime @default(now())
+
+  school SchoolProfile @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+
+  @@index([schoolId])
 }
 
 model ScheduleTemplate {

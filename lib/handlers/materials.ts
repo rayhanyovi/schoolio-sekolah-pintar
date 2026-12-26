@@ -55,6 +55,7 @@ const normalizeMaterial = (value: UnknownRecord) => {
               type: fileValue.fileType,
               url: fileValue.url ?? undefined,
               storageKey: fileValue.storageKey ?? undefined,
+              hasFile: Boolean(fileValue.uploadIntentId),
               checksumSha256: fileValue.checksumSha256 ?? undefined,
               etag: fileValue.etag ?? undefined,
               scanStatus: fileValue.scanStatus ?? undefined,
@@ -95,6 +96,9 @@ export const deleteMaterial = (id: string) =>
 
 export const addMaterialAttachment = (id: string, payload: MaterialPayload) =>
   apiPost<MaterialPayload>(`/api/materials/${id}/attachments`, payload);
+
+export const materialFileUrl = (materialId: string, attachmentId: string) =>
+  `/api/materials/${materialId}/attachments/${attachmentId}/file`;
 
 export const deleteMaterialAttachment = (
   materialId: string,

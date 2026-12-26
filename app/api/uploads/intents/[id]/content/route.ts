@@ -33,6 +33,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
       uploadTokenHash: true,
       expiresAt: true,
       status: true,
+      material: { select: { subject: { select: { schoolId: true } } } },
     },
   });
   if (!intent) {
@@ -82,7 +83,7 @@ export async function PUT(request: NextRequest, { params }: Params) {
     );
   }
 
-  await putObject(intent.storageKey, payload);
+  await putObject(intent.storageKey, payload, intent.material.subject.schoolId);
   await prisma.uploadIntent.update({
     where: { id: intent.id },
     data: {

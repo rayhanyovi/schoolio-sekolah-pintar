@@ -503,6 +503,12 @@ export const teacherAttendanceSchema = z.object({
 export const teacherAttendanceListSchema = z.array(teacherAttendanceSchema);
 export type TeacherAttendanceSummary = z.infer<typeof teacherAttendanceSchema>;
 
+/** Terisi hanya kalau isi berkasnya benar-benar tersimpan. */
+export const submissionFileSchema = z.object({
+  name: z.string(),
+  size: z.number(),
+  type: z.string(),
+});
 export const gradeSchema = z.object({
   id: z.string(),
   assignmentId: z.string(),
@@ -514,6 +520,7 @@ export const gradeSchema = z.object({
   status: z.string(),
   grade: z.number().nullish(),
   gradeComponent: z.string().default("HOMEWORK"),
+  file: submissionFileSchema.nullish(),
   submittedAt: dateOptionalSchema,
   createdAt: dateSchema,
 });
@@ -616,6 +623,7 @@ export type ReportCardSnapshotSummary = z.infer<
 
 export const materialAttachmentSchema = z.object({
   id: z.string(),
+  hasFile: z.boolean().default(false),
   name: z.string(),
   size: emptyString,
   type: z.string(),
@@ -717,6 +725,7 @@ export const assignmentSubmissionSchema = z.object({
   grade: z.number().nullish(),
   feedback: emptyString,
   response: z.any().nullish(),
+  file: submissionFileSchema.nullish(),
   createdAt: dateSchema,
 });
 export const assignmentSubmissionListSchema = z.array(

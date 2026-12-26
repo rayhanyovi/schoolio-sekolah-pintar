@@ -168,7 +168,8 @@ export const apiRequest = async <T>(
 
   const headers = new Headers(options.headers);
   const hasBody = options.body !== undefined && !["GET", "HEAD"].includes(method);
-  if (hasBody) {
+  const isForm = options.body instanceof FormData;
+  if (hasBody && !isForm) {
     headers.set("Content-Type", "application/json");
   }
   if (!isSafeCsrfMethod(method)) {
@@ -182,7 +183,11 @@ export const apiRequest = async <T>(
     const response = await fetch(url, {
       method,
       headers,
-      body: hasBody ? JSON.stringify(options.body) : undefined,
+      body: !hasBody
+        ? undefined
+        : isForm
+          ? (options.body as FormData)
+          : JSON.stringify(options.body),
       credentials: "same-origin",
       cache: "no-store",
     });

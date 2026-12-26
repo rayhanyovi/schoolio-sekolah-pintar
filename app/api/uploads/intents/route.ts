@@ -14,10 +14,10 @@ import { enforceRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rate-limit";
 import {
   buildUploadStorageKey,
   createUploadToken,
-  getMaxUploadSizeBytes,
+  MAX_UPLOAD_SIZE_BYTES,
   isAllowedUploadMimeType,
-  sanitizeFileName,
 } from "@/lib/upload-intent";
+import { cleanFileName } from "@/lib/submission-file";
 import { z } from "zod";
 
 const CHECKSUM_SHA256_REGEX = /^[a-fA-F0-9]{64}$/;
@@ -80,11 +80,10 @@ export async function POST(request: NextRequest) {
       400
     );
   }
-  const maxUploadSizeBytes = getMaxUploadSizeBytes();
-  if (sizeBytes > maxUploadSizeBytes) {
+  if (sizeBytes > MAX_UPLOAD_SIZE_BYTES) {
     return jsonError(
       "VALIDATION_ERROR",
-      `sizeBytes melebihi batas ${maxUploadSizeBytes} byte`,
+      `sizeBytes melebihi batas ${MAX_UPLOAD_SIZE_BYTES} byte`,
       400
     );
   }
@@ -107,7 +106,7 @@ export async function POST(request: NextRequest) {
   const storageKey = buildUploadStorageKey(
     material.id,
     intentId,
-    sanitizeFileName(fileName)
+    fileName
   );
   const { token, tokenHash } = createUploadToken();
   const expiresAt = new Date(
@@ -119,7 +118,7 @@ export async function POST(request: NextRequest) {
       id: intentId,
       materialId: material.id,
       uploadedById: auth.userId,
-      fileName: sanitizeFileName(fileName),
+      fileName: cleanFileName(fileName),
       fileType,
       sizeBytes,
       checksumSha256,

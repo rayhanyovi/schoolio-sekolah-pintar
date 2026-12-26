@@ -57,6 +57,14 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah submission ini", 403);
   }
 
+  if (body.response !== undefined && existing.fileKey) {
+    return jsonError(
+      "CONFLICT",
+      "Jawaban berupa berkas diganti dengan mengirim berkas baru",
+      409
+    );
+  }
+
   const requestedStatus =
     typeof body.status === "string" ? body.status : undefined;
   if (

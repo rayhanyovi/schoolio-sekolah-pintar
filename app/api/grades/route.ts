@@ -10,6 +10,7 @@ import {
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { listLinkedStudentIds } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
+import { describeSubmissionFile } from "@/lib/submission-file";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -85,6 +86,7 @@ export async function GET(request: NextRequest) {
     status: row.status,
     grade: row.grade ?? null,
     gradeComponent: row.assignment.gradeComponent,
+    file: auth.role === ROLES.PARENT ? null : describeSubmissionFile(row),
     submittedAt: row.submittedAt ?? undefined,
     createdAt: row.createdAt,
   }));

@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Prisma, Role } from "@prisma/client";
+import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
 import { DEMO_PUBLIC_ROLES } from "@/lib/demo-catalog";
 import {
   getDemoSandboxExpiry,
@@ -154,6 +155,26 @@ const resolvePublicRoleUserIds = (
   };
 };
 
+/* Copies are written table by table, so a school with a year of history is
+   ready in seconds. Every column is kept, dates included; only the ids and the
+   few values that must be unique change. */
+
+const newId = () => `c${randomUUID().replace(/-/g, "").slice(0, 24)}`;
+
+const BATCH = 1000;
+const inBatches = async <T>(
+  rows: T[],
+  write: (batch: T[]) => Promise<unknown>,
+) => {
+  for (let start = 0; start < rows.length; start += BATCH) {
+    await write(rows.slice(start, start + BATCH));
+  }
+};
+
+/** Gives every row its new id up front, so other rows can point to it. */
+const assignIds = (rows: Array<{ id: string }>): IdMap =>
+  new Map(rows.map((row) => [row.id, newId()]));
+
 const cloneTemplateSchoolGraph = async (
   tx: Tx,
   templateSchoolId: string,
@@ -177,221 +198,118 @@ const cloneTemplateSchoolGraph = async (
       logoUrl: templateSchool.logoUrl,
     },
   });
+  const schoolId = sandboxSchool.id;
+  const suffix = shortInstanceId(instanceId);
 
-  const userMap: IdMap = new Map();
-  const academicYearMap: IdMap = new Map();
-  const scheduleTemplateMap: IdMap = new Map();
-  const majorMap: IdMap = new Map();
-  const subjectMap: IdMap = new Map();
-  const classMap: IdMap = new Map();
-  const scheduleMap: IdMap = new Map();
-  const questionMap: IdMap = new Map();
-  const questionPackageMap: IdMap = new Map();
-  const assignmentMap: IdMap = new Map();
-  const materialMap: IdMap = new Map();
-  const uploadIntentMap: IdMap = new Map();
-  const threadMap: IdMap = new Map();
-  const eventMap: IdMap = new Map();
-  const attendanceSessionMap: IdMap = new Map();
-  const clonedUsers: Array<{
-    id: string;
-    role: Role;
-    originalIdentifier: string | null;
-  }> = [];
+  /* ---- people ---- */
 
   const users = await tx.user.findMany({
     where: { schoolId: templateSchoolId },
-    include: {
-      credential: true,
-      teacherProfile: true,
-      parentProfile: true,
-      notificationPreference: true,
-    },
     orderBy: { createdAt: "asc" },
   });
-
-  for (const user of users) {
-    const created = await tx.user.create({
-      data: {
-        authUserId: user.authUserId
-          ? buildSandboxIdentifier(user.authUserId, instanceId)
+  const userMap = assignIds(users);
+  const userId = (id: string) => requireMappedId(userMap, id, "USER");
+  await inBatches(users, (batch) =>
+    tx.user.createMany({
+      data: batch.map((row) => ({
+        ...row,
+        id: userId(row.id),
+        schoolId,
+        authUserId: row.authUserId
+          ? buildSandboxIdentifier(row.authUserId, instanceId)
           : null,
-        email: buildSandboxEmail(user.email, instanceId),
-        schoolId: sandboxSchool.id,
-        name: user.name,
-        firstName: user.firstName,
-        lastName: user.lastName,
-        role: user.role,
-        phone: user.phone,
-        address: user.address,
-        bio: user.bio,
-        avatarUrl: user.avatarUrl,
-        birthDate: user.birthDate,
-        onboardingCompletedAt: user.onboardingCompletedAt,
-        roleSelectedAt: user.roleSelectedAt,
-      },
-    });
-    userMap.set(user.id, created.id);
-    clonedUsers.push({
-      id: created.id,
-      role: created.role,
-      originalIdentifier: user.credential?.identifier ?? null,
-    });
+        email: buildSandboxEmail(row.email, instanceId),
+      })),
+    }),
+  );
 
-    if (user.credential) {
-      await tx.authCredential.create({
-        data: {
-          userId: created.id,
-          identifier: buildSandboxIdentifier(
-            user.credential.identifier,
-            instanceId,
-          ),
-          passwordHash: user.credential.passwordHash,
-          passwordSalt: user.credential.passwordSalt,
-          mustChangePassword: false,
-          isDefaultPassword: false,
-        },
-      });
-    }
+  const ofTemplateUsers = { where: { user: { schoolId: templateSchoolId } } };
+  const forNewUser = <T extends { userId: string }>(row: T) => ({
+    ...row,
+    id: newId(),
+    userId: userId(row.userId),
+  });
 
-    if (user.notificationPreference) {
-      await tx.notificationPreference.create({
-        data: {
-          userId: created.id,
-          emailNotifications: user.notificationPreference.emailNotifications,
-          assignmentReminders: user.notificationPreference.assignmentReminders,
-          attendanceAlerts: user.notificationPreference.attendanceAlerts,
-          gradePublished: user.notificationPreference.gradePublished,
-        },
-      });
-    }
+  const credentials = await tx.authCredential.findMany(ofTemplateUsers);
+  await tx.authCredential.createMany({
+    data: credentials.map((row) => ({
+      ...forNewUser(row),
+      identifier: buildSandboxIdentifier(row.identifier, instanceId),
+      mustChangePassword: false,
+      isDefaultPassword: false,
+    })),
+  });
+  const preferences = await tx.notificationPreference.findMany(ofTemplateUsers);
+  await tx.notificationPreference.createMany({
+    data: preferences.map(forNewUser),
+  });
+  const teacherProfiles = await tx.teacherProfile.findMany(ofTemplateUsers);
+  await tx.teacherProfile.createMany({
+    data: teacherProfiles.map(forNewUser),
+  });
+  const parentProfiles = await tx.parentProfile.findMany(ofTemplateUsers);
+  await tx.parentProfile.createMany({ data: parentProfiles.map(forNewUser) });
 
-    if (user.teacherProfile) {
-      await tx.teacherProfile.create({
-        data: {
-          userId: created.id,
-          title: user.teacherProfile.title,
-        },
-      });
-    }
-
-    if (user.parentProfile) {
-      await tx.parentProfile.create({
-        data: {
-          userId: created.id,
-        },
-      });
-    }
-  }
+  /* ---- how the school is set up ---- */
 
   const academicYears = await tx.academicYear.findMany({
     where: { schoolId: templateSchoolId },
-    orderBy: { startDate: "asc" },
   });
-  for (const academicYear of academicYears) {
-    const created = await tx.academicYear.create({
-      data: {
-        schoolId: sandboxSchool.id,
-        year: academicYear.year,
-        semester: academicYear.semester,
-        startDate: academicYear.startDate,
-        endDate: academicYear.endDate,
-        isActive: academicYear.isActive,
-      },
-    });
-    academicYearMap.set(academicYear.id, created.id);
-  }
+  const academicYearMap = assignIds(academicYears);
+  await tx.academicYear.createMany({
+    data: academicYears.map((row) => ({
+      ...row,
+      id: academicYearMap.get(row.id),
+      schoolId,
+    })),
+  });
 
   const scheduleTemplates = await tx.scheduleTemplate.findMany({
     where: { schoolId: templateSchoolId },
-    orderBy: { position: "asc" },
   });
-  for (const template of scheduleTemplates) {
-    const created = await tx.scheduleTemplate.create({
-      data: {
-        schoolId: sandboxSchool.id,
-        name: template.name,
-        startTime: template.startTime,
-        endTime: template.endTime,
-        duration: template.duration,
-        isBreak: template.isBreak,
-        position: template.position,
-      },
-    });
-    scheduleTemplateMap.set(template.id, created.id);
-  }
+  await tx.scheduleTemplate.createMany({
+    data: scheduleTemplates.map((row) => ({ ...row, id: newId(), schoolId })),
+  });
 
   const majors = await tx.major.findMany({
     where: { schoolId: templateSchoolId },
-    orderBy: { code: "asc" },
   });
-  for (const major of majors) {
-    const created = await tx.major.create({
-      data: {
-        schoolId: sandboxSchool.id,
-        code: major.code,
-        name: major.name,
-        description: major.description,
-      },
-    });
-    majorMap.set(major.id, created.id);
-  }
+  const majorMap = assignIds(majors);
+  await tx.major.createMany({
+    data: majors.map((row) => ({ ...row, id: majorMap.get(row.id), schoolId })),
+  });
 
   const subjects = await tx.subject.findMany({
     where: { schoolId: templateSchoolId },
-    orderBy: { code: "asc" },
   });
-  for (const subject of subjects) {
-    const created = await tx.subject.create({
-      data: {
-        schoolId: sandboxSchool.id,
-        name: subject.name,
-        code: subject.code,
-        category: subject.category,
-        description: subject.description,
-        color: subject.color,
-        hoursPerWeek: subject.hoursPerWeek,
-        appliesToAllMajors: subject.appliesToAllMajors,
-      },
-    });
-    subjectMap.set(subject.id, created.id);
-  }
+  const subjectMap = assignIds(subjects);
+  const subjectId = (id: string) => requireMappedId(subjectMap, id, "SUBJECT");
+  await tx.subject.createMany({
+    data: subjects.map((row) => ({ ...row, id: subjectId(row.id), schoolId })),
+  });
 
   const classes = await tx.class.findMany({
     where: { schoolId: templateSchoolId },
-    orderBy: [{ grade: "asc" }, { name: "asc" }],
   });
-  for (const classRow of classes) {
-    const created = await tx.class.create({
-      data: {
-        schoolId: sandboxSchool.id,
-        name: classRow.name,
-        grade: classRow.grade,
-        major: classRow.major,
-        section: classRow.section,
-        academicYearId: mapOptionalId(academicYearMap, classRow.academicYearId),
-        homeroomTeacherId: mapOptionalId(userMap, classRow.homeroomTeacherId),
-        studentCount: classRow.studentCount,
-        maleCount: classRow.maleCount,
-        femaleCount: classRow.femaleCount,
-      },
-    });
-    classMap.set(classRow.id, created.id);
-  }
+  const classMap = assignIds(classes);
+  const classId = (id: string) => requireMappedId(classMap, id, "CLASS");
+  await tx.class.createMany({
+    data: classes.map((row) => ({
+      ...row,
+      id: classId(row.id),
+      schoolId,
+      academicYearId: mapOptionalId(academicYearMap, row.academicYearId),
+      homeroomTeacherId: mapOptionalId(userMap, row.homeroomTeacherId),
+    })),
+  });
 
-  const studentProfiles = await tx.studentProfile.findMany({
-    where: { user: { schoolId: templateSchoolId } },
+  const studentProfiles = await tx.studentProfile.findMany(ofTemplateUsers);
+  await tx.studentProfile.createMany({
+    data: studentProfiles.map((row) => ({
+      ...forNewUser(row),
+      classId: mapOptionalId(classMap, row.classId),
+    })),
   });
-  for (const profile of studentProfiles) {
-    await tx.studentProfile.create({
-      data: {
-        userId: requireMappedId(userMap, profile.userId, "STUDENT_USER"),
-        classId: mapOptionalId(classMap, profile.classId),
-        gender: profile.gender,
-        status: profile.status,
-      },
-    });
-  }
 
   const parentLinks = await tx.parentStudent.findMany({
     where: {
@@ -401,373 +319,309 @@ const cloneTemplateSchoolGraph = async (
       ],
     },
   });
-  for (const link of parentLinks) {
-    const parentId = userMap.get(link.parentId);
-    const studentId = userMap.get(link.studentId);
-    if (!parentId || !studentId) continue;
-    await tx.parentStudent.create({ data: { parentId, studentId } });
-  }
+  await tx.parentStudent.createMany({
+    data: parentLinks.flatMap((link) => {
+      const parentId = userMap.get(link.parentId);
+      const studentId = userMap.get(link.studentId);
+      return parentId && studentId ? [{ parentId, studentId }] : [];
+    }),
+  });
 
   const enrollments = await tx.studentClassEnrollment.findMany({
     where: { student: { schoolId: templateSchoolId } },
   });
-  for (const enrollment of enrollments) {
-    await tx.studentClassEnrollment.create({
-      data: {
-        studentId: requireMappedId(userMap, enrollment.studentId, "ENROLLMENT_STUDENT"),
-        classId: requireMappedId(classMap, enrollment.classId, "ENROLLMENT_CLASS"),
-        academicYearId: mapOptionalId(academicYearMap, enrollment.academicYearId),
-        startedAt: enrollment.startedAt,
-        endedAt: enrollment.endedAt,
-      },
-    });
-  }
+  await tx.studentClassEnrollment.createMany({
+    data: enrollments.map((row) => ({
+      ...row,
+      id: newId(),
+      studentId: userId(row.studentId),
+      classId: classId(row.classId),
+      academicYearId: mapOptionalId(academicYearMap, row.academicYearId),
+    })),
+  });
 
   const subjectTeachers = await tx.subjectTeacher.findMany({
     where: { subject: { schoolId: templateSchoolId } },
   });
-  for (const link of subjectTeachers) {
-    const subjectId = subjectMap.get(link.subjectId);
-    const teacherId = userMap.get(link.teacherId);
-    if (!subjectId || !teacherId) continue;
-    await tx.subjectTeacher.create({ data: { subjectId, teacherId } });
-  }
+  await tx.subjectTeacher.createMany({
+    data: subjectTeachers.flatMap((link) => {
+      const teacherId = userMap.get(link.teacherId);
+      return teacherId
+        ? [{ subjectId: subjectId(link.subjectId), teacherId }]
+        : [];
+    }),
+  });
 
   const subjectClasses = await tx.subjectClass.findMany({
     where: { class: { schoolId: templateSchoolId } },
   });
-  for (const link of subjectClasses) {
-    const subjectId = subjectMap.get(link.subjectId);
-    const classId = classMap.get(link.classId);
-    if (!subjectId || !classId) continue;
-    await tx.subjectClass.create({ data: { subjectId, classId } });
-  }
+  await tx.subjectClass.createMany({
+    data: subjectClasses.flatMap((link) => {
+      const mapped = subjectMap.get(link.subjectId);
+      return mapped
+        ? [{ subjectId: mapped, classId: classId(link.classId) }]
+        : [];
+    }),
+  });
 
   const subjectMajors = await tx.subjectMajor.findMany({
     where: { subject: { schoolId: templateSchoolId } },
   });
-  for (const link of subjectMajors) {
-    const subjectId = subjectMap.get(link.subjectId);
-    const majorId = majorMap.get(link.majorId);
-    if (!subjectId || !majorId) continue;
-    await tx.subjectMajor.create({ data: { subjectId, majorId } });
-  }
+  await tx.subjectMajor.createMany({
+    data: subjectMajors.flatMap((link) => {
+      const majorId = majorMap.get(link.majorId);
+      return majorId
+        ? [{ subjectId: subjectId(link.subjectId), majorId }]
+        : [];
+    }),
+  });
 
   const majorTeachers = await tx.majorTeacher.findMany({
     where: { major: { schoolId: templateSchoolId } },
   });
-  for (const link of majorTeachers) {
-    const majorId = majorMap.get(link.majorId);
-    const teacherId = userMap.get(link.teacherId);
-    if (!majorId || !teacherId) continue;
-    await tx.majorTeacher.create({ data: { majorId, teacherId } });
-  }
+  await tx.majorTeacher.createMany({
+    data: majorTeachers.flatMap((link) => {
+      const majorId = majorMap.get(link.majorId);
+      const teacherId = userMap.get(link.teacherId);
+      return majorId && teacherId ? [{ majorId, teacherId }] : [];
+    }),
+  });
 
   const gradeWeights = await tx.gradeWeight.findMany({
     where: { class: { schoolId: templateSchoolId } },
   });
-  for (const weight of gradeWeights) {
-    await tx.gradeWeight.create({
-      data: {
-        subjectId: requireMappedId(subjectMap, weight.subjectId, "GRADE_SUBJECT"),
-        classId: requireMappedId(classMap, weight.classId, "GRADE_CLASS"),
-        semester: weight.semester,
-        homeworkWeight: weight.homeworkWeight,
-        quizWeight: weight.quizWeight,
-        examWeight: weight.examWeight,
-        practicalWeight: weight.practicalWeight,
-      },
-    });
-  }
+  await tx.gradeWeight.createMany({
+    data: gradeWeights.map((row) => ({
+      ...row,
+      id: newId(),
+      subjectId: subjectId(row.subjectId),
+      classId: classId(row.classId),
+    })),
+  });
 
   const schedules = await tx.classSchedule.findMany({
     where: { class: { schoolId: templateSchoolId } },
   });
-  for (const schedule of schedules) {
-    const created = await tx.classSchedule.create({
-      data: {
-        classId: requireMappedId(classMap, schedule.classId, "SCHEDULE_CLASS"),
-        subjectId: requireMappedId(subjectMap, schedule.subjectId, "SCHEDULE_SUBJECT"),
-        teacherId: mapOptionalId(userMap, schedule.teacherId),
-        dayOfWeek: schedule.dayOfWeek,
-        startTime: schedule.startTime,
-        endTime: schedule.endTime,
-        room: schedule.room,
-        color: schedule.color,
-      },
-    });
-    scheduleMap.set(schedule.id, created.id);
-  }
+  const scheduleMap = assignIds(schedules);
+  await tx.classSchedule.createMany({
+    data: schedules.map((row) => ({
+      ...row,
+      id: scheduleMap.get(row.id),
+      classId: classId(row.classId),
+      subjectId: subjectId(row.subjectId),
+      teacherId: mapOptionalId(userMap, row.teacherId),
+    })),
+  });
+
+  /* ---- questions, assignments and marks ---- */
 
   const questions = await tx.question.findMany({
     where: { subject: { is: { schoolId: templateSchoolId } } },
   });
-  for (const question of questions) {
-    const created = await tx.question.create({
-      data: {
-        type: question.type,
-        subjectId: mapOptionalId(subjectMap, question.subjectId),
-        subjectText: question.subjectText,
-        topic: question.topic,
-        difficulty: question.difficulty,
-        text: question.text,
-        options: [...question.options],
-        correctAnswers: [...question.correctAnswers],
-        rubric: question.rubric,
-        allowedFormats: [...question.allowedFormats],
-        points: question.points,
-        usageCount: question.usageCount,
-      },
-    });
-    questionMap.set(question.id, created.id);
-  }
+  const questionMap = assignIds(questions);
+  await tx.question.createMany({
+    data: questions.map((row) => ({
+      ...row,
+      id: questionMap.get(row.id),
+      subjectId: mapOptionalId(subjectMap, row.subjectId),
+    })),
+  });
 
   const questionPackages = await tx.questionPackage.findMany({
     where: { subject: { is: { schoolId: templateSchoolId } } },
   });
-  for (const questionPackage of questionPackages) {
-    const created = await tx.questionPackage.create({
-      data: {
-        name: questionPackage.name,
-        description: questionPackage.description,
-        subjectId: mapOptionalId(subjectMap, questionPackage.subjectId),
-        subjectText: questionPackage.subjectText,
-        lastUsedAt: questionPackage.lastUsedAt,
-        usageCount: questionPackage.usageCount,
-      },
-    });
-    questionPackageMap.set(questionPackage.id, created.id);
-  }
+  const questionPackageMap = assignIds(questionPackages);
+  await tx.questionPackage.createMany({
+    data: questionPackages.map((row) => ({
+      ...row,
+      id: questionPackageMap.get(row.id),
+      subjectId: mapOptionalId(subjectMap, row.subjectId),
+    })),
+  });
 
   const questionPackageItems = await tx.questionPackageItem.findMany({
     where: { package: { subject: { is: { schoolId: templateSchoolId } } } },
   });
-  for (const item of questionPackageItems) {
-    const packageId = questionPackageMap.get(item.packageId);
-    const questionId = questionMap.get(item.questionId);
-    if (!packageId || !questionId) continue;
-    await tx.questionPackageItem.create({
-      data: { packageId, questionId, position: item.position },
-    });
-  }
+  await tx.questionPackageItem.createMany({
+    data: questionPackageItems.flatMap((item) => {
+      const packageId = questionPackageMap.get(item.packageId);
+      const questionId = questionMap.get(item.questionId);
+      return packageId && questionId
+        ? [{ packageId, questionId, position: item.position }]
+        : [];
+    }),
+  });
 
   const assignments = await tx.assignment.findMany({
     where: { subject: { schoolId: templateSchoolId } },
   });
-  for (const assignment of assignments) {
-    const created = await tx.assignment.create({
-      data: {
-        title: assignment.title,
-        description: assignment.description,
-        subjectId: requireMappedId(subjectMap, assignment.subjectId, "ASSIGNMENT_SUBJECT"),
-        teacherId: requireMappedId(userMap, assignment.teacherId, "ASSIGNMENT_TEACHER"),
-        dueDate: assignment.dueDate,
-        allowLateSubmission: assignment.allowLateSubmission,
-        lateUntil: assignment.lateUntil,
-        maxAttempts: assignment.maxAttempts,
-        gradingPolicy: assignment.gradingPolicy,
-        gradeComponent: assignment.gradeComponent,
-        kind: assignment.kind,
-        deliveryType: assignment.deliveryType,
-        status: assignment.status,
+  const assignmentMap = assignIds(assignments);
+  await inBatches(assignments, (batch) =>
+    tx.assignment.createMany({
+      data: batch.map((row) => ({
+        ...row,
+        id: assignmentMap.get(row.id),
+        subjectId: subjectId(row.subjectId),
+        teacherId: userId(row.teacherId),
         questionPackageId: mapOptionalId(
           questionPackageMap,
-          assignment.questionPackageId,
+          row.questionPackageId,
         ),
-      },
-    });
-    assignmentMap.set(assignment.id, created.id);
-  }
+      })),
+    }),
+  );
 
   const assignmentClasses = await tx.assignmentClass.findMany({
     where: { assignment: { subject: { schoolId: templateSchoolId } } },
   });
-  for (const link of assignmentClasses) {
-    const assignmentId = assignmentMap.get(link.assignmentId);
-    const classId = classMap.get(link.classId);
-    if (!assignmentId || !classId) continue;
-    await tx.assignmentClass.create({ data: { assignmentId, classId } });
-  }
+  await inBatches(assignmentClasses, (batch) =>
+    tx.assignmentClass.createMany({
+      data: batch.flatMap((link) => {
+        const assignmentId = assignmentMap.get(link.assignmentId);
+        const mapped = classMap.get(link.classId);
+        return assignmentId && mapped
+          ? [{ assignmentId, classId: mapped }]
+          : [];
+      }),
+    }),
+  );
 
   const assignmentQuestions = await tx.assignmentQuestion.findMany({
     where: { assignment: { subject: { schoolId: templateSchoolId } } },
   });
-  for (const link of assignmentQuestions) {
-    const assignmentId = assignmentMap.get(link.assignmentId);
-    const questionId = questionMap.get(link.questionId);
-    if (!assignmentId || !questionId) continue;
-    await tx.assignmentQuestion.create({
-      data: { assignmentId, questionId, position: link.position },
-    });
-  }
+  await inBatches(assignmentQuestions, (batch) =>
+    tx.assignmentQuestion.createMany({
+      data: batch.flatMap((link) => {
+        const assignmentId = assignmentMap.get(link.assignmentId);
+        const questionId = questionMap.get(link.questionId);
+        return assignmentId && questionId
+          ? [{ assignmentId, questionId, position: link.position }]
+          : [];
+      }),
+    }),
+  );
 
   const submissions = await tx.assignmentSubmission.findMany({
     where: { assignment: { subject: { schoolId: templateSchoolId } } },
   });
-  for (const submission of submissions) {
-    const assignmentId = assignmentMap.get(submission.assignmentId);
-    const studentId = userMap.get(submission.studentId);
-    if (!assignmentId || !studentId) continue;
-    await tx.assignmentSubmission.create({
-      data: {
-        assignmentId,
-        studentId,
-        status: submission.status,
-        attemptCount: submission.attemptCount,
-        submittedAt: submission.submittedAt,
-        grade: submission.grade,
-        feedback: submission.feedback,
-        response: cloneJson(submission.response),
-      },
-    });
-  }
+  await inBatches(submissions, (batch) =>
+    tx.assignmentSubmission.createMany({
+      data: batch.flatMap((row) => {
+        const assignmentId = assignmentMap.get(row.assignmentId);
+        const studentId = userMap.get(row.studentId);
+        return assignmentId && studentId
+          ? [
+              {
+                ...row,
+                id: newId(),
+                assignmentId,
+                studentId,
+                response: cloneJson(row.response),
+              },
+            ]
+          : [];
+      }),
+    }),
+  );
+
+  /* ---- materials ---- */
 
   const materials = await tx.material.findMany({
     where: { subject: { schoolId: templateSchoolId } },
   });
-  for (const material of materials) {
-    const created = await tx.material.create({
-      data: {
-        title: material.title,
-        description: material.description,
-        subjectId: requireMappedId(subjectMap, material.subjectId, "MATERIAL_SUBJECT"),
-        classId: mapOptionalId(classMap, material.classId),
-        teacherId: requireMappedId(userMap, material.teacherId, "MATERIAL_TEACHER"),
-      },
-    });
-    materialMap.set(material.id, created.id);
-  }
+  const materialMap = assignIds(materials);
+  const materialId = (id: string) =>
+    requireMappedId(materialMap, id, "MATERIAL");
+  await tx.material.createMany({
+    data: materials.map((row) => ({
+      ...row,
+      id: materialId(row.id),
+      subjectId: subjectId(row.subjectId),
+      classId: mapOptionalId(classMap, row.classId),
+      teacherId: userId(row.teacherId),
+    })),
+  });
 
   const uploadIntents = await tx.uploadIntent.findMany({
     where: { material: { subject: { schoolId: templateSchoolId } } },
   });
-  for (const intent of uploadIntents) {
-    const created = await tx.uploadIntent.create({
-      data: {
-        materialId: requireMappedId(materialMap, intent.materialId, "UPLOAD_MATERIAL"),
-        uploadedById: requireMappedId(userMap, intent.uploadedById, "UPLOAD_USER"),
-        confirmedById: mapOptionalId(userMap, intent.confirmedById),
-        fileName: intent.fileName,
-        fileType: intent.fileType,
-        sizeBytes: intent.sizeBytes,
-        checksumSha256: intent.checksumSha256,
-        storageKey: intent.storageKey,
-        uploadTokenHash: `${intent.uploadTokenHash}:${shortInstanceId(instanceId)}`,
-        uploadedSizeBytes: intent.uploadedSizeBytes,
-        uploadedChecksumSha256: intent.uploadedChecksumSha256,
-        status: intent.status,
-        scanStatus: intent.scanStatus,
-        scanResult: intent.scanResult,
-        expiresAt: intent.expiresAt,
-        uploadedAt: intent.uploadedAt,
-        confirmedAt: intent.confirmedAt,
-      },
-    });
-    uploadIntentMap.set(intent.id, created.id);
-  }
+  const uploadIntentMap = assignIds(uploadIntents);
+  await tx.uploadIntent.createMany({
+    data: uploadIntents.map((row) => ({
+      ...row,
+      id: uploadIntentMap.get(row.id),
+      materialId: materialId(row.materialId),
+      uploadedById: userId(row.uploadedById),
+      confirmedById: mapOptionalId(userMap, row.confirmedById),
+      uploadTokenHash: `${row.uploadTokenHash}:${suffix}`,
+    })),
+  });
 
   const attachments = await tx.materialAttachment.findMany({
     where: { material: { subject: { schoolId: templateSchoolId } } },
   });
-  for (const attachment of attachments) {
-    await tx.materialAttachment.create({
-      data: {
-        materialId: requireMappedId(
-          materialMap,
-          attachment.materialId,
-          "ATTACHMENT_MATERIAL",
-        ),
-        fileName: attachment.fileName,
-        fileType: attachment.fileType,
-        sizeLabel: attachment.sizeLabel,
-        url: attachment.url,
-        storageKey: attachment.storageKey,
-        checksumSha256: attachment.checksumSha256,
-        etag: attachment.etag,
-        scanStatus: attachment.scanStatus,
-        uploadIntentId: mapOptionalId(uploadIntentMap, attachment.uploadIntentId),
-      },
-    });
-  }
+  await tx.materialAttachment.createMany({
+    data: attachments.map((row) => ({
+      ...row,
+      id: newId(),
+      materialId: materialId(row.materialId),
+      uploadIntentId: mapOptionalId(uploadIntentMap, row.uploadIntentId),
+    })),
+  });
 
   const uploadScanJobs = await tx.uploadScanJob.findMany({
     where: {
       intent: { material: { subject: { schoolId: templateSchoolId } } },
     },
   });
-  for (const job of uploadScanJobs) {
-    const intentId = uploadIntentMap.get(job.intentId);
-    if (!intentId) continue;
-    await tx.uploadScanJob.create({
-      data: {
-        intentId,
-        status: job.status,
-        provider: job.provider,
-        result: job.result,
-        queuedAt: job.queuedAt,
-        completedAt: job.completedAt,
-      },
-    });
-  }
+  await tx.uploadScanJob.createMany({
+    data: uploadScanJobs.flatMap((row) => {
+      const intentId = uploadIntentMap.get(row.intentId);
+      return intentId ? [{ ...row, id: newId(), intentId }] : [];
+    }),
+  });
+
+  /* ---- forum, notes and calendar ---- */
 
   const threads = await tx.forumThread.findMany({
     where: { subject: { schoolId: templateSchoolId } },
   });
-  for (const thread of threads) {
-    const created = await tx.forumThread.create({
-      data: {
-        title: thread.title,
-        content: thread.content,
-        subjectId: requireMappedId(subjectMap, thread.subjectId, "THREAD_SUBJECT"),
-        classId: mapOptionalId(classMap, thread.classId),
-        authorId: requireMappedId(userMap, thread.authorId, "THREAD_AUTHOR"),
-        authorRole: thread.authorRole,
-        status: thread.status,
-        isPinned: thread.isPinned,
-        replyCount: thread.replyCount,
-        upvotes: thread.upvotes,
-      },
-    });
-    threadMap.set(thread.id, created.id);
-  }
+  const threadMap = assignIds(threads);
+  await tx.forumThread.createMany({
+    data: threads.map((row) => ({
+      ...row,
+      id: threadMap.get(row.id),
+      subjectId: subjectId(row.subjectId),
+      classId: mapOptionalId(classMap, row.classId),
+      authorId: userId(row.authorId),
+    })),
+  });
 
   const replies = await tx.forumReply.findMany({
     where: { thread: { subject: { schoolId: templateSchoolId } } },
   });
-  for (const reply of replies) {
-    const threadId = threadMap.get(reply.threadId);
-    const authorId = userMap.get(reply.authorId);
-    if (!threadId || !authorId) continue;
-    await tx.forumReply.create({
-      data: {
-        threadId,
-        content: reply.content,
-        authorId,
-        authorRole: reply.authorRole,
-        isAcceptedAnswer: reply.isAcceptedAnswer,
-        upvotes: reply.upvotes,
-      },
-    });
-  }
+  await tx.forumReply.createMany({
+    data: replies.flatMap((row) => {
+      const threadId = threadMap.get(row.threadId);
+      const authorId = userMap.get(row.authorId);
+      return threadId && authorId
+        ? [{ ...row, id: newId(), threadId, authorId }]
+        : [];
+    }),
+  });
 
   const notes = await tx.note.findMany({
     where: { author: { schoolId: templateSchoolId } },
   });
-  for (const note of notes) {
-    await tx.note.create({
-      data: {
-        title: note.title,
-        content: note.content,
-        subjectId: mapOptionalId(subjectMap, note.subjectId),
-        classId: mapOptionalId(classMap, note.classId),
-        authorId: requireMappedId(userMap, note.authorId, "NOTE_AUTHOR"),
-        visibility: note.visibility,
-        isPinned: note.isPinned,
-        color: note.color,
-        tags: [...note.tags],
-      },
-    });
-  }
+  await tx.note.createMany({
+    data: notes.map((row) => ({
+      ...row,
+      id: newId(),
+      subjectId: mapOptionalId(subjectMap, row.subjectId),
+      classId: mapOptionalId(classMap, row.classId),
+      authorId: userId(row.authorId),
+    })),
+  });
 
   const linkedEventIds = await tx.calendarEventClass.findMany({
     where: { class: { schoolId: templateSchoolId } },
@@ -781,74 +635,70 @@ const cloneTemplateSchoolGraph = async (
       ],
     },
   });
-  for (const event of events) {
-    const created = await tx.calendarEvent.create({
-      data: {
-        title: event.title,
-        description: event.description,
-        date: event.date,
-        endDate: event.endDate,
-        type: event.type,
-        isRecurring: event.isRecurring,
-        createdById: mapOptionalId(userMap, event.createdById),
-      },
-    });
-    eventMap.set(event.id, created.id);
-  }
+  const eventMap = assignIds(events);
+  await tx.calendarEvent.createMany({
+    data: events.map((row) => ({
+      ...row,
+      id: eventMap.get(row.id),
+      createdById: mapOptionalId(userMap, row.createdById),
+    })),
+  });
 
   const eventClasses = await tx.calendarEventClass.findMany({
     where: { eventId: { in: Array.from(eventMap.keys()) } },
   });
-  for (const link of eventClasses) {
-    const eventId = eventMap.get(link.eventId);
-    const classId = classMap.get(link.classId);
-    if (!eventId || !classId) continue;
-    await tx.calendarEventClass.create({ data: { eventId, classId } });
-  }
+  await tx.calendarEventClass.createMany({
+    data: eventClasses.flatMap((link) => {
+      const eventId = eventMap.get(link.eventId);
+      const mapped = classMap.get(link.classId);
+      return eventId && mapped ? [{ eventId, classId: mapped }] : [];
+    }),
+  });
+
+  /* ---- attendance ---- */
 
   const attendanceSessions = await tx.attendanceSession.findMany({
     where: { class: { schoolId: templateSchoolId } },
   });
-  for (const session of attendanceSessions) {
-    const created = await tx.attendanceSession.create({
-      data: {
-        sessionKey: `${session.sessionKey}:demo:${shortInstanceId(instanceId)}`,
-        classId: requireMappedId(classMap, session.classId, "ATTENDANCE_CLASS"),
-        subjectId: requireMappedId(subjectMap, session.subjectId, "ATTENDANCE_SUBJECT"),
-        status: session.status,
-        teacherId: mapOptionalId(userMap, session.teacherId),
-        takenByTeacherId: mapOptionalId(userMap, session.takenByTeacherId),
-        overriddenById: mapOptionalId(userMap, session.overriddenById),
-        overrideReason: session.overrideReason,
-        overriddenAt: session.overriddenAt,
-        lockedAt: session.lockedAt,
-        finalizedAt: session.finalizedAt,
-        scheduleId: mapOptionalId(scheduleMap, session.scheduleId),
-        date: session.date,
-        startTime: session.startTime,
-        endTime: session.endTime,
-      },
-    });
-    attendanceSessionMap.set(session.id, created.id);
-  }
+  const attendanceSessionMap = assignIds(attendanceSessions);
+  await inBatches(attendanceSessions, (batch) =>
+    tx.attendanceSession.createMany({
+      data: batch.map((row) => {
+        const copy = {
+          ...row,
+          id: attendanceSessionMap.get(row.id),
+          classId: classId(row.classId),
+          subjectId: subjectId(row.subjectId),
+          teacherId: mapOptionalId(userMap, row.teacherId),
+          takenByTeacherId: mapOptionalId(userMap, row.takenByTeacherId),
+          overriddenById: mapOptionalId(userMap, row.overriddenById),
+          scheduleId: mapOptionalId(scheduleMap, row.scheduleId),
+        };
+        return {
+          ...copy,
+          // The attendance page finds a lesson's session by this key.
+          sessionKey: copy.scheduleId
+            ? buildAttendanceSessionKey(copy)
+            : `${row.sessionKey}:demo:${suffix}`,
+        };
+      }),
+    }),
+  );
 
   const attendanceRecords = await tx.attendanceRecord.findMany({
     where: { session: { class: { schoolId: templateSchoolId } } },
   });
-  for (const record of attendanceRecords) {
-    const sessionId = attendanceSessionMap.get(record.sessionId);
-    const studentId = userMap.get(record.studentId);
-    if (!sessionId || !studentId) continue;
-    await tx.attendanceRecord.create({
-      data: {
-        sessionId,
-        studentId,
-        status: record.status,
-        note: record.note,
-        recordedAt: record.recordedAt,
-      },
-    });
-  }
+  await inBatches(attendanceRecords, (batch) =>
+    tx.attendanceRecord.createMany({
+      data: batch.flatMap((row) => {
+        const sessionId = attendanceSessionMap.get(row.sessionId);
+        const studentId = userMap.get(row.studentId);
+        return sessionId && studentId
+          ? [{ ...row, id: newId(), sessionId, studentId }]
+          : [];
+      }),
+    }),
+  );
 
   const teacherAttendanceRows = await tx.teacherAttendance.findMany({
     where: {
@@ -858,99 +708,93 @@ const cloneTemplateSchoolGraph = async (
       ],
     },
   });
-  for (const row of teacherAttendanceRows) {
-    const teacherId = userMap.get(row.teacherId);
-    if (!teacherId) continue;
-    await tx.teacherAttendance.create({
-      data: {
-        teacherId,
-        sessionId: mapOptionalId(attendanceSessionMap, row.sessionId),
-        date: row.date,
-        status: row.status,
-        note: row.note,
-        isAllDay: row.isAllDay,
-      },
-    });
-  }
+  await inBatches(teacherAttendanceRows, (batch) =>
+    tx.teacherAttendance.createMany({
+      data: batch.flatMap((row) => {
+        const teacherId = userMap.get(row.teacherId);
+        return teacherId
+          ? [
+              {
+                ...row,
+                id: newId(),
+                teacherId,
+                sessionId: mapOptionalId(attendanceSessionMap, row.sessionId),
+              },
+            ]
+          : [];
+      }),
+    }),
+  );
+
+  /* ---- messages and records ---- */
 
   const notifications = await tx.notification.findMany({
     where: { recipient: { schoolId: templateSchoolId } },
   });
-  for (const notification of notifications) {
-    const recipientId = userMap.get(notification.recipientId);
-    if (!recipientId) continue;
-    await tx.notification.create({
-      data: {
-        recipientId,
-        type: notification.type,
-        title: notification.title,
-        message: notification.message,
-        data: cloneJson(notification.data),
-        isRead: notification.isRead,
-        readAt: notification.readAt,
-        triggeredById: mapOptionalId(userMap, notification.triggeredById),
-        createdAt: notification.createdAt,
-      },
-    });
-  }
+  await inBatches(notifications, (batch) =>
+    tx.notification.createMany({
+      data: batch.map((row) => ({
+        ...row,
+        id: newId(),
+        recipientId: userId(row.recipientId),
+        triggeredById: mapOptionalId(userMap, row.triggeredById),
+        data: cloneJson(row.data),
+      })),
+    }),
+  );
 
   const reportCards = await tx.reportCardSnapshot.findMany({
     where: { class: { schoolId: templateSchoolId } },
   });
-  for (const reportCard of reportCards) {
-    await tx.reportCardSnapshot.create({
-      data: {
-        classId: requireMappedId(classMap, reportCard.classId, "REPORT_CLASS"),
-        academicYearId: requireMappedId(
-          academicYearMap,
-          reportCard.academicYearId,
-          "REPORT_YEAR",
-        ),
-        semester: reportCard.semester,
-        publishedById: requireMappedId(
-          userMap,
-          reportCard.publishedById,
-          "REPORT_USER",
-        ),
-        publishedAt: reportCard.publishedAt,
-        snapshot: cloneRequiredJson(reportCard.snapshot),
-      },
-    });
-  }
+  await tx.reportCardSnapshot.createMany({
+    data: reportCards.map((row) => ({
+      ...row,
+      id: newId(),
+      classId: classId(row.classId),
+      academicYearId: requireMappedId(
+        academicYearMap,
+        row.academicYearId,
+        "REPORT_YEAR",
+      ),
+      publishedById: userId(row.publishedById),
+      snapshot: cloneRequiredJson(row.snapshot),
+    })),
+  });
 
   const parentInvites = await tx.parentInvite.findMany({
     where: { schoolId: templateSchoolId },
   });
-  for (const invite of parentInvites) {
-    const studentId = userMap.get(invite.studentId);
-    const createdByUserId = userMap.get(invite.createdByUserId);
-    if (!studentId || !createdByUserId) continue;
-    await tx.parentInvite.create({
-      data: {
-        schoolId: sandboxSchool.id,
-        studentId,
-        createdByUserId,
-        codeHash: `${invite.codeHash}:demo:${shortInstanceId(instanceId)}`,
-        expiresAt: invite.expiresAt,
-        isActive: invite.isActive,
-        redeemedAt: invite.redeemedAt,
-        redeemedByUserId: mapOptionalId(userMap, invite.redeemedByUserId),
-      },
-    });
-  }
+  await tx.parentInvite.createMany({
+    data: parentInvites.flatMap((row) => {
+      const studentId = userMap.get(row.studentId);
+      const createdByUserId = userMap.get(row.createdByUserId);
+      return studentId && createdByUserId
+        ? [
+            {
+              ...row,
+              id: newId(),
+              schoolId,
+              studentId,
+              createdByUserId,
+              codeHash: `${row.codeHash}:demo:${suffix}`,
+              redeemedByUserId: mapOptionalId(userMap, row.redeemedByUserId),
+            },
+          ]
+        : [];
+    }),
+  });
 
   const auditLogs = await tx.auditLog.findMany({
     where: { actor: { is: { schoolId: templateSchoolId } } },
   });
-  for (const log of auditLogs) {
-    await tx.auditLog.create({
-      data: {
-        actorId: mapOptionalId(userMap, log.actorId),
-        actorRole: log.actorRole,
-        action: log.action,
-        entityType: log.entityType,
-        entityId: mapEntityId(log.entityType, log.entityId, {
-          schoolId: sandboxSchool.id,
+  await inBatches(auditLogs, (batch) =>
+    tx.auditLog.createMany({
+      data: batch.map((row) => ({
+        ...row,
+        id: newId(),
+        actorId: mapOptionalId(userMap, row.actorId),
+        entityId: mapEntityId(row.entityType, row.entityId, {
+          schoolId,
           userMap,
           classMap,
           subjectMap,
@@ -959,21 +803,28 @@ const cloneTemplateSchoolGraph = async (
           materialMap,
           eventMap,
         }),
-        beforeData: cloneJson(log.beforeData),
-        afterData: cloneJson(log.afterData),
-        metadata: cloneJson(log.metadata),
-        reason: log.reason,
-        createdAt: log.createdAt,
-      },
-    });
-  }
+        beforeData: cloneJson(row.beforeData),
+        afterData: cloneJson(row.afterData),
+        metadata: cloneJson(row.metadata),
+      })),
+    }),
+  );
 
-  const roleUserIds = resolvePublicRoleUserIds(clonedUsers);
+  const identifiers = new Map(
+    credentials.map((row) => [row.userId, row.identifier]),
+  );
+  const roleUserIds = resolvePublicRoleUserIds(
+    users.map((user) => ({
+      id: userId(user.id),
+      role: user.role,
+      originalIdentifier: identifiers.get(user.id) ?? null,
+    })),
+  );
 
   return tx.demoInstance.create({
     data: {
       id: instanceId,
-      schoolId: sandboxSchool.id,
+      schoolId,
       templateSchoolId,
       ...roleUserIds,
       expiresAt,

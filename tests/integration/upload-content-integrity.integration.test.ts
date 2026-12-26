@@ -43,6 +43,7 @@ describe("PUT /api/uploads/intents/[id]/content integrity", () => {
       uploadTokenHash: hashToken("valid-token"),
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
       status: "PENDING",
+      material: { subject: { schoolId: "school-1" } },
     } as never);
 
     const request = new Request(
@@ -77,6 +78,7 @@ describe("PUT /api/uploads/intents/[id]/content integrity", () => {
       uploadTokenHash: hashToken("valid-token"),
       expiresAt: new Date("2099-01-01T00:00:00.000Z"),
       status: "PENDING",
+      material: { subject: { schoolId: "school-1" } },
     } as never);
     mockedUpdateIntent.mockResolvedValue({ id: "intent-1" } as never);
 

@@ -9,11 +9,11 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import {
+  canReadMaterial,
   canTeacherManageSubjectClass,
-  getStudentClassId,
-  listLinkedClassIdsForParent,
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
+import { deleteObjects } from "@/lib/object-storage";
 import { rejectForeignReferences } from "@/lib/school-scope";
 
 type Params = { params: Promise<{ id: string }> };
@@ -38,22 +38,8 @@ export async function GET(request: NextRequest, { params }: Params) {
   });
   if (!row) return jsonError("NOT_FOUND", "Material not found", 404);
 
-  if (auth.role === ROLES.TEACHER && row.teacherId !== auth.userId) {
+  if (!(await canReadMaterial(auth, row))) {
     return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke materi ini", 403);
-  }
-
-  if (auth.role === ROLES.STUDENT) {
-    const ownClassId = await getStudentClassId(auth.userId);
-    if (!ownClassId || (row.classId !== null && row.classId !== ownClassId)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke materi ini", 403);
-    }
-  }
-
-  if (auth.role === ROLES.PARENT) {
-    const linkedClassIds = await listLinkedClassIdsForParent(auth.userId);
-    if (row.classId !== null && !linkedClassIds.includes(row.classId)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke materi ini", 403);
-    }
   }
 
   return jsonOk(row);
@@ -153,6 +139,18 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus materi ini", 403);
   }
 
-  await prisma.material.delete({ where: { id: routeParams.id } });
+  const intents = await prisma.uploadIntent.findMany({
+    where: { materialId: routeParams.id },
+    select: { id: true, storageKey: true },
+  });
+  await prisma.$transaction(async (tx) => {
+    await tx.uploadScanJob.deleteMany({
+      where: { intentId: { in: intents.map((intent) => intent.id) } },
+    });
+    await tx.materialAttachment.deleteMany({ where: { materialId: routeParams.id } });
+    await tx.uploadIntent.deleteMany({ where: { materialId: routeParams.id } });
+    await tx.material.delete({ where: { id: routeParams.id } });
+    await deleteObjects(intents.map((intent) => intent.storageKey), schoolId, tx);
+  });
   return jsonOk({ id: routeParams.id });
 }

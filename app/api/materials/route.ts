@@ -121,6 +121,7 @@ export async function GET(request: NextRequest) {
       type: file.fileType,
       url: file.url ?? undefined,
       storageKey: file.storageKey ?? undefined,
+      hasFile: Boolean(file.uploadIntentId),
     })),
   }));
 

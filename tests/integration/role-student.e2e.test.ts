@@ -81,6 +81,8 @@ describe("E2E role journey - STUDENT", () => {
       allowLateSubmission: false,
       lateUntil: null,
       maxAttempts: null,
+      deliveryType: "ESSAY",
+      classes: [{ classId: "class-1" }],
     } as never);
     mockedTransaction.mockImplementation(async (callback: never) =>
       callback({

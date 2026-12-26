@@ -171,6 +171,7 @@ Always generate `sessionKey` via `lib/attendance-session-key.ts` before insertin
 | `Material` | id, title, description, subjectId, classId, teacherId |
 | `MaterialAttachment` | id, materialId, fileName, fileType, sizeLabel, url, storageKey, checksumSha256, etag, scanStatus, uploadIntentId (unique) |
 | `UploadIntent` | id, materialId, uploadedById, confirmedById, fileName, fileType, sizeBytes, checksumSha256, storageKey, uploadTokenHash, status (PENDING/UPLOADED/CONFIRMED/EXPIRED), scanStatus (PENDING/CLEAN/INFECTED/FAILED), expiresAt |
+| `StoredFile` | storageKey (PK), schoolId (cascade), data. Demo sandboxes point at the template school's keys, so bytes are not copied |
 | `UploadScanJob` | id, intentId (unique), status, provider, result, queuedAt, completedAt |
 
 Scanner provider integration is deferred.
@@ -322,6 +323,8 @@ Error codes: AUTH_REQUIRED | FORBIDDEN | NOT_FOUND | VALIDATION_FAILED | CONFLIC
 | GET, POST, DELETE | `/api/assignments/[id]/questions` | Question linkage | ADMIN, TEACHER owner |
 | GET | `/api/assignments/[id]/submissions` | List submissions | ADMIN, TEACHER owner |
 | GET, PATCH | `/api/submissions/[id]` | Get/grade submission | TEACHER owner / self STUDENT |
+| POST | `/api/assignments/[id]/submissions` | Submit: JSON for written answers, multipart `file` for file assignments | STUDENT in an assigned class |
+| GET | `/api/submissions/[id]/file` | Download the submitted file | ADMIN, TEACHER owner, self STUDENT |
 
 ### 5.7 Grades
 
@@ -350,6 +353,7 @@ Error codes: AUTH_REQUIRED | FORBIDDEN | NOT_FOUND | VALIDATION_FAILED | CONFLIC
 | GET, PATCH, DELETE | `/api/materials/[id]` | ADMIN, TEACHER (owner) |
 | GET, POST | `/api/materials/[id]/attachments` | ADMIN, TEACHER (owner) |
 | DELETE | `/api/materials/[id]/attachments/[attachmentId]` | ADMIN, TEACHER (owner) |
+| GET | `/api/materials/[id]/attachments/[attachmentId]/file` | Anyone who can read the material |
 | POST | `/api/uploads/intents` | ADMIN, TEACHER |
 | GET | `/api/uploads/intents/[id]` | ADMIN, TEACHER (owner) |
 | PUT | `/api/uploads/intents/[id]/content` | ADMIN, TEACHER (owner) |
@@ -597,7 +601,10 @@ Set on user creation with default password. Middleware redirects to `/change-pas
 
 - `lib/upload-intent.ts` — upload initiation + token
 - `lib/upload-scan.ts` — scan orchestration (provider deferred)
-- `lib/object-storage.ts` — storage URL builder
+- `lib/upload-rules.ts` — allowed types and the 4 MB limit, shared by pages and server (Vercel rejects bodies over 4.5 MB)
+- `lib/object-storage.ts` — file bytes, stored in the `StoredFile` table because Vercel has no lasting disk
+- `lib/file-response.ts` — sends a stored file as a download; check access before calling it
+- `prisma/sample-files.ts` — adds small PDFs to the demo school; only fills in what is missing
 
 ### Communication
 

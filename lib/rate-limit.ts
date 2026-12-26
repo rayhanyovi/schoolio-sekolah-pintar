@@ -71,6 +71,11 @@ export const RATE_LIMIT_POLICIES = {
     limit: 30,
     windowMs: 60 * 1000,
   },
+  submissionCreate: {
+    name: "submissions:create",
+    limit: 20,
+    windowMs: 60 * 1000,
+  },
   waitlistSubmit: {
     name: "waitlist:submit",
     limit: 8,
