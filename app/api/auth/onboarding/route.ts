@@ -3,6 +3,7 @@ import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
 import { jsonUnexpectedAuthError } from "@/lib/auth-error-response";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { canStillSelectRole } from "@/lib/role-selection";
 
 type OnboardingStep = {
   id: string;
@@ -70,8 +71,7 @@ export async function GET(request: NextRequest) {
         })
       : null;
 
-    const roleSelectionRequired =
-      !user.roleSelectedAt && !user.onboardingCompletedAt;
+    const roleSelectionRequired = canStillSelectRole(user);
     const availableRoles = [
       ROLES.ADMIN,
       ROLES.TEACHER,

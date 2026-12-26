@@ -5,6 +5,7 @@ import { jsonError, jsonOk, parseJsonBody, requireAuth } from "@/lib/api";
 import { jsonUnexpectedAuthError } from "@/lib/auth-error-response";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { canStillSelectRole } from "@/lib/role-selection";
 import { generateSchoolCode, normalizeSchoolCode } from "@/lib/school-code";
 import {
   createSessionToken,
@@ -75,7 +76,7 @@ export async function POST(request: NextRequest) {
     if (user.onboardingCompletedAt) {
       return jsonError("CONFLICT", "Onboarding sudah selesai", 409);
     }
-    if (user.roleSelectedAt) {
+    if (!canStillSelectRole(user)) {
       return jsonError("CONFLICT", "Role sudah dipilih sebelumnya", 409);
     }
     let schoolId: string | null = null;

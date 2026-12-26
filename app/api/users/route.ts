@@ -177,6 +177,8 @@ export async function POST(request: NextRequest) {
           bio: body.bio ?? null,
           avatarUrl: body.avatarUrl ?? null,
           birthDate: body.birthDate ? new Date(body.birthDate) : null,
+          // Peran ditentukan admin, jadi tidak ditanyakan lagi saat login pertama.
+          roleSelectedAt: new Date(),
         },
       });
 

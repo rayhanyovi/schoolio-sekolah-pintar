@@ -3,6 +3,7 @@ import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
 import { jsonUnexpectedAuthError } from "@/lib/auth-error-response";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { canStillSelectRole } from "@/lib/role-selection";
 import {
   createSessionToken,
   SESSION_COOKIE_NAME,
@@ -25,13 +26,15 @@ export async function POST(request: NextRequest) {
       where: { id: auth.userId },
       select: {
         roleSelectedAt: true,
+        onboardingCompletedAt: true,
+        schoolId: true,
         name: true,
         firstName: true,
         lastName: true,
         birthDate: true,
       },
     });
-    if (!user?.roleSelectedAt) {
+    if (!user || canStillSelectRole(user)) {
       return jsonError(
         "VALIDATION_ERROR",
         "Pilih role terlebih dahulu sebelum menyelesaikan onboarding",
