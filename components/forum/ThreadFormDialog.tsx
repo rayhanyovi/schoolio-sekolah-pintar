@@ -1,62 +1,97 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { SubjectSummary } from "@/lib/schemas";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import type {
+  ClassSummary,
+  ForumThreadSummary,
+  SubjectSummary,
+} from "@/lib/schemas";
 
-interface ThreadFormDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  onSubmit: (data: { title: string; content: string; subjectId: string }) => void;
+export type ThreadDraft = {
+  title: string;
+  content: string;
+  subjectId: string;
+  classId: string | null;
+};
+
+type Props = {
+  /** The thread being changed, or null for a new one. */
+  thread: ForumThreadSummary | null;
   subjects: SubjectSummary[];
+  /** Classes a new thread can be limited to. Empty hides the choice. */
+  classes: ClassSummary[];
+  /** Resolves to true once it is saved. */
+  onSubmit: (draft: ThreadDraft) => Promise<boolean>;
+  onClose: () => void;
+};
+
+export function ThreadFormDialog({ open, ...props }: Props & { open: boolean }) {
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && props.onClose()}>
+      <DialogContent className="sm:max-w-lg">
+        <ThreadForm {...props} />
+      </DialogContent>
+    </Dialog>
+  );
 }
 
-export function ThreadFormDialog({
-  open,
-  onOpenChange,
-  onSubmit,
-  subjects,
-}: ThreadFormDialogProps) {
-  const [formData, setFormData] = useState({
-    title: "",
-    content: "",
-    subjectId: "",
+function ThreadForm({ thread, subjects, classes, onSubmit, onClose }: Props) {
+  const [draft, setDraft] = useState<ThreadDraft>({
+    title: thread?.title ?? "",
+    content: thread?.content ?? "",
+    subjectId: thread?.subjectId ?? "",
+    classId: thread?.classId ?? null,
   });
+  const [isSaving, setIsSaving] = useState(false);
+  const isReady =
+    draft.title.trim() && draft.content.trim() && draft.subjectId;
 
-  useEffect(() => {
-    if (open) {
-      const timer = setTimeout(() => {
-        setFormData({ title: "", content: "", subjectId: "" });
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [open]);
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    onSubmit(formData);
-    onOpenChange(false);
+  const send = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!isReady || isSaving) return;
+    setIsSaving(true);
+    const isSaved = await onSubmit(draft);
+    setIsSaving(false);
+    if (isSaved) onClose();
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Buat Diskusi Baru</DialogTitle>
-        </DialogHeader>
-        <form onSubmit={handleSubmit} className="space-y-4">
+    <>
+      <DialogHeader>
+        <DialogTitle>{thread ? "Ubah diskusi" : "Mulai diskusi"}</DialogTitle>
+        <DialogDescription>
+          {thread
+            ? "Perubahan langsung terlihat oleh semua yang ikut."
+            : "Tulis satu pertanyaan supaya gampang dijawab."}
+        </DialogDescription>
+      </DialogHeader>
+      <form onSubmit={send} className="space-y-4">
+        {!thread && (
           <div className="space-y-2">
-            <Label htmlFor="subject">Mata Pelajaran</Label>
+            <Label htmlFor="thread-subject">Mata pelajaran</Label>
             <Select
-              value={formData.subjectId}
-              onValueChange={(value) => setFormData({ ...formData, subjectId: value })}
+              value={draft.subjectId}
+              onValueChange={(subjectId) => setDraft({ ...draft, subjectId })}
             >
-              <SelectTrigger id="subject" aria-label="Pilih mata pelajaran">
+              <SelectTrigger id="thread-subject">
                 <SelectValue placeholder="Pilih mata pelajaran" />
               </SelectTrigger>
               <SelectContent>
@@ -68,42 +103,64 @@ export function ThreadFormDialog({
               </SelectContent>
             </Select>
           </div>
-
+        )}
+        {!thread && classes.length > 0 && (
           <div className="space-y-2">
-            <Label htmlFor="title">Judul Diskusi</Label>
-            <Input
-              id="title"
-              name="title"
-              value={formData.title}
-              onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-              placeholder="Bagaimana cara menghitung…"
-              required
-            />
+            <Label htmlFor="thread-class">Siapa yang bisa melihat</Label>
+            <Select
+              value={draft.classId ?? "all"}
+              onValueChange={(value) =>
+                setDraft({ ...draft, classId: value === "all" ? null : value })
+              }
+            >
+              <SelectTrigger id="thread-class">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">Semua kelas</SelectItem>
+                {classes.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
-
-          <div className="space-y-2">
-            <Label htmlFor="content">Isi Diskusi</Label>
-            <Textarea
-              id="content"
-              name="content"
-              value={formData.content}
-              onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-              placeholder="Jelaskan pertanyaan atau topik diskusi…"
-              rows={5}
-              required
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-4">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Batal
-            </Button>
-            <Button type="submit" disabled={!formData.subjectId}>
-              Buat Diskusi
-            </Button>
-          </div>
-        </form>
-      </DialogContent>
-    </Dialog>
+        )}
+        <div className="space-y-2">
+          <Label htmlFor="thread-title">Judul</Label>
+          <Input
+            id="thread-title"
+            value={draft.title}
+            maxLength={200}
+            onChange={(event) =>
+              setDraft({ ...draft, title: event.target.value })
+            }
+            placeholder="Contoh: Kenapa nilai sin 90° sama dengan 1?"
+          />
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="thread-content">Isi</Label>
+          <Textarea
+            id="thread-content"
+            value={draft.content}
+            maxLength={10000}
+            onChange={(event) =>
+              setDraft({ ...draft, content: event.target.value })
+            }
+            placeholder="Ceritakan yang sudah dicoba dan di mana bingungnya"
+            rows={5}
+          />
+        </div>
+        <div className="flex justify-end gap-2 pt-2">
+          <Button type="button" variant="outline" onClick={onClose}>
+            Batal
+          </Button>
+          <Button type="submit" disabled={!isReady || isSaving}>
+            {thread ? "Simpan" : "Kirim"}
+          </Button>
+        </div>
+      </form>
+    </>
   );
 }

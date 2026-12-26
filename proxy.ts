@@ -25,6 +25,13 @@ const MUST_CHANGE_PASSWORD_ALLOWED_API_PATHS = new Set([
   "/api/auth/logout",
 ]);
 
+// /v2 hosts the redesigned landing, auth, demo and dashboard shell alongside the
+// original routes. It follows the same gates as its unprefixed counterparts.
+const V2_PREFIX = "/v2";
+
+const isPathOrChild = (pathname: string, base: string) =>
+  pathname === base || pathname.startsWith(`${base}/`);
+
 const isPublicApiPath = (pathname: string) => PUBLIC_API_PATHS.has(pathname);
 const isMustChangePasswordAllowedApiPath = (pathname: string) =>
   MUST_CHANGE_PASSWORD_ALLOWED_API_PATHS.has(pathname);
@@ -120,12 +127,17 @@ export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const correlationId =
     request.headers.get("x-correlation-id") ?? crypto.randomUUID();
-  const isDashboardRoute = pathname.startsWith("/dashboard");
+  const routePrefix = isPathOrChild(pathname, V2_PREFIX) ? V2_PREFIX : "";
+  const isDashboardRoute =
+    pathname.startsWith("/dashboard") ||
+    isPathOrChild(pathname, `${V2_PREFIX}/dashboard`);
   const isOnboardingRoute =
     pathname === "/onboarding" || pathname.startsWith("/onboarding/");
   const isChangePasswordRoute =
     pathname === "/change-password" || pathname.startsWith("/change-password/");
-  const isAuthRoute = pathname === "/auth" || pathname.startsWith("/auth/");
+  const isAuthRoute =
+    isPathOrChild(pathname, "/auth") ||
+    isPathOrChild(pathname, `${V2_PREFIX}/auth`);
   const isApiRoute = pathname.startsWith("/api");
   const isProtectedApiRoute = isApiRoute && !isPublicApiPath(pathname);
   const shouldProtectRoute =
@@ -141,7 +153,7 @@ export async function proxy(request: NextRequest) {
   }
 
   if (!isApiRoute && isDemoModeEnabled() && isAuthRoute) {
-    const demoUrl = new URL("/demo", request.url);
+    const demoUrl = new URL(`${routePrefix}/demo`, request.url);
     const from = request.nextUrl.searchParams.get("from");
     if (from) demoUrl.searchParams.set("from", from);
     return finalizeResponse(
@@ -215,7 +227,7 @@ export async function proxy(request: NextRequest) {
   }
 
   const authUrl = new URL(
-    isDemoModeEnabled() ? "/demo" : "/auth",
+    `${routePrefix}${isDemoModeEnabled() ? "/demo" : "/auth"}`,
     request.url
   );
   authUrl.searchParams.set("from", pathname);
@@ -234,6 +246,14 @@ export const config = {
     "/demo",
     "/demo/:path*",
     "/dashboard/:path*",
+    "/v2",
+    "/v2/auth",
+    "/v2/auth/:path*",
+    "/v2/demo",
+    "/v2/demo/:path*",
+    "/v2/dashboard/:path*",
+    // v3 landing: matched only so it gets the CSRF cookie its waitlist form needs.
+    "/v3",
     "/onboarding",
     "/onboarding/:path*",
     "/change-password",

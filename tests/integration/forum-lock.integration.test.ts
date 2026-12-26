@@ -6,6 +6,7 @@ import { requireAuth } from "@/lib/api";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
+    studentProfile: { findUnique: vi.fn() },
     forumThread: {
       findFirst: vi.fn(),
       update: vi.fn(),
@@ -57,7 +58,7 @@ describe("Forum lock enforcement - direct API", () => {
 
     expect(response.status).toBe(403);
     expect(payload.error.code).toBe("FORBIDDEN");
-    expect(payload.error.message).toBe("Thread ini sedang dikunci");
+    expect(payload.error.message).toBe("Diskusi ini sedang dikunci");
     expect(mockedReplyCreate).not.toHaveBeenCalled();
     expect(mockedThreadUpdate).not.toHaveBeenCalled();
   });
@@ -91,7 +92,7 @@ describe("Forum lock enforcement - direct API", () => {
 
     expect(response.status).toBe(403);
     expect(payload.error.code).toBe("FORBIDDEN");
-    expect(payload.error.message).toBe("Thread ini sedang dikunci");
+    expect(payload.error.message).toBe("Diskusi ini sedang dikunci");
     expect(mockedReplyUpdate).not.toHaveBeenCalled();
   });
 });

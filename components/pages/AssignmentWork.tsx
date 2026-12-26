@@ -11,9 +11,12 @@ import { useRoleContext } from "@/hooks/useRoleContext";
 import {
   createAssignmentSubmission,
   getAssignment,
+  listAssignmentQuestions,
   submitAssignmentFile,
 } from "@/lib/handlers/assignments";
-import { AssignmentSummary } from "@/lib/schemas";
+import type { AssignmentQuestionSummary, AssignmentSummary } from "@/lib/schemas";
+import { type Answers, readAnswers } from "@/lib/question-answers";
+import { QuestionList } from "@/components/questions/QuestionList";
 import { getUploadProblem, UPLOAD_ACCEPT, UPLOAD_HINT } from "@/lib/upload-rules";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
@@ -34,6 +37,7 @@ export default function AssignmentWork() {
   const router = useRouter();
   const params = useParams<{ assignmentId: string }>();
   const { role } = useRoleContext();
+  const canSubmit = role === ROLES.STUDENT;
 
   const assignmentParam = params?.assignmentId;
   const assignmentId = Array.isArray(assignmentParam)
@@ -41,6 +45,9 @@ export default function AssignmentWork() {
     : assignmentParam ?? "";
 
   const [assignment, setAssignment] = useState<AssignmentSummary | null>(null);
+  const [questions, setQuestions] = useState<AssignmentQuestionSummary[]>([]);
+  const [answers, setAnswers] = useState<Answers>({});
+  const [blankWarning, setBlankWarning] = useState("");
   const [answer, setAnswer] = useState("");
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isLoading, setIsLoading] = useState(true);
@@ -56,8 +63,14 @@ export default function AssignmentWork() {
     const loadAssignment = async () => {
       setIsLoading(true);
       try {
-        const data = await getAssignment(assignmentId);
-        if (isActive) setAssignment(data);
+        const [data, questionData] = await Promise.all([
+          getAssignment(assignmentId),
+          canSubmit ? listAssignmentQuestions(assignmentId) : [],
+        ]);
+        if (isActive) {
+          setAssignment(data);
+          setQuestions(questionData);
+        }
       } catch {
         if (isActive) {
           toast.error("Tugas tidak ditemukan.");
@@ -72,10 +85,10 @@ export default function AssignmentWork() {
     return () => {
       isActive = false;
     };
-  }, [assignmentId, router]);
+  }, [assignmentId, canSubmit, router]);
 
   const deliveryType = assignment ? getDeliveryType(assignment) : "FILE";
-  const canSubmit = role === ROLES.STUDENT;
+  const answersPerQuestion = deliveryType !== "FILE" && questions.length > 0;
   const fileProblem =
     deliveryType === "FILE" && selectedFile ? getUploadProblem(selectedFile) : null;
 
@@ -90,7 +103,21 @@ export default function AssignmentWork() {
       toast.error("Halaman ini hanya untuk siswa.");
       return;
     }
-    if (deliveryType !== "FILE" && !answer.trim()) {
+    if (answersPerQuestion) {
+      const given = readAnswers(questions, { answers });
+      const blanks = questions.filter((question) => !(question.id in given));
+      if (blanks.length === questions.length) {
+        setBlankWarning("Belum ada soal yang dijawab.");
+        return;
+      }
+      if (blanks.length && !blankWarning) {
+        const numbers = blanks.map((question) => questions.indexOf(question) + 1);
+        setBlankWarning(
+          `Nomor ${numbers.join(", ")} belum dijawab. Tekan sekali lagi kalau memang mau dikosongkan.`,
+        );
+        return;
+      }
+    } else if (deliveryType !== "FILE" && !answer.trim()) {
       toast.error("Jawaban wajib diisi.");
       return;
     }
@@ -110,7 +137,7 @@ export default function AssignmentWork() {
         await submitAssignmentFile(assignment.id, selectedFile);
       } else {
         await createAssignmentSubmission(assignment.id, {
-          response: { text: answer.trim() },
+          response: answersPerQuestion ? { answers } : { text: answer.trim() },
         });
       }
       toast.success("Tugas berhasil dikumpulkan");
@@ -173,7 +200,18 @@ export default function AssignmentWork() {
               </p>
             )}
 
-            {deliveryType === "FILE" ? (
+            {questions.length > 0 && (
+              <QuestionList
+                questions={questions}
+                answers={answersPerQuestion ? answers : undefined}
+                onAnswer={(questionId, value) => {
+                  setBlankWarning("");
+                  setAnswers((all) => ({ ...all, [questionId]: value }));
+                }}
+              />
+            )}
+
+            {answersPerQuestion ? null : deliveryType === "FILE" ? (
               <div className="space-y-2">
                 <Label htmlFor="assignment-file">Berkas tugas</Label>
                 <Input
@@ -193,8 +231,9 @@ export default function AssignmentWork() {
               </div>
             ) : (
               <div className="space-y-2">
-                <Label>Jawaban</Label>
+                <Label htmlFor="assignment-answer">Jawaban</Label>
                 <Textarea
+                  id="assignment-answer"
                   name="answer"
                   value={answer}
                   onChange={(event) => setAnswer(event.target.value)}
@@ -203,6 +242,10 @@ export default function AssignmentWork() {
                 />
               </div>
             )}
+
+            <p role="alert" className="text-destructive empty:hidden">
+              {blankWarning}
+            </p>
 
             <div className="flex justify-end gap-2 pt-2">
               <Button type="button" variant="outline" onClick={handleBack}>

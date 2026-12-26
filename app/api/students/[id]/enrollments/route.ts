@@ -42,7 +42,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       class: { schoolId },
     } as Prisma.StudentClassEnrollmentWhereInput,
     include: {
-      class: { select: { name: true, section: true } },
+      class: { select: { name: true } },
       academicYear: { select: { year: true, semester: true } },
     },
     orderBy: { startedAt: "desc" },
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     id: row.id,
     studentId: row.studentId,
     classId: row.classId,
-    className: `${row.class.name} ${row.class.section}`.trim(),
+    className: row.class.name,
     academicYearId: row.academicYearId,
     academicYear: row.academicYear
       ? `${row.academicYear.year} ${row.academicYear.semester}`

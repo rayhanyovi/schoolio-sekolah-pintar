@@ -1,170 +1,105 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { List } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
+import { ThreadCardsSkeleton } from "@/components/dashboard/PageSkeletons";
+import { ThreadCard } from "@/components/forum/ThreadCard";
+import { ThreadDetailSheet } from "@/components/forum/ThreadDetailSheet";
+import {
+  type ThreadDraft,
+  ThreadFormDialog,
+} from "@/components/forum/ThreadFormDialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plus, Search, MessageSquare } from "lucide-react";
-import { ThreadCard } from "@/components/forum/ThreadCard";
-import { ThreadFormDialog } from "@/components/forum/ThreadFormDialog";
-import { ThreadDetailSheet } from "@/components/forum/ThreadDetailSheet";
-import { ThreadCardsSkeleton } from "@/components/dashboard/PageSkeletons";
 import {
-  createThread,
-  listThreads,
-  toggleThreadLock,
-  toggleThreadPin,
-} from "@/lib/handlers/forum";
-import { listSubjects } from "@/lib/handlers/subjects";
-import { ForumThreadSummary, SubjectSummary } from "@/lib/schemas";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
+import { ROLES } from "@/lib/constants";
+import { listClasses } from "@/lib/handlers/classes";
+import { createThread, listThreads, updateThread } from "@/lib/handlers/forum";
+import { listSubjects } from "@/lib/handlers/subjects";
 
 export default function Forum() {
-  const { role, userId: currentUserId } = useRoleContext();
+  const { role, userId } = useRoleContext();
   const { toast } = useToast();
-  const [threads, setThreads] = useState<ForumThreadSummary[]>([]);
-  const [subjects, setSubjects] = useState<SubjectSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSubject, setSelectedSubject] = useState<string>("all");
-  const [formDialogOpen, setFormDialogOpen] = useState(false);
-  const [detailSheetOpen, setDetailSheetOpen] = useState(false);
-  const [selectedThread, setSelectedThread] =
-    useState<ForumThreadSummary | null>(null);
+  const router = useRouter();
+  // The open thread lives in the address, so a notification can link to it.
+  const openId = useSearchParams().get("diskusi");
+  const [search, setSearch] = useState("");
+  const [subjectId, setSubjectId] = useState("all");
+  const [form, setForm] = useState<"new" | "edit" | null>(null);
 
-  const canModerate = role === "ADMIN" || role === "TEACHER";
-  const canPost = role !== "PARENT";
+  const canModerate = role === ROLES.ADMIN || role === ROLES.TEACHER;
+  const isAllowed = role !== ROLES.PARENT;
 
-  const loadData = useCallback(async () => {
-    try {
-      setIsLoading(true);
-      const [threadData, subjectData] = await Promise.all([
-        listThreads(),
-        listSubjects(),
-      ]);
-      setThreads(threadData);
-      setSubjects(subjectData);
-    } catch (error) {
-      toast({
-        title: "Gagal memuat forum",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
-    } finally {
-      setIsLoading(false);
-    }
-  }, [toast]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
-
-  const filteredThreads = threads.filter((t) => {
-    const matchesSearch =
-      t.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      t.content.toLowerCase().includes(searchQuery.toLowerCase());
-    const matchesSubject =
-      selectedSubject === "all" || t.subjectId === selectedSubject;
-    return matchesSearch && matchesSubject;
+  const threads = useQuery({
+    queryKey: ["threads", userId],
+    queryFn: () => listThreads(),
+    enabled: isAllowed,
+  });
+  const { data: subjects = [] } = useQuery({
+    queryKey: ["subjects", userId],
+    queryFn: () => listSubjects(),
+    enabled: isAllowed,
+  });
+  const { data: classes = [] } = useQuery({
+    queryKey: ["classes", userId],
+    queryFn: () => listClasses(),
+    enabled: canModerate,
   });
 
-  // Sort: pinned first, then by updatedAt
-  const sortedThreads = useMemo(
-    () =>
-      [...filteredThreads].sort((a, b) => {
-        if (a.isPinned && !b.isPinned) return -1;
-        if (!a.isPinned && b.isPinned) return 1;
-        return b.updatedAt.getTime() - a.updatedAt.getTime();
-      }),
-    [filteredThreads],
+  const all = threads.data ?? [];
+  const words = search.trim().toLowerCase();
+  const shown = all.filter(
+    (thread) =>
+      (subjectId === "all" || thread.subjectId === subjectId) &&
+      `${thread.title}\n${thread.content}`.toLowerCase().includes(words),
   );
+  const open = all.find((thread) => thread.id === openId) ?? null;
+  const used = new Set(all.map((thread) => thread.subjectId));
 
-  const resolvedCount = threads.filter((t) => t.status === "RESOLVED").length;
+  const show = (id: string | null) =>
+    router.replace(id ? `/dashboard/forum?diskusi=${id}` : "/dashboard/forum", {
+      scroll: false,
+    });
 
-  const handleCreateThread = async (data: {
-    title: string;
-    content: string;
-    subjectId: string;
-  }) => {
-    if (!currentUserId) {
-      toast({
-        title: "Tidak ada pengguna",
-        description:
-          "Tambahkan pengguna terlebih dahulu sebelum membuat diskusi.",
-      });
-      return;
-    }
+  const save = async (draft: ThreadDraft) => {
     try {
-      const newThread = await createThread({
-        title: data.title,
-        content: data.content,
-        subjectId: data.subjectId,
-        authorId: currentUserId,
-        authorRole:
-          role === "TEACHER" || role === "ADMIN" ? "TEACHER" : "STUDENT",
-      });
-      setThreads((prev) => [newThread, ...prev]);
-      toast({ title: "Berhasil", description: "Diskusi baru berhasil dibuat" });
+      if (form === "edit" && open) {
+        await updateThread(open.id, {
+          title: draft.title,
+          content: draft.content,
+        });
+      } else {
+        await createThread(draft);
+      }
+      await threads.refetch();
+      toast({ title: form === "edit" ? "Diskusi diperbarui" : "Diskusi terkirim" });
+      return true;
     } catch (error) {
       toast({
-        title: "Gagal membuat diskusi",
+        title: "Diskusi belum tersimpan",
         description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
+          error instanceof Error ? error.message : "Coba lagi sebentar lagi.",
+        variant: "destructive",
       });
+      return false;
     }
   };
 
-  const handleThreadClick = (thread: ForumThreadSummary) => {
-    setSelectedThread(thread);
-    setDetailSheetOpen(true);
-  };
-
-  const handleTogglePin = async (id: string) => {
-    try {
-      await toggleThreadPin(id);
-      await loadData();
-      toast({ title: "Berhasil", description: "Status pin berhasil diubah" });
-    } catch (error) {
-      toast({
-        title: "Gagal mengubah pin",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
-    }
-  };
-
-  const handleToggleLock = async (id: string) => {
-    try {
-      await toggleThreadLock(id);
-      await loadData();
-      toast({
-        title: "Berhasil",
-        description: "Status diskusi berhasil diubah",
-      });
-    } catch (error) {
-      toast({
-        title: "Gagal mengubah status",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
-    }
-  };
-
-  if (role === "PARENT") {
+  if (!isAllowed) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="text-center space-y-2">
-          <h2 className="text-xl font-semibold text-muted-foreground">
-            Akses Terbatas
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Fitur forum hanya tersedia untuk Guru dan Siswa
-          </p>
-        </div>
-      </div>
+      <PageHead title="Forum" facts={["Forum hanya untuk guru dan siswa"]} />
     );
   }
 
@@ -172,81 +107,88 @@ export default function Forum() {
     <div className="space-y-6">
       <PageHead
         title="Forum"
-        facts={[`${threads.length} diskusi`, `${resolvedCount} sudah terjawab`]}
-        isLoading={isLoading}
+        facts={[
+          `${all.length} diskusi`,
+          `${all.filter((thread) => thread.status === "RESOLVED").length} sudah terjawab`,
+        ]}
+        isLoading={threads.isPending}
       >
-        {canPost && (
-          <Button onClick={() => setFormDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Buat Diskusi
-          </Button>
-        )}
+        <Button onClick={() => setForm("new")}>Mulai diskusi</Button>
       </PageHead>
 
-      {/* Search */}
-      <div className="relative max-w-md">
-        <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-        <Input
-          aria-label="Cari diskusi"
-          placeholder="Cari diskusi…"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          className="pl-10"
-        />
+      <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="relative flex-1 sm:max-w-md">
+          <Search
+            aria-hidden
+            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            aria-label="Cari diskusi"
+            placeholder="Cari diskusi"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            className="pl-10"
+          />
+        </div>
+        <Select value={subjectId} onValueChange={setSubjectId}>
+          <SelectTrigger aria-label="Mata pelajaran" className="sm:w-60">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">Semua mata pelajaran</SelectItem>
+            {subjects
+              .filter((subject) => used.has(subject.id))
+              .map((subject) => (
+                <SelectItem key={subject.id} value={subject.id}>
+                  {subject.name}
+                </SelectItem>
+              ))}
+          </SelectContent>
+        </Select>
       </div>
 
-      {/* Filter by Subject */}
-      <Tabs defaultValue="all" onValueChange={setSelectedSubject}>
-        <TabsList>
-          <TabsTrigger value="all">Semua</TabsTrigger>
-          {subjects.slice(0, 6).map((subject) => (
-            <TabsTrigger key={subject.id} value={subject.id}>
-              {subject.name}
-            </TabsTrigger>
+      {threads.isError ? (
+        <div>
+          <p className="mb-3">Forum belum bisa dimuat.</p>
+          <Button variant="outline" onClick={() => threads.refetch()}>
+            Coba lagi
+          </Button>
+        </div>
+      ) : threads.isPending ? (
+        <ThreadCardsSkeleton />
+      ) : shown.length > 0 ? (
+        <List>
+          {shown.map((thread) => (
+            <ThreadCard
+              key={thread.id}
+              thread={thread}
+              onClick={() => show(thread.id)}
+            />
           ))}
-        </TabsList>
+        </List>
+      ) : (
+        <p className="text-muted-foreground">
+          {all.length > 0
+            ? "Tidak ada diskusi yang cocok."
+            : "Belum ada diskusi. Mulai yang pertama."}
+        </p>
+      )}
 
-        <TabsContent value={selectedSubject} className="mt-6">
-          {isLoading ? (
-            <ThreadCardsSkeleton />
-          ) : (
-            sortedThreads.length > 0 && (
-              <List>
-                {sortedThreads.map((thread) => (
-                  <ThreadCard
-                    key={thread.id}
-                    thread={thread}
-                    onClick={() => handleThreadClick(thread)}
-                  />
-                ))}
-              </List>
-            )
-          )}
-          {!isLoading && sortedThreads.length === 0 && (
-            <div className="py-12 text-center text-muted-foreground">
-              <MessageSquare className="mx-auto mb-4 h-12 w-12 opacity-50" />
-              Tidak ada diskusi ditemukan
-            </div>
-          )}
-        </TabsContent>
-      </Tabs>
-
-      {/* Dialogs */}
-      <ThreadFormDialog
-        open={formDialogOpen}
-        onOpenChange={setFormDialogOpen}
-        onSubmit={handleCreateThread}
-        subjects={subjects}
-      />
       <ThreadDetailSheet
-        open={detailSheetOpen}
-        onOpenChange={setDetailSheetOpen}
-        thread={selectedThread}
+        thread={open}
         canModerate={canModerate}
-        onTogglePin={handleTogglePin}
-        onToggleLock={handleToggleLock}
-        currentUserId={currentUserId}
-        currentUserRole={role === "ADMIN" ? "TEACHER" : role}
+        userId={userId}
+        onEdit={() => setForm("edit")}
+        onChanged={() => threads.refetch()}
+        onClose={() => show(null)}
+      />
+      <ThreadFormDialog
+        open={form !== null}
+        thread={form === "edit" ? open : null}
+        subjects={subjects}
+        classes={classes}
+        onSubmit={save}
+        onClose={() => setForm(null)}
       />
     </div>
   );

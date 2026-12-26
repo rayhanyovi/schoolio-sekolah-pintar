@@ -9,6 +9,7 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { orConflict } from "@/lib/unique";
 import { Prisma } from "@prisma/client";
 
 const toStringIdList = (value: unknown): string[] => {
@@ -150,7 +151,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const row = await prisma.$transaction(async (tx) => {
+  const row = await orConflict(() => prisma.$transaction(async (tx) => {
     const created = await tx.subject.create({
       data: {
         schoolId,
@@ -195,7 +196,8 @@ export async function POST(request: NextRequest) {
     }
 
     return created;
-  });
+  }), `Kode ${body.code} sudah dipakai mata pelajaran lain.`);
+  if (row instanceof Response) return row;
 
   const data = {
     id: row.id,

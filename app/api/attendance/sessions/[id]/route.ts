@@ -18,6 +18,7 @@ import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
 import { ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { AttendanceSessionStatus, Prisma } from "@prisma/client";
+import { removeAttendanceSession } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -374,6 +375,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     }
   }
 
-  await prisma.attendanceSession.delete({ where: { id } });
+  const refused = await removeAttendanceSession(id);
+  if (refused) return refused;
   return jsonOk({ id });
 }

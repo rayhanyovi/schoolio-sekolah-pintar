@@ -1,12 +1,26 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
+import { LinkUserDialog } from "@/components/admin/LinkUserDialog";
+import { UserCard } from "@/components/admin/UserCard";
+import {
+  emptyUser,
+  UserFormDialog,
+  type UserFormData,
+} from "@/components/admin/UserFormDialog";
+import type { RowAction } from "@/components/dash/List";
 import { List } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import {
   Select,
   SelectContent,
@@ -14,28 +28,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { UserCard } from "@/components/admin/UserCard";
-import {
-  UserFormDialog,
-  type UserFormData,
-} from "@/components/admin/UserFormDialog";
-import { LinkUserDialog } from "@/components/admin/LinkUserDialog";
-import {
-  TabsSkeleton,
-  ToolbarSkeleton,
-  UserCardsSkeleton,
-} from "@/components/dashboard/PageSkeletons";
-import { Grade, Role, ROLES, GRADES } from "@/lib/constants";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ROLES, type Role } from "@/lib/constants";
+import { listClasses } from "@/lib/handlers/classes";
+import { getSchoolProfile } from "@/lib/handlers/settings";
 import {
   createParentInvite,
   createUser,
@@ -49,423 +45,328 @@ import {
   updateUser,
   updateUserProfile,
 } from "@/lib/handlers/users";
-import { listClasses } from "@/lib/handlers/classes";
-import { getSchoolProfile } from "@/lib/handlers/settings";
-import { ClassSummary, UserSummary } from "@/lib/schemas";
-import { Search, Plus, Share2, Users as UsersIcon, GraduationCap, BookOpen } from "lucide-react";
-import { toast } from "sonner";
+import type { ClassSummary, UserSummary } from "@/lib/schemas";
+import { STUDENT_STATUSES } from "@/lib/student-status";
 
-type UserRow = UserSummary & {
-  studentProfile?: { classId?: string | null } | null;
-  parentLinks?: { parentId: string; studentId: string }[] | null;
+type Tab = "STUDENT" | "TEACHER" | "PARENT";
+
+const NAMES: Record<Tab, string> = {
+  STUDENT: "siswa",
+  TEACHER: "guru",
+  PARENT: "orang tua",
 };
 
-type UsersProps = {
-  isSaasMode?: boolean;
-};
+/** What the class filter can show besides one class. */
+const ALL = "all";
+const WITHOUT_CLASS = "without";
+const LEFT = "left";
 
-export default function Users({ isSaasMode = false }: UsersProps) {
-  const [activeTab, setActiveTab] = useState<
-    "students" | "teachers" | "parents"
-  >("students");
-  const [students, setStudents] = useState<UserRow[]>([]);
+const reason = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+const childrenOf = (parent: UserSummary) =>
+  (parent.parentLinks ?? []).map((link) => link.studentId);
+
+/** Adds and removes links until exactly `wanted` is left. */
+const syncLinks = (
+  current: string[],
+  wanted: string[],
+  pair: (id: string) => [parentId: string, studentId: string],
+) =>
+  Promise.all([
+    ...wanted
+      .filter((id) => !current.includes(id))
+      .map((id) => linkParentStudent(...pair(id))),
+    ...current
+      .filter((id) => !wanted.includes(id))
+      .map((id) => unlinkParentStudent(...pair(id))),
+  ]);
+
+type Shared = { title: string; hint: string; text: string; label: string };
+
+/** A code to pass on, with a button that copies it. */
+function ShareDialog({
+  shared,
+  onClose,
+}: {
+  shared: Shared | null;
+  onClose: () => void;
+}) {
+  const copy = async () => {
+    if (!shared) return;
+    try {
+      await navigator.clipboard.writeText(shared.text);
+      toast.success("Tersalin");
+    } catch {
+      toast.error("Belum bisa disalin otomatis. Pilih teksnya lalu salin.");
+    }
+  };
+  return (
+    <Dialog open={shared !== null} onOpenChange={(open) => !open && onClose()}>
+      <DialogContent className="sm:max-w-[440px]">
+        <DialogHeader>
+          <DialogTitle>{shared?.title}</DialogTitle>
+          <DialogDescription>{shared?.hint}</DialogDescription>
+        </DialogHeader>
+        <p className="select-all whitespace-pre-line break-words rounded-xl bg-muted px-4 py-3">
+          {shared?.text}
+        </p>
+        <Button onClick={() => void copy()}>{shared?.label}</Button>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default function Users({ isSaasMode = false }: { isSaasMode?: boolean }) {
+  const [tab, setTab] = useState<Tab>("STUDENT");
+  const [students, setStudents] = useState<UserSummary[]>([]);
   const [teachers, setTeachers] = useState<UserSummary[]>([]);
-  const [parents, setParents] = useState<UserRow[]>([]);
+  const [parents, setParents] = useState<UserSummary[]>([]);
   const [classes, setClasses] = useState<ClassSummary[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [gradeFilter, setGradeFilter] = useState<string>("all");
-  const [classFilter, setClassFilter] = useState<string>("all");
-  const [schoolInviteCode, setSchoolInviteCode] = useState("");
-  const [schoolInviteSchoolId, setSchoolInviteSchoolId] = useState("");
+  const [search, setSearch] = useState("");
+  const [classFilter, setClassFilter] = useState(ALL);
+  const [form, setForm] = useState<UserFormData | null>(null);
+  const [linking, setLinking] = useState<UserSummary | null>(null);
+  const [shared, setShared] = useState<Shared | null>(null);
 
-  // Dialog states
-  const [formDialogOpen, setFormDialogOpen] = useState(false);
-  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
-  const [editingUser, setEditingUser] = useState<UserFormData | null>(null);
-  const [linkingUser, setLinkingUser] = useState<UserRow | null>(null);
-  const [deletingUserId, setDeletingUserId] = useState<string | null>(null);
-
-  const classById = useMemo(
-    () => new Map(classes.map((cls) => [cls.id, cls])),
-    [classes],
-  );
-
-  const studentById = useMemo(
-    () => new Map(students.map((student) => [student.id, student])),
-    [students],
-  );
-
-  const parentByStudentId = useMemo(() => {
-    const map = new Map<string, UserSummary>();
-    parents.forEach((parent) => {
-      parent.parentLinks?.forEach((link) => {
-        if (!map.has(link.studentId)) {
-          map.set(link.studentId, parent);
-        }
-      });
-    });
-    return map;
-  }, [parents]);
-
-  const reloadData = async () => {
+  const load = useCallback(async () => {
     try {
-      setIsLoading(true);
-      const [studentsData, teachersData, parentsData, classData] =
+      const [studentRows, teacherRows, parentRows, classRows] =
         await Promise.all([
-          listStudents(),
+          listStudents({ includeAllAcademicYears: true, includeInactive: true }),
           listTeachers(),
           listParents(),
           listClasses(),
         ]);
-      setStudents(studentsData);
-      setTeachers(teachersData);
-      setParents(parentsData);
-      setClasses(classData);
-    } catch {
-      toast.error("Gagal memuat data pengguna");
+      setStudents(studentRows);
+      setTeachers(teacherRows);
+      setParents(parentRows);
+      setClasses(classRows);
+    } catch (error) {
+      toast.error(reason(error, "Daftar pengguna belum bisa dimuat"));
     } finally {
       setIsLoading(false);
     }
-  };
-
-  useEffect(() => {
-    reloadData();
   }, []);
 
   useEffect(() => {
-    if (!isSaasMode) return;
+     
+    void load();
+  }, [load]);
 
-    let isActive = true;
-    const loadSchoolCode = async () => {
-      try {
-        const profile = await getSchoolProfile();
-        if (!isActive) return;
-        setSchoolInviteCode(profile.schoolCode?.trim() ?? "");
-        setSchoolInviteSchoolId(
-          typeof profile.id === "string" ? profile.id.trim() : "",
-        );
-      } catch {
-        if (!isActive) return;
-        toast.error("Gagal memuat kode invite sekolah");
+  const classNames = useMemo(
+    () => new Map(classes.map((item) => [item.id, item.name])),
+    [classes],
+  );
+  const studentNames = useMemo(
+    () => new Map(students.map((item) => [item.id, item.name])),
+    [students],
+  );
+  const parentsOf = useMemo(() => {
+    const map = new Map<string, UserSummary[]>();
+    for (const parent of parents) {
+      for (const id of childrenOf(parent)) {
+        map.set(id, [...(map.get(id) ?? []), parent]);
       }
+    }
+    return map;
+  }, [parents]);
+
+  const statusOf = (student: UserSummary) =>
+    student.studentProfile?.status ?? "ACTIVE";
+  const active = students.filter((item) => statusOf(item) === "ACTIVE");
+  const isWithoutClass = (student: UserSummary) =>
+    !classNames.has(student.studentProfile?.classId ?? "");
+  const withoutClass = active.filter(isWithoutClass);
+
+  const inFilter = (student: UserSummary) => {
+    if (classFilter === LEFT) return statusOf(student) !== "ACTIVE";
+    if (statusOf(student) !== "ACTIVE") return false;
+    if (classFilter === ALL) return true;
+    if (classFilter === WITHOUT_CLASS) return isWithoutClass(student);
+    return student.studentProfile?.classId === classFilter;
+  };
+  const query = search.trim().toLowerCase();
+  const shown = {
+    STUDENT: students.filter(inFilter),
+    TEACHER: teachers,
+    PARENT: parents,
+  }[tab].filter(
+    (user) =>
+      user.name.toLowerCase().includes(query) ||
+      (user.email ?? "").toLowerCase().includes(query),
+  );
+
+  const shareSchool = async () => {
+    try {
+      const school = await getSchoolProfile();
+      const code = school.schoolCode?.trim() ?? "";
+      const schoolId = typeof school.id === "string" ? school.id : "";
+      const params = new URLSearchParams(
+        schoolId ? { schoolId } : { schoolCode: code },
+      );
+      setShared({
+        title: "Undang ke sekolah",
+        hint: "Kirim pesan ini ke guru dan siswa. Mereka mendaftar sendiri, lalu muncul di daftar ini.",
+        text: [
+          `Ayo gabung ke ${school.name} di Schoolio.`,
+          `Daftar di: ${window.location.origin}/auth?${params}`,
+          code && `Kode sekolah: ${code}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        label: "Salin pesan",
+      });
+    } catch (error) {
+      toast.error(reason(error, "Kode sekolah belum bisa dimuat"));
+    }
+  };
+
+  const inviteParent = async (student: UserSummary) => {
+    try {
+      const invite = await createParentInvite(student.id);
+      const until = new Date(invite.expiresAt).toLocaleDateString("id-ID", {
+        dateStyle: "long",
+      });
+      setShared({
+        title: `Undang orang tua ${student.name}`,
+        hint: `Kode ini dipakai saat orang tuanya mendaftar, dan berlaku sampai ${until}.`,
+        text: invite.code,
+        label: "Salin kode",
+      });
+    } catch (error) {
+      toast.error(reason(error, "Kode undangan belum bisa dibuat"));
+    }
+  };
+
+  const save = async (data: UserFormData) => {
+    const payload = {
+      name: data.name.trim(),
+      email: data.email.trim(),
+      role: data.role,
+      phone: data.phone.trim() || null,
     };
-
-    void loadSchoolCode();
-
-    return () => {
-      isActive = false;
-    };
-  }, [isSaasMode]);
-
-  // Get stats
-  const stats = {
-    totalStudents: students.length,
-    totalTeachers: teachers.length,
-    totalParents: parents.length,
-    linkedStudents: students.filter((s) => parentByStudentId.has(s.id)).length,
-  };
-
-  // Filter logic
-  const filteredStudents = students.filter((student) => {
-    const email = student.email ?? "";
-    const matchesSearch =
-      student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      email.toLowerCase().includes(searchQuery.toLowerCase());
-    const classId = student.studentProfile?.classId ?? "";
-    const grade = classById.get(classId)?.grade;
-    const matchesGrade =
-      gradeFilter === "all" || (grade?.toString() ?? "") === gradeFilter;
-    const matchesClass = classFilter === "all" || classId === classFilter;
-    return matchesSearch && matchesGrade && matchesClass;
-  });
-
-  const filteredTeachers = teachers.filter((teacher) => {
-    const email = teacher.email ?? "";
-    return (
-      teacher.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      email.toLowerCase().includes(searchQuery.toLowerCase())
+    if (data.id) {
+      await updateUser(data.id, payload);
+      if (data.role === ROLES.STUDENT) {
+        await updateUserProfile(data.id, {
+          studentProfile: {
+            classId: data.classId,
+            gender: data.gender,
+            status: data.status,
+          },
+        });
+      }
+    }
+    const id =
+      data.id ??
+      (
+        await createUser({
+          ...payload,
+          classId: data.classId,
+          gender: data.gender,
+        })
+      ).id;
+    if (data.role === ROLES.PARENT) {
+      const current = parents.find((item) => item.id === id);
+      await syncLinks(
+        current ? childrenOf(current) : [],
+        data.childIds,
+        (studentId) => [id, studentId],
+      );
+    }
+    setForm(null);
+    toast.success(
+      data.id
+        ? "Data diperbarui"
+        : "Akun dibuat. Kata sandi awalnya dari pengaturan server, dan diganti saat masuk pertama.",
     );
-  });
+    await load();
+  };
 
-  const filteredParents = parents.filter((parent) => {
-    const email = parent.email ?? "";
-    return (
-      parent.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-      email.toLowerCase().includes(searchQuery.toLowerCase())
+  const saveParents = async (parentIds: string[]) => {
+    if (!linking) return;
+    await syncLinks(
+      (parentsOf.get(linking.id) ?? []).map((parent) => parent.id),
+      parentIds,
+      (parentId) => [parentId, linking.id],
     );
-  });
-
-  const getClassName = (classId: string | null | undefined) => {
-    if (!classId) return null;
-    return classById.get(classId)?.name ?? null;
+    setLinking(null);
+    toast.success("Hubungan disimpan");
+    await load();
   };
 
-  const getParentName = (studentId: string | null | undefined) => {
-    if (!studentId) return undefined;
-    return parentByStudentId.get(studentId)?.name;
+  const run = async (work: () => Promise<unknown>, done: string) => {
+    try {
+      await work();
+      toast.success(done);
+      await load();
+    } catch (error) {
+      toast.error(reason(error, "Belum berhasil"));
+    }
   };
 
-  const getChildrenNames = (childrenIds: string[]) => {
-    const names = childrenIds
-      .map((id) => studentById.get(id)?.name)
-      .filter(Boolean);
-    return names.join(", ");
-  };
-
-  const buildFormData = (user: UserRow | UserSummary): UserFormData => {
-    const classId =
-      "studentProfile" in user
-        ? (user.studentProfile?.classId ?? undefined)
-        : undefined;
-    const grade = classId
-      ? (classById.get(classId)?.grade as Grade | undefined)
-      : undefined;
-    const childIds =
-      user.role === ROLES.PARENT
-        ? (("parentLinks" in user ? user.parentLinks : []) ?? []).map(
-            (link) => link.studentId,
-          )
-        : [];
-    return {
+  const edit = (user: UserSummary) =>
+    setForm({
       id: user.id,
       name: user.name,
       email: user.email ?? "",
       phone: user.phone ?? "",
       role: user.role as Role,
-      grade,
-      classId,
-      childIds,
-    };
-  };
+      classId: classNames.has(user.studentProfile?.classId ?? "")
+        ? (user.studentProfile?.classId ?? null)
+        : null,
+      gender: user.studentProfile?.gender ?? null,
+      status: statusOf(user),
+      childIds: childrenOf(user),
+    });
 
-  const getParentChildIds = (parentId: string) =>
-    (parents.find((parent) => parent.id === parentId)?.parentLinks ?? []).map(
-      (link) => link.studentId,
-    );
+  const actionsFor = (user: UserSummary): (RowAction | false)[] => [
+    { label: "Ubah", onSelect: () => edit(user) },
+    tab === "STUDENT" && {
+      label: "Atur orang tua",
+      onSelect: () => setLinking(user),
+    },
+    tab === "STUDENT" && {
+      label: "Undang orang tua",
+      onSelect: () => void inviteParent(user),
+    },
+    !isSaasMode && {
+      label: "Kembalikan kata sandi awal",
+      danger: true,
+      warning:
+        "Kata sandinya sekarang tidak berlaku lagi, dan harus diganti saat masuk berikutnya.",
+      onSelect: () =>
+        void run(
+          () => resetUserPasswordToDefault(user.id),
+          "Kata sandi kembali ke awal",
+        ),
+    },
+    {
+      label: "Hapus",
+      danger: true,
+      onSelect: () => void run(() => deleteUser(user.id), "Akun dihapus"),
+    },
+  ];
 
-  const syncParentLinks = async (parentId: string, targetUserIds: string[]) => {
-    const currentIds = getParentChildIds(parentId);
-    const toAdd = targetUserIds.filter((id) => !currentIds.includes(id));
-    const toRemove = currentIds.filter((id) => !targetUserIds.includes(id));
-    await Promise.all([
-      ...toAdd.map((studentId) => linkParentStudent(parentId, studentId)),
-      ...toRemove.map((studentId) => unlinkParentStudent(parentId, studentId)),
-    ]);
-  };
-
-  const handleAddUser = () => {
-    setEditingUser(null);
-    setFormDialogOpen(true);
-  };
-
-  const handleShareSchoolInvite = async () => {
-    if (!schoolInviteCode && !schoolInviteSchoolId) {
-      toast.error("Kode invite sekolah belum tersedia");
-      return;
-    }
-
-    const params = new URLSearchParams();
-    if (schoolInviteSchoolId) {
-      params.set("schoolId", schoolInviteSchoolId);
-    } else if (schoolInviteCode) {
-      params.set("schoolCode", schoolInviteCode);
-    }
-    const registerUrl = `${window.location.origin}/auth${
-      params.toString() ? `?${params.toString()}` : ""
-    }`;
-    const inviteMessage = [
-      "Ayo gabung ke sekolah kami di Sekolah Pintar.",
-      schoolInviteCode ? `Kode invite sekolah: ${schoolInviteCode}` : null,
-      `Daftar di: ${registerUrl}`,
-    ]
-      .filter(Boolean)
-      .join("\n");
-
-    try {
-      await navigator.clipboard.writeText(inviteMessage);
-      toast.success(
-        schoolInviteCode
-          ? `Kode invite tersalin: ${schoolInviteCode}`
-          : "Link invite sekolah tersalin",
-      );
-    } catch {
-      toast.error("Gagal menyalin kode invite");
-    }
-  };
-
-  const handleEditUser = (id: string) => {
-    const user = [...students, ...teachers, ...parents].find(
-      (u) => u.id === id,
-    );
-    if (user) {
-      setEditingUser(buildFormData(user));
-      setFormDialogOpen(true);
-    }
-  };
-
-  const handleDeleteUser = (id: string) => {
-    setDeletingUserId(id);
-    setDeleteDialogOpen(true);
-  };
-
-  const handleConfirmDelete = async () => {
-    if (!deletingUserId) return;
-    try {
-      await deleteUser(deletingUserId);
-      toast.success("Pengguna berhasil dihapus");
-      await reloadData();
-    } catch {
-      toast.error("Gagal menghapus pengguna");
-    } finally {
-      setDeleteDialogOpen(false);
-      setDeletingUserId(null);
-    }
-  };
-
-  const handleLinkUser = (id: string) => {
-    const user = [...students, ...parents].find((u) => u.id === id);
-    if (user) {
-      setLinkingUser(user);
-      setLinkDialogOpen(true);
-    }
-  };
-
-  const handleCreateParentInvite = async (studentId: string) => {
-    try {
-      const invite = await createParentInvite(studentId);
-      await navigator.clipboard.writeText(invite.code);
-      toast.success(
-        `Kode undangan tersalin: ${invite.code} (berlaku sampai ${new Date(
-          invite.expiresAt,
-        ).toLocaleString("id-ID")})`,
-      );
-    } catch {
-      toast.error("Gagal membuat kode undangan orang tua");
-    }
-  };
-
-  const handleResetPasswordToDefault = async (userId: string) => {
-    const confirmed = window.confirm(
-      "Reset password user ini ke password default server? User akan diminta ganti password saat login.",
-    );
-    if (!confirmed) return;
-
-    try {
-      const result = await resetUserPasswordToDefault(userId);
-      toast.success(result.message);
-    } catch (error) {
-      toast.error(
-        error instanceof Error
-          ? error.message
-          : "Gagal reset password ke default",
+  const noteFor = (user: UserSummary) => {
+    if (tab === "STUDENT") {
+      if (statusOf(user) !== "ACTIVE") return STUDENT_STATUSES[statusOf(user)];
+      return (
+        classNames.get(user.studentProfile?.classId ?? "") ??
+        "Belum punya kelas"
       );
     }
-  };
-
-  const handleFormSubmit = async (data: UserFormData) => {
-    try {
-      const payload = {
-        name: data.name,
-        email: data.email.trim() || null,
-        role: data.role,
-        phone: data.phone.trim() || null,
-      };
-      if (editingUser?.id) {
-        await updateUser(editingUser.id, payload);
-        if (data.role === ROLES.STUDENT) {
-          await updateUserProfile(editingUser.id, {
-            studentProfile: { classId: data.classId ?? null },
-          });
-        }
-        if (data.role === ROLES.PARENT && data.childIds) {
-          await syncParentLinks(editingUser.id, data.childIds);
-        }
-        toast.success("Data pengguna berhasil diperbarui");
-      } else {
-        const created = await createUser({
-          ...payload,
-          classId: data.classId ?? null,
-        });
-        if (data.role === ROLES.PARENT && data.childIds?.length) {
-          await Promise.all(
-            data.childIds.map((studentId) =>
-              linkParentStudent(created.id, studentId),
-            ),
-          );
-        }
-        toast.success(
-          isSaasMode
-            ? "Pengguna baru berhasil ditambahkan"
-            : "Pengguna baru aktif dengan password default server dan wajib ganti password saat login pertama",
-        );
-      }
-      await reloadData();
-    } catch {
-      toast.error("Gagal menyimpan pengguna");
+    if (tab === "PARENT") {
+      const children = childrenOf(user).flatMap(
+        (id) => studentNames.get(id) ?? [],
+      );
+      return children.length
+        ? `Orang tua ${children.join(", ")}`
+        : "Belum terhubung ke siswa";
     }
-  };
-
-  const handleLinkSubmit = async (
-    sourceUserId: string,
-    targetUserIds: string[],
-  ) => {
-    if (!linkingUser) return;
-    try {
-      if (linkingUser.role === ROLES.PARENT) {
-        await syncParentLinks(sourceUserId, targetUserIds);
-      } else {
-        const currentParentIds = parents
-          .filter((parent) =>
-            parent.parentLinks?.some((link) => link.studentId === sourceUserId),
-          )
-          .map((parent) => parent.id);
-        const toAdd = targetUserIds.filter(
-          (id) => !currentParentIds.includes(id),
-        );
-        const toRemove = currentParentIds.filter(
-          (id) => !targetUserIds.includes(id),
-        );
-        await Promise.all([
-          ...toAdd.map((parentId) => linkParentStudent(parentId, sourceUserId)),
-          ...toRemove.map((parentId) =>
-            unlinkParentStudent(parentId, sourceUserId),
-          ),
-        ]);
-      }
-      toast.success("Hubungan berhasil disimpan");
-      await reloadData();
-    } catch {
-      toast.error("Gagal menyimpan hubungan");
-    }
-  };
-
-  const getAllowedRoles = (): Role[] => {
-    switch (activeTab) {
-      case "students":
-        return [ROLES.STUDENT];
-      case "teachers":
-        return [ROLES.TEACHER];
-      case "parents":
-        return [ROLES.PARENT];
-      default:
-        return [ROLES.STUDENT, ROLES.TEACHER, ROLES.PARENT];
-    }
-  };
-
-  const getFormTitle = () => {
-    if (editingUser) return "Edit Pengguna";
-    switch (activeTab) {
-      case "students":
-        return "Tambah Siswa Baru";
-      case "teachers":
-        return "Tambah Guru Baru";
-      case "parents":
-        return "Tambah Orang Tua Baru";
-      default:
-        return "Tambah Pengguna";
-    }
+    return undefined;
   };
 
   return (
@@ -473,316 +374,117 @@ export default function Users({ isSaasMode = false }: UsersProps) {
       <PageHead
         title="Pengguna"
         facts={[
-          `${stats.totalStudents} siswa`,
-          `${stats.totalTeachers} guru`,
-          `${stats.totalParents} orang tua`,
+          `${active.length} siswa`,
+          `${teachers.length} guru`,
+          `${parents.length} orang tua`,
         ]}
         isLoading={isLoading}
       >
         {isSaasMode ? (
-          <Button
-            onClick={() => void handleShareSchoolInvite()}
-            disabled={!schoolInviteCode && !schoolInviteSchoolId}
-          >
-            <Share2 className="h-4 w-4 mr-2" />
-            Share Kode Invite
-          </Button>
+          <Button onClick={() => void shareSchool()}>Undang ke sekolah</Button>
         ) : (
-          <Button onClick={handleAddUser}>
-            <Plus className="h-4 w-4 mr-2" />
-            Tambah Pengguna
+          <Button onClick={() => setForm(emptyUser(tab))}>
+            Tambah {NAMES[tab]}
           </Button>
         )}
       </PageHead>
 
-      {/* Tabs */}
-      <Tabs
-        value={activeTab}
-        onValueChange={(v) => setActiveTab(v as typeof activeTab)}
-      >
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          {isLoading ? (
-            <TabsSkeleton />
-          ) : (
-            <TabsList>
-              <TabsTrigger value="students">
-                Siswa
-                <Badge variant="secondary" className="ml-1">
-                  {students.length}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value="teachers">
-                Guru
-                <Badge variant="secondary" className="ml-1">
-                  {teachers.length}
-                </Badge>
-              </TabsTrigger>
-              <TabsTrigger value="parents">
-                Orang Tua
-                <Badge variant="secondary" className="ml-1">
-                  {parents.length}
-                </Badge>
-              </TabsTrigger>
-            </TabsList>
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <Tabs value={tab} onValueChange={(value) => setTab(value as Tab)}>
+          <TabsList>
+            <TabsTrigger value="STUDENT">Siswa</TabsTrigger>
+            <TabsTrigger value="TEACHER">Guru</TabsTrigger>
+            <TabsTrigger value="PARENT">Orang tua</TabsTrigger>
+          </TabsList>
+        </Tabs>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          {tab === "STUDENT" && (
+            <Select value={classFilter} onValueChange={setClassFilter}>
+              <SelectTrigger className="w-full sm:w-52" aria-label="Kelas">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Semua kelas</SelectItem>
+                <SelectItem value={WITHOUT_CLASS}>
+                  Belum punya kelas
+                  {withoutClass.length > 0 && ` (${withoutClass.length})`}
+                </SelectItem>
+                <SelectItem value={LEFT}>Lulus, pindah, tidak aktif</SelectItem>
+                {classes.map((item) => (
+                  <SelectItem key={item.id} value={item.id}>
+                    {item.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           )}
-
-          {/* Search & Filters */}
-          {isLoading ? (
-            <ToolbarSkeleton controls={2} />
-          ) : (
-            <div className="flex flex-col gap-2 sm:flex-row">
-              <div className="relative flex-1 sm:w-64">
-                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                <Input
-                  aria-label="Cari pengguna"
-                  autoComplete="off"
-                  name="users-search"
-                  placeholder="Cari pengguna…"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-10"
-                />
-              </div>
-
-              {activeTab === "students" && (
-                <>
-                  <Select value={gradeFilter} onValueChange={setGradeFilter}>
-                    <SelectTrigger
-                      className="w-full sm:w-44"
-                      aria-label="Filter tingkat"
-                    >
-                      <SelectValue placeholder="Tingkat" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Tingkat</SelectItem>
-                      {GRADES.map((grade) => (
-                        <SelectItem key={grade} value={grade.toString()}>
-                          Kelas {grade}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-
-                  <Select value={classFilter} onValueChange={setClassFilter}>
-                    <SelectTrigger
-                      className="w-full sm:w-40"
-                      aria-label="Filter kelas"
-                    >
-                      <SelectValue placeholder="Kelas" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">Semua Kelas</SelectItem>
-                      {classes
-                        .filter(
-                          (c) =>
-                            gradeFilter === "all" ||
-                            c.grade.toString() === gradeFilter,
-                        )
-                        .map((cls) => (
-                          <SelectItem key={cls.id} value={cls.id}>
-                            {cls.name}
-                          </SelectItem>
-                        ))}
-                    </SelectContent>
-                  </Select>
-                </>
-              )}
-            </div>
-          )}
+          <Input
+            type="search"
+            aria-label={`Cari ${NAMES[tab]}`}
+            placeholder="Cari nama atau email"
+            autoComplete="off"
+            className="sm:w-64"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
         </div>
+      </div>
 
-        {/* Students Tab */}
-        <TabsContent value="students" className="mt-6">
-          {isLoading ? (
-            <UserCardsSkeleton />
-          ) : filteredStudents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <GraduationCap className="h-12 w-12 mb-4 opacity-50" />
-              <p className="text-lg font-medium">Tidak ada siswa ditemukan</p>
-              <p className="text-sm">
-                {isSaasMode
-                  ? "Coba ubah filter atau bagikan kode invite sekolah."
-                  : "Coba ubah filter atau tambah siswa baru"}
-              </p>
-            </div>
-          ) : (
-            <List>
-              {filteredStudents.map((student) => (
-                <UserCard
-                  key={student.id}
-                  id={student.id}
-                  name={student.name}
-                  email={student.email ?? ""}
-                  role={student.role as Role}
-                  linkedTo={
-                    getParentName(student.id)
-                      ? `Orang tua ${getParentName(student.id)}`
-                      : getClassName(student.studentProfile?.classId)
-                        ? `Kelas ${getClassName(student.studentProfile?.classId)}`
-                        : undefined
-                  }
-                  onEdit={handleEditUser}
-                  onDelete={handleDeleteUser}
-                  onLink={handleLinkUser}
-                  onCreateParentInvite={handleCreateParentInvite}
-                  onResetPassword={
-                    !isSaasMode ? handleResetPasswordToDefault : undefined
-                  }
-                />
-              ))}
-            </List>
+      {!isLoading && (
+        <List>
+          {shown.map((user) => (
+            <UserCard
+              key={user.id}
+              name={user.name}
+              detail={[
+                user.email,
+                tab === "STUDENT" &&
+                  (parentsOf.get(user.id)?.length
+                    ? `orang tua ${parentsOf
+                        .get(user.id)
+                        ?.map((parent) => parent.name)
+                        .join(" dan ")}`
+                    : "belum ada orang tua"),
+              ]}
+              note={noteFor(user)}
+              actions={actionsFor(user)}
+            />
+          ))}
+          {shown.length === 0 && (
+            <p className="none">
+              {query || (tab === "STUDENT" && classFilter !== ALL)
+                ? "Tidak ada yang cocok."
+                : `Belum ada ${NAMES[tab]}.`}
+            </p>
           )}
-        </TabsContent>
+        </List>
+      )}
 
-        {/* Teachers Tab */}
-        <TabsContent value="teachers" className="mt-6">
-          {isLoading ? (
-            <UserCardsSkeleton />
-          ) : filteredTeachers.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <BookOpen className="h-12 w-12 mb-4 opacity-50" />
-              <p className="text-lg font-medium">Tidak ada guru ditemukan</p>
-              <p className="text-sm">
-                {isSaasMode
-                  ? "Coba ubah pencarian atau bagikan kode invite sekolah."
-                  : "Coba ubah pencarian atau tambah guru baru"}
-              </p>
-            </div>
-          ) : (
-            <List>
-              {filteredTeachers.map((teacher) => (
-                <UserCard
-                  key={teacher.id}
-                  id={teacher.id}
-                  name={teacher.name}
-                  email={teacher.email ?? ""}
-                  role={teacher.role as Role}
-                  onEdit={handleEditUser}
-                  onDelete={handleDeleteUser}
-                  onResetPassword={
-                    !isSaasMode ? handleResetPasswordToDefault : undefined
-                  }
-                />
-              ))}
-            </List>
-          )}
-        </TabsContent>
-
-        {/* Parents Tab */}
-        <TabsContent value="parents" className="mt-6">
-          {isLoading ? (
-            <UserCardsSkeleton />
-          ) : filteredParents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <UsersIcon className="h-12 w-12 mb-4 opacity-50" />
-              <p className="text-lg font-medium">
-                Tidak ada orang tua ditemukan
-              </p>
-              <p className="text-sm">
-                {isSaasMode
-                  ? "Coba ubah pencarian atau gunakan fitur undangan orang tua di data siswa."
-                  : "Coba ubah pencarian atau tambah orang tua baru"}
-              </p>
-            </div>
-          ) : (
-            <List>
-              {filteredParents.map((parent) => (
-                <UserCard
-                  key={parent.id}
-                  id={parent.id}
-                  name={parent.name}
-                  email={parent.email ?? ""}
-                  role={parent.role as Role}
-                  linkedTo={
-                    parent.parentLinks && parent.parentLinks.length > 0
-                      ? `Orang tua dari ${getChildrenNames(
-                          parent.parentLinks.map((link) => link.studentId),
-                        )}`
-                      : undefined
-                  }
-                  onEdit={handleEditUser}
-                  onDelete={handleDeleteUser}
-                  onLink={handleLinkUser}
-                  onResetPassword={
-                    !isSaasMode ? handleResetPasswordToDefault : undefined
-                  }
-                />
-              ))}
-            </List>
-          )}
-        </TabsContent>
-      </Tabs>
-
-      {/* Dialogs */}
       <UserFormDialog
-        open={formDialogOpen}
-        onOpenChange={setFormDialogOpen}
-        onSubmit={handleFormSubmit}
-        initialData={editingUser ?? undefined}
-        allowedRoles={getAllowedRoles()}
-        title={getFormTitle()}
+        user={form}
+        title={form?.id ? `Ubah ${NAMES[form.role as Tab]}` : `Tambah ${NAMES[tab]}`}
+        description={
+          form?.id
+            ? "Kalau emailnya diganti, yang baru langsung dipakai untuk masuk."
+            : "Akunnya langsung bisa dipakai setelah disimpan."
+        }
         classes={classes}
-        students={students}
+        students={active}
+        onSubmit={save}
+        onClose={() => setForm(null)}
       />
-
       <LinkUserDialog
-        open={linkDialogOpen}
-        onOpenChange={setLinkDialogOpen}
-        sourceUser={linkingUser}
-        availableUsers={
-          linkingUser?.role === ROLES.PARENT
-            ? students.map((student) => ({
-                id: student.id,
-                name: student.name,
-                email: student.email ?? "",
-              }))
-            : parents.map((parent) => ({
-                id: parent.id,
-                name: parent.name,
-                email: parent.email ?? "",
-              }))
+        student={linking}
+        parents={parents}
+        linkedIds={
+          linking
+            ? (parentsOf.get(linking.id) ?? []).map((parent) => parent.id)
+            : []
         }
-        linkedUserIds={
-          linkingUser?.role === ROLES.PARENT
-            ? linkingUser?.parentLinks?.map(
-                (link: { studentId: string }) => link.studentId,
-              ) || []
-            : parents
-                .filter((parent) =>
-                  parent.parentLinks?.some(
-                    (link) => link.studentId === linkingUser?.id,
-                  ),
-                )
-                .map((parent) => parent.id)
-        }
-        onLink={handleLinkSubmit}
-        mode={
-          linkingUser?.role === ROLES.PARENT
-            ? "parent-to-student"
-            : "student-to-parent"
-        }
+        onSave={saveParents}
+        onClose={() => setLinking(null)}
       />
-
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Hapus Pengguna?</AlertDialogTitle>
-            <AlertDialogDescription>
-              Tindakan ini tidak dapat dibatalkan. Data pengguna akan dihapus
-              secara permanen dari sistem.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleConfirmDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Hapus
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <ShareDialog shared={shared} onClose={() => setShared(null)} />
     </div>
   );
 }

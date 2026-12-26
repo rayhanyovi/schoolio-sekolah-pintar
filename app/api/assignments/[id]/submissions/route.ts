@@ -14,6 +14,7 @@ import { getStudentClassId, listLinkedStudentIds } from "@/lib/authz";
 import { canSubmitAssignmentAt } from "@/lib/assignment-policy";
 import { ROLES } from "@/lib/constants";
 import { deleteObjects, putObject } from "@/lib/object-storage";
+import { readAnswers } from "@/lib/question-answers";
 import { enforceRateLimit, RATE_LIMIT_POLICIES } from "@/lib/rate-limit";
 import {
   cleanFileName,
@@ -165,6 +166,23 @@ export async function POST(request: NextRequest, { params }: Params) {
   }
   if (file && assignment.deliveryType && assignment.deliveryType !== "FILE") {
     return jsonError("VALIDATION_ERROR", "Tugas ini dijawab dengan tulisan, bukan berkas", 400);
+  }
+  if (!file && body.response?.answers) {
+    const links = await prisma.assignmentQuestion.findMany({
+      where: { assignmentId: id },
+      include: { question: true },
+    });
+    const answers = readAnswers(
+      links.map(({ question }) => ({
+        ...question,
+        multiple: question.correctAnswers.length > 1,
+      })),
+      body.response
+    );
+    if (!Object.keys(answers).length) {
+      return jsonError("VALIDATION_ERROR", "Belum ada soal yang dijawab", 400);
+    }
+    body.response = { answers };
   }
   const fileKey = file
     ? `submissions/${assignment.id}/${auth.userId}/${randomUUID()}`

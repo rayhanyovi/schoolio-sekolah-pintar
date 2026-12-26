@@ -87,7 +87,14 @@ export const unlinkParentStudent = (parentId: string, studentId: string) =>
     studentId,
   });
 
-export const listStudents = async (params?: { classId?: string; q?: string }) =>
+export const listStudents = async (params?: {
+  classId?: string;
+  q?: string;
+  /** Also students without a class this year. */
+  includeAllAcademicYears?: boolean;
+  /** Also those who graduated, moved, or are not active. */
+  includeInactive?: boolean;
+}) =>
   userListSchema.parse(await apiGet("/api/students", params));
 
 export const listStudentClassEnrollments = async (studentId: string) =>

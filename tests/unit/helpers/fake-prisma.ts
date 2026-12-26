@@ -52,10 +52,10 @@ const SCALAR_OPERATORS: Record<
   string,
   (value: unknown, operand: unknown, condition: Row) => boolean
 > = {
-  equals: (value, operand) =>
-    operand === null ? value === null : isEqual(value, operand),
   in: (value, operand) =>
     (operand as unknown[]).some((item) => isEqual(value, item)),
+  notIn: (value, operand) =>
+    value !== null && !(operand as unknown[]).some((item) => isEqual(value, item)),
   // Seperti SQL: baris NULL tidak ikut cocok untuk `not: "x"`.
   not: (value, operand) =>
     value !== null && (operand === null || !isEqual(value, operand)),
@@ -67,6 +67,10 @@ const SCALAR_OPERATORS: Record<
     value !== null && (comparable(value) as number) < (comparable(operand) as number),
   lte: (value, operand) =>
     value !== null && (comparable(value) as number) <= (comparable(operand) as number),
+  equals: (value, operand, condition) =>
+    condition.mode === "insensitive" && typeof value === "string"
+      ? value.toLowerCase() === String(operand).toLowerCase()
+      : isEqual(value, operand),
   contains: (value, operand, condition) => {
     if (typeof value !== "string") return false;
     return condition.mode === "insensitive"
@@ -266,6 +270,40 @@ export class FakeDatabase {
     });
   }
 
+  /** Seperti Postgres: baris yang masih dirujuk ditolak, dilepas, atau ikut terhapus. */
+  private remove(modelName: string, targets: Row[]) {
+    if (!targets.length) return;
+    const after: (() => void)[] = [];
+    for (const [name, model] of models) {
+      for (const field of model.fields) {
+        const from = field.relationFromFields ?? [];
+        if (field.type !== modelName || !from.length) continue;
+        const to = field.relationToFields ?? [];
+        const linked = this.rows(name).filter((row) =>
+          targets.some((target) =>
+            from.every((key, index) => row[key] !== null && row[key] === target[to[index]])
+          )
+        );
+        if (!linked.length) continue;
+        if (field.relationOnDelete === "Cascade") {
+          after.push(() => this.remove(name, linked));
+        } else if (!field.isRequired) {
+          after.push(() => linked.forEach((row) => from.forEach((key) => (row[key] = null))));
+        } else if (!(name === modelName && linked.every((row) => targets.includes(row)))) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            `Foreign key constraint violated: ${name}.${field.name}`,
+            { code: "P2003", clientVersion: "test" }
+          );
+        }
+      }
+    }
+    after.forEach((run) => run());
+    this.tables.set(
+      modelName,
+      this.rows(modelName).filter((row) => !targets.includes(row))
+    );
+  }
+
   delegate(modelName: string) {
     const find = (args: Args = {}) =>
       this.sort(
@@ -286,12 +324,7 @@ export class FakeDatabase {
       }
       return row;
     };
-    const remove = (targets: Row[]) => {
-      this.tables.set(
-        modelName,
-        this.rows(modelName).filter((row) => !targets.includes(row))
-      );
-    };
+    const remove = (targets: Row[]) => this.remove(modelName, targets);
 
     return {
       findUnique: findOne,

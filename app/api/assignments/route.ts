@@ -365,12 +365,16 @@ export async function POST(request: NextRequest) {
     });
     const studentIds = studentProfiles.map((profile) => profile.userId);
     if (studentIds.length) {
-      const dueDateLabel = dueDate.toISOString().slice(0, 10);
+      const dueDateLabel = new Intl.DateTimeFormat("id-ID", {
+        dateStyle: "full",
+        timeStyle: "short",
+        timeZone: "Asia/Jakarta",
+      }).format(dueDate);
       await createInAppNotifications(prisma, {
         recipientIds: studentIds,
         type: "ASSIGNMENT_NEW",
-        title: `Tugas Baru: ${row.title}`,
-        message: `Ada tugas baru dengan deadline ${dueDateLabel}.`,
+        title: `Tugas baru: ${row.title}`,
+        message: `Kumpulkan paling lambat ${dueDateLabel}.`,
         data: {
           assignmentId: row.id,
           subjectId: row.subjectId,
@@ -384,8 +388,8 @@ export async function POST(request: NextRequest) {
         await createInAppNotifications(prisma, {
           recipientIds: studentIds,
           type: "ASSIGNMENT_DEADLINE",
-          title: `Reminder Deadline: ${row.title}`,
-          message: `Deadline tugas mendekat (${dueDateLabel}).`,
+          title: `Segera dikumpulkan: ${row.title}`,
+          message: `Batasnya ${dueDateLabel}.`,
           data: {
             assignmentId: row.id,
             subjectId: row.subjectId,

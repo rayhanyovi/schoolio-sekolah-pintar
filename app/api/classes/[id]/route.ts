@@ -15,6 +15,7 @@ import {
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
 import { mockClasses } from "@/lib/mockData";
+import { removeClass } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -179,6 +180,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (!existing) {
     return jsonError("NOT_FOUND", "Class not found", 404);
   }
-  await prisma.class.delete({ where: { id } });
+  const refused = await removeClass(id);
+  if (refused) return refused;
   return jsonOk({ id });
 }

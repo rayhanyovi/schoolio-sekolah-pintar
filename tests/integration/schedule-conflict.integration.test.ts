@@ -52,7 +52,7 @@ describe("POST /api/schedules - overlap guard", () => {
       schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
-    mockedFindClass.mockResolvedValue({ id: "class-1" } as never);
+    mockedFindClass.mockResolvedValue({ id: "class-1", academicYearId: "year-1" } as never);
     mockedFindSubject.mockResolvedValue({
       id: "subject-1",
       color: "bg-primary",
@@ -84,19 +84,9 @@ describe("POST /api/schedules - overlap guard", () => {
 
     expect(response.status).toBe(409);
     expect(payload.error.code).toBe("CONFLICT");
-    expect(mockedFindMany).toHaveBeenCalledWith({
-      where: {
-        classId: "class-1",
-        dayOfWeek: "MON",
-        class: { schoolId: "school-1" },
-      },
-      select: {
-        id: true,
-        classId: true,
-        dayOfWeek: true,
-        startTime: true,
-        endTime: true,
-      },
+    expect(mockedFindMany.mock.calls[0][0]?.where).toEqual({
+      dayOfWeek: "MON",
+      class: { schoolId: "school-1", academicYearId: "year-1" },
     });
     expect(mockedCreate).not.toHaveBeenCalled();
   });
@@ -115,16 +105,15 @@ describe("POST /api/schedules - overlap guard", () => {
       schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
-    mockedFindClass.mockResolvedValue({ id: "class-1" } as never);
+    mockedFindClass.mockResolvedValue({ id: "class-1", academicYearId: "year-1" } as never);
     mockedFindSubject.mockResolvedValue({
       id: "subject-1",
       color: "bg-primary",
     } as never);
-    mockedFindMany
-      .mockResolvedValueOnce([] as never)
-      .mockResolvedValueOnce([
+    mockedFindMany.mockResolvedValue([
         {
           id: "schedule-room",
+          classId: "class-2",
           room: "Lab 1",
           dayOfWeek: "MON",
           startTime: "08:00",
@@ -150,19 +139,9 @@ describe("POST /api/schedules - overlap guard", () => {
 
     expect(response.status).toBe(409);
     expect(payload.error.code).toBe("CONFLICT");
-    expect(mockedFindMany).toHaveBeenNthCalledWith(2, {
-      where: {
-        dayOfWeek: "MON",
-        room: { not: null },
-        class: { schoolId: "school-1" },
-      },
-      select: {
-        id: true,
-        room: true,
-        dayOfWeek: true,
-        startTime: true,
-        endTime: true,
-      },
+    expect(mockedFindMany.mock.calls[0][0]?.where).toEqual({
+      dayOfWeek: "MON",
+      class: { schoolId: "school-1", academicYearId: "year-1" },
     });
     expect(mockedCreate).not.toHaveBeenCalled();
   });

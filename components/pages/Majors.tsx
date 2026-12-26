@@ -1,346 +1,197 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
-import { useRoleContext } from "@/hooks/useRoleContext";
-import { ROLES } from "@/lib/constants";
-import { useToast } from "@/hooks/use-toast";
-import { listClasses } from "@/lib/handlers/classes";
-import { listStudents, listTeachers } from "@/lib/handlers/users";
-import {
-  createMajor,
-  listMajorTeachers,
-  listMajors,
-  setMajorTeachers,
-} from "@/lib/handlers/majors";
-import { listSchedules } from "@/lib/handlers/schedules";
-import {
-  ClassSummary,
-  MajorSummary,
-  ScheduleSummary,
-  UserSummary,
-} from "@/lib/schemas";
-import { UserCard } from "@/components/admin/UserCard";
-import {
-  ContentCardsSkeleton,
-  UserCardsSkeleton,
-} from "@/components/dashboard/PageSkeletons";
-import { List, Row } from "@/components/dash/List";
+import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
+import { List, Row, RowMenu } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
+  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { UserCircle, Plus, GraduationCap, BookOpen } from "lucide-react";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useRoleContext } from "@/hooks/useRoleContext";
+import { listClasses } from "@/lib/handlers/classes";
+import {
+  createMajor,
+  deleteMajor,
+  listMajors,
+  listMajorTeachers,
+  setMajorTeachers,
+  updateMajor,
+} from "@/lib/handlers/majors";
+import { listTeachers } from "@/lib/handlers/users";
+import type { ClassSummary, MajorSummary, UserSummary } from "@/lib/schemas";
 
-const normalizeMajor = (value?: string | null) => {
-  const trimmed = value?.trim();
-  return trimmed ? trimmed.toUpperCase() : "UMUM";
-};
+type Draft = { id: string | null; code: string; name: string; description: string };
 
-const getMajorLabel = (major: string, labelMap: Map<string, string>) => {
-  if (major === "UMUM") return "Tanpa Jurusan";
-  const label = labelMap.get(major);
-  if (label && label !== major) {
-    return `${major} - ${label}`;
-  }
-  return major;
-};
+const reason = (error: unknown, fallback: string) =>
+  error instanceof Error ? error.message : fallback;
+
+function TeacherPicker({
+  teachers,
+  current,
+  onSave,
+  onClose,
+}: {
+  teachers: UserSummary[];
+  current: string[];
+  onSave: (ids: string[]) => Promise<void>;
+  onClose: () => void;
+}) {
+  const [chosen, setChosen] = useState(current);
+  const [isSaving, setIsSaving] = useState(false);
+
+  const save = async () => {
+    setIsSaving(true);
+    try {
+      await onSave(chosen);
+    } catch (error) {
+      toast.error(reason(error, "Guru jurusan belum tersimpan"));
+      setIsSaving(false);
+    }
+  };
+
+  return (
+    <>
+      <ScrollArea className="h-[320px] rounded-xl border px-3 py-1">
+        {teachers.map((teacher) => (
+          <label
+            key={teacher.id}
+            className="flex min-h-11 cursor-pointer items-center gap-3"
+          >
+            <Checkbox
+              checked={chosen.includes(teacher.id)}
+              onCheckedChange={(checked) =>
+                setChosen((now) =>
+                  checked
+                    ? [...now, teacher.id]
+                    : now.filter((id) => id !== teacher.id),
+                )
+              }
+            />
+            {teacher.name}
+          </label>
+        ))}
+        {teachers.length === 0 && (
+          <p className="py-3 text-muted-foreground">Belum ada guru.</p>
+        )}
+      </ScrollArea>
+      <DialogFooter className="gap-2 sm:space-x-0">
+        <Button variant="outline" onClick={onClose}>
+          Batal
+        </Button>
+        <Button onClick={() => void save()} disabled={isSaving}>
+          Simpan
+        </Button>
+      </DialogFooter>
+    </>
+  );
+}
 
 export default function Majors() {
   const { role } = useRoleContext();
-  const { toast } = useToast();
-  const [classes, setClasses] = useState<ClassSummary[]>([]);
+  const isAdmin = role === "ADMIN";
   const [majors, setMajors] = useState<MajorSummary[]>([]);
-  const [students, setStudents] = useState<UserSummary[]>([]);
+  const [classes, setClasses] = useState<ClassSummary[]>([]);
   const [teachers, setTeachers] = useState<UserSummary[]>([]);
-  const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
-  const [selectedMajor, setSelectedMajor] = useState("all");
-  const [activeTab, setActiveTab] = useState<
-    "classes" | "students" | "teachers"
-  >("classes");
+  const [teachersOf, setTeachersOf] = useState<Record<string, UserSummary[]>>({});
   const [isLoading, setIsLoading] = useState(true);
-  const [majorDialogOpen, setMajorDialogOpen] = useState(false);
-  const [isSavingMajor, setIsSavingMajor] = useState(false);
-  const [isSavingTeachers, setIsSavingTeachers] = useState(false);
-  const [majorTeachersMap, setMajorTeachersMap] = useState<
-    Record<string, UserSummary[]>
-  >({});
-  const [assignTeachersOpen, setAssignTeachersOpen] = useState(false);
-  const [selectedTeacherIds, setSelectedTeacherIds] = useState<string[]>([]);
-  const [majorForm, setMajorForm] = useState({
-    code: "",
-    name: "",
-    description: "",
-  });
+  const [draft, setDraft] = useState<Draft | null>(null);
+  const [problem, setProblem] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [open, setOpen] = useState<MajorSummary | null>(null);
+  const [assigning, setAssigning] = useState<MajorSummary | null>(null);
 
-  useEffect(() => {
-    let isActive = true;
-    const loadData = async () => {
-      setIsLoading(true);
-      try {
-        const [classData, studentData, teacherData, scheduleData, majorData] =
-          await Promise.all([
-            listClasses(),
-            listStudents(),
-            listTeachers(),
-            listSchedules(),
-            listMajors(),
-          ]);
-        if (!isActive) return;
-        setClasses(classData);
-        setStudents(studentData);
-        setTeachers(teacherData);
-        setSchedules(scheduleData);
-        setMajors(majorData);
-      } catch (error) {
-        if (!isActive) return;
-        toast({
-          title: "Gagal memuat jurusan",
-          description:
-            error instanceof Error ? error.message : "Terjadi kesalahan",
-        });
-      } finally {
-        if (isActive) setIsLoading(false);
-      }
-    };
-    loadData();
-    return () => {
-      isActive = false;
-    };
-  }, [toast]);
-
-  useEffect(() => {
-    if (!majors.length) {
-      setMajorTeachersMap({});
-      return;
-    }
-    let isActive = true;
-    const loadMajorTeachers = async () => {
-      const entries = await Promise.all(
-        majors.map(async (major) => {
-          try {
-            const data = await listMajorTeachers(major.id);
-            return [major.id, data] as const;
-          } catch {
-            return [major.id, []] as const;
-          }
-        }),
+  const load = useCallback(async () => {
+    try {
+      const [majorRows, classRows, teacherRows] = await Promise.all([
+        listMajors(),
+        listClasses(),
+        listTeachers(),
+      ]);
+      const linked = await Promise.all(
+        majorRows.map(
+          async (major) => [major.id, await listMajorTeachers(major.id)] as const,
+        ),
       );
-      if (!isActive) return;
-      const next: Record<string, UserSummary[]> = {};
-      entries.forEach(([id, data]) => {
-        next[id] = [...data];
-      });
-      setMajorTeachersMap(next);
-    };
-    loadMajorTeachers();
-    return () => {
-      isActive = false;
-    };
-  }, [majors]);
-
-  const majorLabelMap = useMemo(() => {
-    const map = new Map<string, string>();
-    majors.forEach((major) => {
-      const code = normalizeMajor(major.code);
-      const label = major.name?.trim() ? major.name.trim() : code;
-      map.set(code, label);
-    });
-    return map;
-  }, [majors]);
-
-  const majorOptions = useMemo(() => {
-    const majorSet = new Set<string>();
-    classes.forEach((item) => majorSet.add(normalizeMajor(item.major)));
-    majors.forEach((major) => majorSet.add(normalizeMajor(major.code)));
-    majorSet.add("UMUM");
-    return Array.from(majorSet).sort((a, b) => {
-      if (a === "UMUM") return -1;
-      if (b === "UMUM") return 1;
-      return a.localeCompare(b);
-    });
-  }, [classes, majors]);
-
-  const selectedMajorRecord = useMemo(() => {
-    if (selectedMajor === "all" || selectedMajor === "UMUM") return null;
-    return majors.find((major) => normalizeMajor(major.code) === selectedMajor);
-  }, [majors, selectedMajor]);
+      setMajors(majorRows);
+      setClasses(classRows);
+      setTeachers(teacherRows);
+      setTeachersOf(Object.fromEntries(linked));
+    } catch (error) {
+      toast.error(reason(error, "Jurusan belum bisa dimuat"));
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
 
   useEffect(() => {
-    if (!assignTeachersOpen || !selectedMajorRecord) return;
-    const current = majorTeachersMap[selectedMajorRecord.id] ?? [];
-    setSelectedTeacherIds(current.map((teacher) => teacher.id));
-  }, [assignTeachersOpen, selectedMajorRecord, majorTeachersMap]);
+    if (isAdmin) void load();
+  }, [isAdmin, load]);
 
-  const filteredClasses = useMemo(() => {
-    if (selectedMajor === "all") return classes;
-    return classes.filter(
-      (item) => normalizeMajor(item.major) === selectedMajor,
+  const classesOf = (major: MajorSummary) =>
+    classes.filter(
+      (item) => item.major?.toUpperCase() === major.code.toUpperCase(),
     );
-  }, [classes, selectedMajor]);
 
-  const classMap = useMemo(
-    () => new Map(classes.map((item) => [item.id, item])),
-    [classes],
-  );
-
-  const getClassName = (classId: string | null | undefined) => {
-    if (!classId) return null;
-    return classMap.get(classId)?.name ?? null;
+  const startDraft = (next: Draft) => {
+    setProblem("");
+    setDraft(next);
   };
 
-  const classIds = useMemo(
-    () => new Set(filteredClasses.map((item) => item.id)),
-    [filteredClasses],
-  );
-
-  const filteredStudents = useMemo(() => {
-    return students.filter((student) => {
-      const classId = student.studentProfile?.classId ?? "";
-      return classId && classIds.has(classId);
-    });
-  }, [students, classIds]);
-
-  const teacherIds = useMemo(() => {
-    if (selectedMajorRecord) {
-      const assigned = majorTeachersMap[selectedMajorRecord.id] ?? [];
-      return new Set(assigned.map((teacher) => teacher.id));
-    }
-    if (selectedMajor === "UMUM") return new Set<string>();
-    const ids = new Set<string>();
-    filteredClasses.forEach((item) => {
-      if (item.homeroomTeacherId) ids.add(item.homeroomTeacherId);
-    });
-    schedules.forEach((schedule) => {
-      if (classIds.has(schedule.classId) && schedule.teacherId) {
-        ids.add(schedule.teacherId);
-      }
-    });
-    return ids;
-  }, [
-    filteredClasses,
-    schedules,
-    classIds,
-    selectedMajorRecord,
-    majorTeachersMap,
-    selectedMajor,
-  ]);
-
-  const filteredTeachers = useMemo(() => {
-    if (selectedMajorRecord) {
-      return majorTeachersMap[selectedMajorRecord.id] ?? [];
-    }
-    if (selectedMajor === "UMUM") return [];
-    return teachers.filter((teacher) => teacherIds.has(teacher.id));
-  }, [
-    teachers,
-    teacherIds,
-    selectedMajorRecord,
-    majorTeachersMap,
-    selectedMajor,
-  ]);
-
-  const handleCreateMajor = async (event: React.FormEvent) => {
+  const save = async (event: React.FormEvent) => {
     event.preventDefault();
-    const code = majorForm.code.trim().toUpperCase();
-    if (!code) {
-      toast({
-        title: "Kode jurusan wajib diisi",
-        description: "Isi kode jurusan terlebih dahulu.",
-        variant: "destructive",
-      });
+    if (!draft) return;
+    const code = draft.code.trim().toUpperCase();
+    const name = draft.name.trim();
+    if (!code || !name) {
+      setProblem("Nama dan singkatannya wajib diisi.");
       return;
     }
-    const name = majorForm.name.trim();
-    const description = majorForm.description.trim();
-
+    const payload = { code, name, description: draft.description.trim() };
+    setProblem("");
+    setIsSaving(true);
     try {
-      setIsSavingMajor(true);
-      const created = await createMajor({
-        code,
-        name: name || code,
-        description: description || null,
-      });
-      setMajors((prev) => {
-        const exists = prev.some((item) => item.id === created.id);
-        return exists ? prev : [...prev, created];
-      });
-      setMajorForm({ code: "", name: "", description: "" });
-      setMajorDialogOpen(false);
-      toast({ title: "Berhasil", description: "Jurusan baru ditambahkan" });
+      if (draft.id) await updateMajor(draft.id, payload);
+      else await createMajor(payload);
+      setDraft(null);
+      toast.success(draft.id ? "Jurusan diperbarui" : "Jurusan ditambahkan");
+      await load();
     } catch (error) {
-      toast({
-        title: "Gagal menambahkan jurusan",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
+      setProblem(reason(error, "Jurusan belum tersimpan."));
     } finally {
-      setIsSavingMajor(false);
+      setIsSaving(false);
     }
   };
 
-  const handleToggleTeacher = (teacherId: string) => {
-    setSelectedTeacherIds((prev) =>
-      prev.includes(teacherId)
-        ? prev.filter((id) => id !== teacherId)
-        : [...prev, teacherId],
-    );
-  };
-
-  const handleSaveMajorTeachers = async () => {
-    if (!selectedMajorRecord) return;
+  const remove = async (major: MajorSummary) => {
     try {
-      setIsSavingTeachers(true);
-      await setMajorTeachers(selectedMajorRecord.id, selectedTeacherIds);
-      const assignedTeachers = teachers.filter((teacher) =>
-        selectedTeacherIds.includes(teacher.id),
-      );
-      setMajorTeachersMap((prev) => ({
-        ...prev,
-        [selectedMajorRecord.id]: assignedTeachers,
-      }));
-      toast({ title: "Berhasil", description: "Guru jurusan diperbarui" });
-      setAssignTeachersOpen(false);
+      await deleteMajor(major.id);
+      toast.success("Jurusan dihapus");
+      await load();
     } catch (error) {
-      toast({
-        title: "Gagal menyimpan guru jurusan",
-        description:
-          error instanceof Error ? error.message : "Terjadi kesalahan",
-        variant: "destructive",
-      });
-    } finally {
-      setIsSavingTeachers(false);
+      toast.error(reason(error, "Jurusan belum bisa dihapus"));
     }
   };
 
-  if (role !== ROLES.ADMIN) {
+  if (!isAdmin) {
     return (
-      <div className="flex items-center justify-center h-[60vh]">
-        <div className="text-center space-y-2">
-          <h2 className="text-xl font-semibold text-muted-foreground">
-            Akses Terbatas
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Hanya Administrator yang dapat mengakses halaman ini
-          </p>
-        </div>
-      </div>
+      <PageHead title="Jurusan" facts={["Halaman ini untuk admin sekolah"]} />
     );
   }
 
@@ -348,266 +199,220 @@ export default function Majors() {
     <div className="space-y-6">
       <PageHead
         title="Jurusan"
-        facts={[
-          `${filteredClasses.length} kelas`,
-          `${filteredStudents.length} siswa`,
-          `${filteredTeachers.length} guru`,
-        ]}
+        facts={[`${majors.length} jurusan`, `${classes.length} kelas`]}
         isLoading={isLoading}
       >
-          <Button onClick={() => setMajorDialogOpen(true)}>
-            <Plus className="h-4 w-4 mr-2" />
-            Tambah Jurusan
-          </Button>
-          {selectedMajorRecord && activeTab === "teachers" && (
-            <Button
-              variant="outline"
-              onClick={() => setAssignTeachersOpen(true)}
-            >
-              <UserCircle className="h-4 w-4 mr-2" />
-              Atur Guru Jurusan
-            </Button>
-          )}
-          <Select value={selectedMajor} onValueChange={setSelectedMajor}>
-            <SelectTrigger
-              className="w-full sm:w-[240px]"
-              aria-label="Filter jurusan"
-            >
-              <SelectValue placeholder="Pilih jurusan..." />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">Semua Jurusan</SelectItem>
-              {majorOptions.map((major) => (
-                <SelectItem key={major} value={major}>
-                  {getMajorLabel(major, majorLabelMap)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </PageHead>
+        <Button
+          onClick={() =>
+            startDraft({ id: null, code: "", name: "", description: "" })
+          }
+        >
+          Tambah jurusan
+        </Button>
+      </PageHead>
 
-      <Tabs
-        defaultValue="classes"
-        value={activeTab}
-        onValueChange={(value) => setActiveTab(value as typeof activeTab)}
-      >
-        <TabsList>
-          <TabsTrigger value="classes">Kelas</TabsTrigger>
-          <TabsTrigger value="students">Siswa</TabsTrigger>
-          <TabsTrigger value="teachers">Guru</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="classes" className="mt-6">
-          {isLoading ? (
-            <ContentCardsSkeleton />
-          ) : (
-            <List>
-              {filteredClasses.map((item) => {
-                const majorCode = normalizeMajor(item.major);
-                const majorLabel =
-                  majorCode && majorCode !== "UMUM"
-                    ? (majorLabelMap.get(majorCode) ?? majorCode)
-                    : "";
-                return (
-                  <Row
-                    key={item.id}
-                    title={item.name}
-                    detail={[
-                      majorLabel,
-                      item.homeroomTeacher &&
-                        `Wali kelas ${item.homeroomTeacher}`,
-                    ]}
-                  >
-                    <span className="count">
-                      <b>{item.studentCount} siswa</b>
-                      {item.maleCount} laki-laki, {item.femaleCount} perempuan
-                    </span>
-                  </Row>
-                );
-              })}
-              {filteredClasses.length === 0 && (
-                <div className="text-center py-10 text-muted-foreground col-span-full">
-                  Tidak ada kelas untuk jurusan ini
-                </div>
-              )}
-            </List>
-          )}
-        </TabsContent>
-
-        <TabsContent value="students" className="mt-6">
-          {isLoading ? (
-            <UserCardsSkeleton />
-          ) : filteredStudents.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <GraduationCap className="h-12 w-12 mb-4 opacity-50" />
-              <p className="text-lg font-medium">Tidak ada siswa ditemukan</p>
-              <p className="text-sm">Belum ada siswa untuk jurusan ini</p>
-            </div>
-          ) : (
-            <List>
-              {filteredStudents.map((student) => {
-                const className = getClassName(student.studentProfile?.classId);
-                return (
-                  <UserCard
-                    key={student.id}
-                    id={student.id}
-                    name={student.name}
-                    email={student.email ?? ""}
-                    role={ROLES.STUDENT}
-                    linkedTo={className ? `Kelas ${className}` : undefined}
-                  />
-                );
-              })}
-            </List>
-          )}
-        </TabsContent>
-
-        <TabsContent value="teachers" className="mt-6">
-          {isLoading ? (
-            <UserCardsSkeleton />
-          ) : filteredTeachers.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-              <BookOpen className="h-12 w-12 mb-4 opacity-50" />
-              <p className="text-lg font-medium">Tidak ada guru ditemukan</p>
-              <p className="text-sm">Belum ada guru untuk jurusan ini</p>
-            </div>
-          ) : (
-            <List>
-              {filteredTeachers.map((teacher) => (
-                <UserCard
-                  key={teacher.id}
-                  id={teacher.id}
-                  name={teacher.name}
-                  email={teacher.email ?? ""}
-                  role={ROLES.TEACHER}
+      {!isLoading && (
+        <List>
+          {majors.map((major) => {
+            const own = classesOf(major);
+            const students = own.reduce((sum, item) => sum + item.studentCount, 0);
+            return (
+              <Row
+                key={major.id}
+                title={major.name}
+                onOpen={() => setOpen(major)}
+                detail={[
+                  major.code,
+                  `${teachersOf[major.id]?.length ?? 0} guru`,
+                ]}
+                text={major.description}
+              >
+                <span className="count">
+                  <b>{own.length} kelas</b>
+                  {students} siswa
+                </span>
+                <RowMenu
+                  about={major.name}
+                  actions={[
+                    {
+                      label: "Ubah",
+                      onSelect: () =>
+                        startDraft({
+                          id: major.id,
+                          code: major.code,
+                          name: major.name,
+                          description: major.description ?? "",
+                        }),
+                    },
+                    { label: "Atur guru", onSelect: () => setAssigning(major) },
+                    {
+                      label: "Hapus",
+                      danger: true,
+                      onSelect: () => void remove(major),
+                    },
+                  ]}
                 />
-              ))}
-            </List>
+              </Row>
+            );
+          })}
+          {majors.length === 0 && (
+            <p className="none">
+              Belum ada jurusan. SMP dan sekolah tanpa jurusan boleh melewati
+              halaman ini.
+            </p>
           )}
-        </TabsContent>
-      </Tabs>
+        </List>
+      )}
 
-      <Dialog open={majorDialogOpen} onOpenChange={setMajorDialogOpen}>
+      <Sheet open={open !== null} onOpenChange={(next) => !next && setOpen(null)}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>{open?.name}</SheetTitle>
+            <SheetDescription>
+              {open?.description || "Kelas dan guru di jurusan ini."}
+            </SheetDescription>
+          </SheetHeader>
+          {open && (
+            <div className="mt-6 space-y-6">
+              <section>
+                <h3 className="mb-2 font-semibold">Kelas</h3>
+                <ul>
+                  {classesOf(open).map((item) => (
+                    <li key={item.id} className="border-b py-2.5 last:border-0">
+                      {item.name}
+                      <span className="block text-sm text-muted-foreground">
+                        {[
+                          `${item.studentCount} siswa`,
+                          item.homeroomTeacher &&
+                            `wali kelas ${item.homeroomTeacher}`,
+                        ]
+                          .filter(Boolean)
+                          .join(", ")}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+                {classesOf(open).length === 0 && (
+                  <p className="text-muted-foreground">Belum ada kelas.</p>
+                )}
+              </section>
+              <section>
+                <h3 className="mb-2 font-semibold">Guru</h3>
+                <ul>
+                  {(teachersOf[open.id] ?? []).map((teacher) => (
+                    <li
+                      key={teacher.id}
+                      className="border-b py-2.5 last:border-0"
+                    >
+                      {teacher.name}
+                    </li>
+                  ))}
+                </ul>
+                {!teachersOf[open.id]?.length && (
+                  <p className="text-muted-foreground">Belum ada guru.</p>
+                )}
+              </section>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      <Dialog open={draft !== null} onOpenChange={(next) => !next && setDraft(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Tambah Jurusan</DialogTitle>
+            <DialogTitle>
+              {draft?.id ? "Ubah jurusan" : "Tambah jurusan"}
+            </DialogTitle>
+            <DialogDescription>
+              {draft?.id
+                ? "Kelas di jurusan ini ikut memakai singkatan yang baru."
+                : "Jurusan ini jadi pilihan saat membuat kelas."}
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleCreateMajor} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="major-code">Kode Jurusan</Label>
-              <Input
-                id="major-code"
-                value={majorForm.code}
-                onChange={(event) =>
-                  setMajorForm((prev) => ({
-                    ...prev,
-                    code: event.target.value.toUpperCase(),
-                  }))
-                }
-                placeholder="RPL"
-                maxLength={10}
-                name="code"
-                autoComplete="off"
-                required
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="major-name">Nama Jurusan</Label>
-              <Input
-                id="major-name"
-                value={majorForm.name}
-                onChange={(event) =>
-                  setMajorForm((prev) => ({
-                    ...prev,
-                    name: event.target.value,
-                  }))
-                }
-                placeholder="Rekayasa Perangkat Lunak"
-                name="name"
-                autoComplete="organization-title"
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="major-description">Deskripsi (Opsional)</Label>
-              <Input
-                id="major-description"
-                value={majorForm.description}
-                onChange={(event) =>
-                  setMajorForm((prev) => ({
-                    ...prev,
-                    description: event.target.value,
-                  }))
-                }
-                placeholder="Deskripsi singkat jurusan…"
-                name="description"
-              />
-            </div>
-            <div className="flex justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setMajorDialogOpen(false)}
-              >
-                Batal
-              </Button>
-              <Button type="submit" disabled={isSavingMajor}>
-                {isSavingMajor ? "Menyimpan..." : "Simpan"}
-              </Button>
-            </div>
-          </form>
+          {draft && (
+            <form onSubmit={save} noValidate className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="major-name">Nama</Label>
+                <Input
+                  id="major-name"
+                  value={draft.name}
+                  placeholder="Contoh: Rekayasa Perangkat Lunak"
+                  autoComplete="off"
+                  onChange={(event) =>
+                    setDraft({ ...draft, name: event.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="major-code">Singkatan</Label>
+                <Input
+                  id="major-code"
+                  className="max-w-40 uppercase placeholder:normal-case"
+                  value={draft.code}
+                  maxLength={10}
+                  placeholder="Contoh: RPL"
+                  autoComplete="off"
+                  onChange={(event) =>
+                    setDraft({ ...draft, code: event.target.value })
+                  }
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="major-description">Keterangan (boleh kosong)</Label>
+                <Input
+                  id="major-description"
+                  value={draft.description}
+                  autoComplete="off"
+                  onChange={(event) =>
+                    setDraft({ ...draft, description: event.target.value })
+                  }
+                />
+              </div>
+              <p role="alert" className="text-destructive empty:hidden">
+                {problem}
+              </p>
+              <DialogFooter className="gap-2 sm:space-x-0">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setDraft(null)}
+                >
+                  Batal
+                </Button>
+                <Button type="submit" disabled={isSaving}>
+                  Simpan
+                </Button>
+              </DialogFooter>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
-      <Dialog open={assignTeachersOpen} onOpenChange={setAssignTeachersOpen}>
+      <Dialog
+        open={assigning !== null}
+        onOpenChange={(next) => !next && setAssigning(null)}
+      >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Atur Guru Jurusan</DialogTitle>
+            <DialogTitle>Guru {assigning?.name}</DialogTitle>
+            <DialogDescription>
+              Satu guru boleh ada di beberapa jurusan.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Pilih guru yang termasuk dalam jurusan ini. Satu guru bisa masuk
-              ke banyak jurusan.
-            </p>
-            <ScrollArea className="h-[300px] rounded-md border p-4">
-              {teachers.length === 0 ? (
-                <div className="flex items-center justify-center h-full text-muted-foreground">
-                  Belum ada guru tersedia
-                </div>
-              ) : (
-                <div className="space-y-3">
-                  {teachers.map((teacher) => (
-                    <label
-                      key={teacher.id}
-                      className="flex cursor-pointer items-center space-x-3 rounded-lg p-2 hover:bg-muted/50"
-                    >
-                      <Checkbox
-                        checked={selectedTeacherIds.includes(teacher.id)}
-                        onCheckedChange={() => handleToggleTeacher(teacher.id)}
-                        aria-label={`Pilih guru ${teacher.name}`}
-                      />
-                      <span className="text-sm">{teacher.name}</span>
-                    </label>
-                  ))}
-                </div>
-              )}
-            </ScrollArea>
-            <div className="flex justify-end gap-2">
-              <Button
-                variant="outline"
-                onClick={() => setAssignTeachersOpen(false)}
-              >
-                Batal
-              </Button>
-              <Button
-                onClick={handleSaveMajorTeachers}
-                disabled={isSavingTeachers}
-              >
-                {isSavingTeachers
-                  ? "Menyimpan..."
-                  : `Simpan (${selectedTeacherIds.length} guru)`}
-              </Button>
-            </div>
-          </div>
+          {assigning && (
+            <TeacherPicker
+              key={assigning.id}
+              teachers={teachers}
+              current={(teachersOf[assigning.id] ?? []).map((item) => item.id)}
+              onSave={async (ids) => {
+                await setMajorTeachers(assigning.id, ids);
+                setAssigning(null);
+                toast.success("Guru jurusan disimpan");
+                await load();
+              }}
+              onClose={() => setAssigning(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
     </div>

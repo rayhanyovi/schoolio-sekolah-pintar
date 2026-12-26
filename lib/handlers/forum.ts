@@ -60,16 +60,11 @@ export const createReply = async (threadId: string, payload: ForumPayload) => {
   return forumReplySchema.parse(created);
 };
 
-export const updateReply = async (id: string, payload: ForumPayload) => {
-  const updated = await apiPatch<ForumPayload>(
-    `/api/forum/replies/${id}`,
-    payload
-  );
-  if (updated && typeof updated === "object" && "id" in updated) {
-    return forumReplySchema.parse(updated);
-  }
-  return forumReplySchema.parse(updated);
-};
+export const updateReply = (id: string, payload: ForumPayload) =>
+  apiPatch<{ id: string }>(`/api/forum/replies/${id}`, payload);
+
+export const deleteReply = (id: string) =>
+  apiDelete<{ id: string }>(`/api/forum/replies/${id}`);
 
 export const toggleThreadPin = (id: string, value?: boolean) =>
   apiPost<ForumPayload>(`/api/forum/threads/${id}/pin`, { value });
@@ -77,8 +72,10 @@ export const toggleThreadPin = (id: string, value?: boolean) =>
 export const toggleThreadLock = (id: string, value?: boolean) =>
   apiPost<ForumPayload>(`/api/forum/threads/${id}/lock`, { value });
 
-export const upvoteThread = (id: string, delta = 1) =>
-  apiPost<ForumPayload>(`/api/forum/threads/${id}/upvote`, { delta });
+type Vote = { upvotes: number; upvoted: boolean };
 
-export const upvoteReply = (id: string, delta = 1) =>
-  apiPost<ForumPayload>(`/api/forum/replies/${id}/upvote`, { delta });
+export const upvoteThread = (id: string) =>
+  apiPost<Vote>(`/api/forum/threads/${id}/upvote`, {});
+
+export const upvoteReply = (id: string) =>
+  apiPost<Vote>(`/api/forum/replies/${id}/upvote`, {});

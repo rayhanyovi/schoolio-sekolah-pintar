@@ -1,43 +1,33 @@
+import { jsonError, jsonOk, parseJsonRecordBodyAllowEmpty } from "@/lib/api";
+import { openForum, threadNotFound } from "@/lib/forum-access";
 import { prisma } from "@/lib/prisma";
-import {
-  jsonError,
-  jsonOk,
-  parseJsonRecordBodyAllowEmpty,
-  requireAuth,
-  requireSchoolContext,
-} from "@/lib/api";
-import { ROLES } from "@/lib/constants";
 
 type Params = { params: Promise<{ id: string }> };
 
 export async function POST(request: Request, { params }: Params) {
-  const routeParams = await params;
-  const auth = await requireAuth(request);
-  if (auth instanceof Response) return auth;
-  if (auth.role === ROLES.PARENT) {
-    return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
-  }
-  const schoolId = requireSchoolContext(auth);
-  if (schoolId instanceof Response) return schoolId;
+  const { id } = await params;
+  const forum = await openForum(request);
+  if (forum instanceof Response) return forum;
 
-  const parsedRequestBody = await parseJsonRecordBodyAllowEmpty(request);
-  if (parsedRequestBody instanceof Response) return parsedRequestBody;
-  const body = parsedRequestBody;
   const existing = await prisma.forumThread.findFirst({
-    where: { id: routeParams.id, subject: { schoolId } },
-    select: { status: true },
+    where: { id, ...forum.visible },
+    select: { status: true, replies: { where: { isAcceptedAnswer: true } } },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Thread not found", 404);
+  if (!existing) return threadNotFound();
+  if (!forum.isModerator) {
+    return jsonError("FORBIDDEN", "Hanya guru yang bisa mengunci diskusi", 403);
+  }
+  const body = await parseJsonRecordBodyAllowEmpty(request);
+  if (body instanceof Response) return body;
+  const lock =
+    typeof body?.value === "boolean" ? body.value : existing.status !== "LOCKED";
 
-  const shouldLock =
-    typeof body?.value === "boolean"
-      ? body.value
-      : existing.status !== "LOCKED";
-
-  const row = await prisma.forumThread.update({
-    where: { id: routeParams.id },
-    data: { status: shouldLock ? "LOCKED" : "OPEN" },
-  });
-
-  return jsonOk(row);
+  return jsonOk(
+    await prisma.forumThread.update({
+      where: { id },
+      data: {
+        status: lock ? "LOCKED" : existing.replies.length ? "RESOLVED" : "OPEN",
+      },
+    })
+  );
 }

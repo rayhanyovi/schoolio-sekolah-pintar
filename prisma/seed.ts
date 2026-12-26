@@ -10,6 +10,7 @@ import { buildAttendanceSessionKey } from "../lib/attendance-session-key";
 import { resolveDatabaseUrl } from "../lib/database-url";
 import { DEMO_CATALOG } from "../lib/demo-catalog";
 import { hashPassword } from "../lib/password";
+import { addSampleAnswers } from "./sample-answers";
 import { addSampleFiles } from "./sample-files";
 import {
   CONTENT,
@@ -1340,6 +1341,7 @@ async function main() {
   await prisma.material.createMany({ data: materials });
   await prisma.materialAttachment.createMany({ data: attachments });
   await addSampleFiles(prisma, school.id);
+  await addSampleAnswers(prisma, school.id);
 
   /* ---- last semester's report cards, in the shape the app publishes ---- */
   const COMPONENTS = ["HOMEWORK", "QUIZ", "EXAM", "PRACTICAL"] as const;
@@ -1523,7 +1525,7 @@ async function main() {
     for (const student of item.classroom.roster) {
       notify(student.id, item.given, {
         type: "ASSIGNMENT_NEW",
-        title: `Tugas Baru: ${item.title}`,
+        title: `Tugas baru: ${item.title}`,
         message: `Ada tugas baru dengan deadline ${longDate(item.due)}.`,
         data: { assignmentId: item.id, subjectId: item.subject.id, dueDate: item.due.toISOString() },
         triggeredById: teacherOf.get(item.subject.code)!,

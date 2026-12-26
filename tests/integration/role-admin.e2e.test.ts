@@ -60,6 +60,8 @@ describe("E2E role journey - ADMIN", () => {
       schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
+    // belum ada semester yang sama saat dibuat, sudah ada saat kelas memakainya
+    mockedFindYear.mockResolvedValueOnce(null as never);
     mockedFindYear.mockResolvedValue({ id: "year-1" } as never);
     mockedUpdateActiveYear.mockResolvedValue({ count: 1 } as never);
     mockedCreateYear.mockResolvedValue({

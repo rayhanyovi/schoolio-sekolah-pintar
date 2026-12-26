@@ -8,6 +8,7 @@ import { id as indonesian } from "date-fns/locale";
 import { ArrowLeft } from "lucide-react";
 import { toast } from "sonner";
 import { PageHead } from "@/components/dash/PageHead";
+import { AnswerSheet } from "@/components/questions/AnswerSheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -16,12 +17,14 @@ import { ROLES } from "@/lib/constants";
 import {
   getAssignment,
   gradeSubmission,
+  listAssignmentQuestions,
   listAssignmentSubmissions,
   submissionFileUrl,
 } from "@/lib/handlers/assignments";
 import { listClasses } from "@/lib/handlers/classes";
 import { listStudents } from "@/lib/handlers/users";
 import type { AssignmentSubmissionSummary } from "@/lib/schemas";
+import { readAnswers } from "@/lib/question-answers";
 import { toFileSizeLabel } from "@/lib/upload-rules";
 import { cn, getErrorMessage } from "@/lib/utils";
 
@@ -37,10 +40,11 @@ const draftOf = (answer: AssignmentSubmissionSummary): Draft => ({
 
 /** Everything the page shows: the assignment, its answers, and who is missing. */
 const loadMarking = async (id: string) => {
-  const [assignment, submissions, classes] = await Promise.all([
+  const [assignment, submissions, classes, questions] = await Promise.all([
     getAssignment(id),
     listAssignmentSubmissions(id),
     listClasses(),
+    listAssignmentQuestions(id),
   ]);
   const students = (
     await Promise.all(
@@ -61,6 +65,7 @@ const loadMarking = async (id: string) => {
   const answered = new Set(answers.map((item) => item.studentId));
   return {
     assignment,
+    questions,
     classNames: assignment.classIds
       .map((classId) => classNames.get(classId))
       .filter((name): name is string => Boolean(name)),
@@ -183,12 +188,13 @@ export default function AssignmentMarking() {
     );
   }
 
-  const { assignment, classNames, classOf, missing } = data;
+  const { assignment, questions, classNames, classOf, missing } = data;
   const severalClasses = assignment.classIds.length > 1;
   const written =
     typeof current?.response === "string"
       ? current.response
       : current?.response?.text;
+  const given = readAnswers(questions, current?.response);
 
   return (
     <div className="space-y-6">
@@ -276,13 +282,17 @@ export default function AssignmentMarking() {
                   </a>
                 </Button>
               </div>
-            ) : (
+            ) : Object.keys(given).length > 0 ? null : (
               <p className="text">
                 {written ||
                   (assignment.deliveryType === "FILE"
                     ? "Berkasnya tidak tersedia."
                     : "Jawabannya kosong.")}
               </p>
+            )}
+
+            {questions.length > 0 && (
+              <AnswerSheet questions={questions} answers={given} />
             )}
 
             <form onSubmit={send} noValidate>

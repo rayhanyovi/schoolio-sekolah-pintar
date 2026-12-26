@@ -1,5 +1,5 @@
 import { NextRequest } from "next/server";
-import { proxy } from "@/proxy";
+import { config, proxy } from "@/proxy";
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf";
 import { verifySessionToken } from "@/lib/server-auth";
 import { ROLES } from "@/lib/constants";
@@ -88,6 +88,100 @@ describe("middleware onboarding gate", () => {
     expect(response.headers.get("location")).toBe(
       "http://localhost/demo?from=%2Fdashboard"
     );
+  });
+
+  it("menerbitkan cookie CSRF pada landing, auth, dan demo v2", async () => {
+    for (const path of ["/v2", "/v2/auth", "/v2/demo"]) {
+      const response = await proxy(new NextRequest(`http://localhost${path}`));
+
+      expect(response.status).toBe(200);
+      expect(response.headers.get("set-cookie")).toContain(CSRF_COOKIE_NAME);
+    }
+  });
+
+  it("landing v3 masuk matcher dan menerbitkan cookie CSRF untuk form daftar tunggu", async () => {
+    expect(config.matcher).toContain("/v3");
+
+    const response = await proxy(new NextRequest("http://localhost/v3"));
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("set-cookie")).toContain(CSRF_COOKIE_NAME);
+  });
+
+  it("redirect v2 auth ke v2 demo saat demo mode aktif", async () => {
+    process.env.NEXT_PUBLIC_DEMO_MODE_ENABLED = "true";
+    const request = new NextRequest(
+      "http://localhost/v2/auth?from=/v2/dashboard"
+    );
+    const response = await proxy(request);
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "http://localhost/v2/demo?from=%2Fv2%2Fdashboard"
+    );
+  });
+
+  it("v2 dashboard tanpa session diarahkan ke v2 auth/demo", async () => {
+    vi.mocked(verifySessionToken).mockResolvedValue(null as never);
+
+    const response = await proxy(
+      new NextRequest("http://localhost/v2/dashboard/classes")
+    );
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toBe(
+      "http://localhost/v2/auth?from=%2Fv2%2Fdashboard%2Fclasses"
+    );
+
+    process.env.NEXT_PUBLIC_DEMO_MODE_ENABLED = "true";
+    const demoResponse = await proxy(
+      new NextRequest("http://localhost/v2/dashboard")
+    );
+    expect(demoResponse.headers.get("location")).toBe(
+      "http://localhost/v2/demo?from=%2Fv2%2Fdashboard"
+    );
+  });
+
+  it("v2 dashboard mengikuti gate onboarding dan ganti password", async () => {
+    const baseSession = {
+      userId: "teacher-1",
+      name: "Guru",
+      role: ROLES.TEACHER,
+      canUseDebugPanel: false,
+      issuedAt: 1,
+      expiresAt: 9999999999,
+    };
+
+    vi.mocked(verifySessionToken).mockResolvedValue({
+      ...baseSession,
+      onboardingCompleted: false,
+      mustChangePassword: false,
+    } as never);
+    const onboarding = await proxy(
+      new NextRequest("http://localhost/v2/dashboard")
+    );
+    expect(onboarding.headers.get("location")).toContain("/onboarding");
+
+    vi.mocked(verifySessionToken).mockResolvedValue({
+      ...baseSession,
+      onboardingCompleted: true,
+      mustChangePassword: true,
+    } as never);
+    const changePassword = await proxy(
+      new NextRequest("http://localhost/v2/dashboard")
+    );
+    expect(changePassword.headers.get("location")).toContain(
+      "/change-password"
+    );
+
+    vi.mocked(verifySessionToken).mockResolvedValue({
+      ...baseSession,
+      onboardingCompleted: true,
+      mustChangePassword: false,
+    } as never);
+    const allowed = await proxy(
+      new NextRequest("http://localhost/v2/dashboard")
+    );
+    expect(allowed.status).toBe(200);
   });
 
   it("menolak POST API tanpa pasangan cookie/header CSRF", async () => {

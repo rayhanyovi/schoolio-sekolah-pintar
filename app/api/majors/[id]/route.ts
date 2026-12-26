@@ -9,6 +9,8 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { removeMajor } from "@/lib/removal";
+import { orConflict } from "@/lib/unique";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -45,7 +47,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const body = parsedRequestBody;
   const existing = await prisma.major.findFirst({
     where: { id, schoolId },
-    select: { id: true },
+    select: { id: true, code: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Major not found", 404);
   const code =
@@ -61,14 +63,28 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       ? body.description.trim() || null
       : undefined;
 
-  const row = await prisma.major.update({
-    where: { id },
-    data: {
-      code,
-      name,
-      description,
-    },
-  });
+  const row = await orConflict(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const updated = await tx.major.update({
+          where: { id },
+          data: { code, name, description },
+        });
+        // Kelas menyimpan kode jurusannya, jadi ikut berganti.
+        if (updated.code !== existing.code) {
+          await tx.class.updateMany({
+            where: {
+              schoolId,
+              major: { equals: existing.code, mode: "insensitive" },
+            },
+            data: { major: updated.code },
+          });
+        }
+        return updated;
+      }),
+    `Kode ${code} sudah dipakai jurusan lain.`
+  );
+  if (row instanceof Response) return row;
 
   return jsonOk(row);
 }
@@ -86,9 +102,10 @@ export async function DELETE(request: NextRequest, { params }: Params) {
 
   const existing = await prisma.major.findFirst({
     where: { id, schoolId },
-    select: { id: true },
+    select: { code: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Major not found", 404);
-  await prisma.major.delete({ where: { id } });
+  const refused = await removeMajor(id, existing.code, schoolId);
+  if (refused) return refused;
   return jsonOk({ id });
 }

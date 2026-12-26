@@ -1,26 +1,16 @@
 import { NextRequest } from "next/server";
-import { prisma } from "@/lib/prisma";
-import {
-  isMockEnabled,
-  jsonError,
-  jsonOk,
-  parseJsonRecordBody,
-  requireAuth,
-  requireSchoolContext,
-} from "@/lib/api";
-import { ROLES } from "@/lib/constants";
+import type { Prisma, ThreadStatus } from "@prisma/client";
+import { isMockEnabled, jsonError, jsonOk, parseJsonRecordBody } from "@/lib/api";
+import { getStudentClassId } from "@/lib/authz";
+import { ROLES, THREAD_STATUS } from "@/lib/constants";
+import { cleanText, MAX_CONTENT, MAX_TITLE, openForum } from "@/lib/forum-access";
 import { mockThreads } from "@/lib/mockData";
+import { prisma } from "@/lib/prisma";
 import { rejectForeignReferences } from "@/lib/school-scope";
-import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
-  const auth = await requireAuth(request);
-  if (auth instanceof Response) return auth;
-  if (auth.role === ROLES.PARENT) {
-    return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
-  }
-  const schoolId = requireSchoolContext(auth);
-  if (schoolId instanceof Response) return schoolId;
+  const forum = await openForum(request);
+  if (forum instanceof Response) return forum;
 
   const { searchParams } = new URL(request.url);
   const subjectId = searchParams.get("subjectId");
@@ -28,21 +18,21 @@ export async function GET(request: NextRequest) {
   const q = searchParams.get("q")?.toLowerCase() ?? "";
 
   if (isMockEnabled()) {
-    const data = mockThreads.filter((item) => {
-      const subjectMatch = subjectId ? item.subjectId === subjectId : true;
-      const statusMatch = status ? item.status === status : true;
-      const queryMatch = q
-        ? item.title.toLowerCase().includes(q) ||
-          item.content.toLowerCase().includes(q)
-        : true;
-      return subjectMatch && statusMatch && queryMatch;
-    });
-    return jsonOk(data);
+    return jsonOk(
+      mockThreads.filter(
+        (item) =>
+          (!subjectId || item.subjectId === subjectId) &&
+          (!status || item.status === status) &&
+          (!q || `${item.title}\n${item.content}`.toLowerCase().includes(q))
+      )
+    );
   }
 
-  const where: Record<string, unknown> = { subject: { schoolId } };
+  const where: Prisma.ForumThreadWhereInput = { ...forum.visible };
   if (subjectId) where.subjectId = subjectId;
-  if (status) where.status = status;
+  if (status && Object.hasOwn(THREAD_STATUS, status)) {
+    where.status = status as ThreadStatus;
+  }
   if (q) {
     where.OR = [
       { title: { contains: q, mode: "insensitive" } },
@@ -51,69 +41,61 @@ export async function GET(request: NextRequest) {
   }
 
   const rows = await prisma.forumThread.findMany({
-    where: where as Prisma.ForumThreadWhereInput,
-    include: { subject: true, author: true, class: true },
+    where,
+    include: {
+      subject: true,
+      author: true,
+      class: true,
+      votes: { where: { userId: forum.userId } },
+    },
     orderBy: [{ isPinned: "desc" }, { updatedAt: "desc" }],
   });
 
-  const data = rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    content: row.content,
-    subjectId: row.subjectId,
-    subjectName: row.subject.name,
-    classId: row.classId ?? undefined,
-    authorId: row.authorId,
-    authorName: row.author.name,
-    authorRole: row.authorRole,
-    status: row.status,
-    isPinned: row.isPinned,
-    replyCount: row.replyCount,
-    upvotes: row.upvotes,
-    createdAt: row.createdAt,
-    updatedAt: row.updatedAt,
-  }));
-
-  return jsonOk(data);
+  return jsonOk(
+    rows.map(({ subject, author, class: group, votes, ...row }) => ({
+      ...row,
+      subjectName: subject.name,
+      className: group?.name,
+      authorName: author.name,
+      upvoted: votes.length > 0,
+    }))
+  );
 }
 
 export async function POST(request: NextRequest) {
-  const auth = await requireAuth(request);
-  if (auth instanceof Response) return auth;
-  if (auth.role === ROLES.PARENT) {
-    return jsonError("FORBIDDEN", "Parent tidak memiliki akses ke forum", 403);
-  }
-  const schoolId = requireSchoolContext(auth);
-  if (schoolId instanceof Response) return schoolId;
+  const forum = await openForum(request);
+  if (forum instanceof Response) return forum;
 
-  const parsedRequestBody = await parseJsonRecordBody(request);
-  if (parsedRequestBody instanceof Response) return parsedRequestBody;
-  const body = parsedRequestBody;
-  if (!body?.title || !body?.content || !body?.subjectId) {
-    return jsonError(
-      "VALIDATION_ERROR",
-      "title, content, subjectId are required"
-    );
+  const body = await parseJsonRecordBody(request);
+  if (body instanceof Response) return body;
+  const title = cleanText(body.title, MAX_TITLE);
+  const content = cleanText(body.content, MAX_CONTENT);
+  if (!title || !content || !body.subjectId) {
+    return jsonError("VALIDATION_ERROR", "Isi judul, isi diskusi, dan mata pelajaran");
   }
 
-  const referenceError = await rejectForeignReferences(schoolId, {
+  const referenceError = await rejectForeignReferences(forum.schoolId, {
     subjectIds: [body.subjectId],
     classIds: [body.classId],
   });
   if (referenceError) return referenceError;
+  if (
+    forum.role === ROLES.STUDENT &&
+    body.classId &&
+    body.classId !== (await getStudentClassId(forum.userId))
+  ) {
+    return jsonError("FORBIDDEN", "Diskusi hanya bisa dibuat untuk kelas sendiri", 403);
+  }
 
   const row = await prisma.forumThread.create({
     data: {
-      title: body.title,
-      content: body.content,
+      title,
+      content,
       subjectId: body.subjectId,
-      classId: body.classId ?? null,
-      authorId: auth.userId,
-      authorRole: auth.role,
-      status: body.status ?? "OPEN",
-      isPinned: Boolean(body.isPinned),
+      classId: body.classId || null,
+      authorId: forum.userId,
+      authorRole: forum.role,
     },
   });
-
   return jsonOk(row, { status: 201 });
 }

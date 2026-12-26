@@ -144,8 +144,17 @@ function TeacherMaterialsView() {
   };
 
   const handleDelete = async (materialId: string) => {
-    await deleteMaterial(materialId);
-    await loadMaterials();
+    try {
+      await deleteMaterial(materialId);
+      await loadMaterials();
+      toast({ title: "Materi dihapus" });
+    } catch (error) {
+      toast({
+        title: "Materi belum terhapus",
+        description: error instanceof Error ? error.message : undefined,
+        variant: "destructive",
+      });
+    }
   };
 
   const handleSaveMaterial = async (payload: {
@@ -580,7 +589,12 @@ function MaterialCard({ material, onView, onEdit, onDelete, showActions }: Mater
           about={material.title}
           actions={[
             onEdit && { label: "Ubah", onSelect: onEdit },
-            onDelete && { label: "Hapus", onSelect: onDelete, danger: true },
+            onDelete && {
+              label: "Hapus",
+              onSelect: onDelete,
+              danger: true,
+              warning: "Berkas lampirannya ikut terhapus.",
+            },
           ]}
         />
       )}

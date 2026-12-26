@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api-client";
 import {
   assignmentListSchema,
+  assignmentQuestionListSchema,
   assignmentSchema,
   assignmentSubmissionListSchema,
 } from "@/lib/schemas";
@@ -44,6 +45,11 @@ export const deleteAssignment = (id: string) =>
 
 export const setAssignmentClasses = (id: string, classIds: string[]) =>
   apiPut<AssignmentPayload>(`/api/assignments/${id}/classes`, { classIds });
+
+export const listAssignmentQuestions = async (id: string) =>
+  assignmentQuestionListSchema.parse(
+    await apiGet(`/api/assignments/${id}/questions`)
+  );
 
 export const setAssignmentQuestions = (
   id: string,

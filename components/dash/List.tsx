@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import {
   DropdownMenu,
@@ -8,6 +8,16 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { cn } from "@/lib/utils";
 
 /** One white card with a line between its rows. */
@@ -57,8 +67,54 @@ export function Row({
 export type RowAction = {
   label: string;
   onSelect: () => void;
+  /** Cannot be undone, so it asks first. */
   danger?: boolean;
+  /** What is lost, when that is more than the row itself. */
+  warning?: string;
 };
+
+/** Asks before something is removed for good. */
+export function ConfirmRemove({
+  what,
+  label = "Hapus",
+  warning,
+  onConfirm,
+  onClose,
+}: {
+  /** Null while nothing is being asked. */
+  what: string | null;
+  label?: string;
+  warning?: string;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <AlertDialog
+      open={what !== null}
+      onOpenChange={(open) => !open && onClose()}
+    >
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>
+            {label} {what}?
+          </AlertDialogTitle>
+          <AlertDialogDescription>
+            {warning ? `${warning} ` : ""}Ini tidak bisa dikembalikan.
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction
+            onClick={onConfirm}
+            className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+          >
+            {label}
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
 
 /** The row's own menu. Always visible, so it also works on a phone. */
 export function RowMenu({
@@ -71,33 +127,45 @@ export function RowMenu({
   const shown = actions.filter((action): action is RowAction =>
     Boolean(action),
   );
+  const [asking, setAsking] = useState<RowAction | null>(null);
   if (shown.length === 0) return null;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          className="row-menu"
-          aria-label={`Pilihan untuk ${about}`}
-        >
-          <MoreHorizontal aria-hidden />
-        </button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end">
-        {shown.map((action) => (
-          <DropdownMenuItem
-            key={action.label}
-            onSelect={action.onSelect}
-            className={
-              action.danger
-                ? "text-destructive focus:text-destructive"
-                : undefined
-            }
+    <>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button
+            type="button"
+            className="row-menu"
+            aria-label={`Pilihan untuk ${about}`}
           >
-            {action.label}
-          </DropdownMenuItem>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+            <MoreHorizontal aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end">
+          {shown.map((action) => (
+            <DropdownMenuItem
+              key={action.label}
+              onSelect={() =>
+                action.danger ? setAsking(action) : action.onSelect()
+              }
+              className={
+                action.danger
+                  ? "text-destructive focus:text-destructive"
+                  : undefined
+              }
+            >
+              {action.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <ConfirmRemove
+        what={asking && about}
+        label={asking?.label}
+        warning={asking?.warning}
+        onConfirm={() => asking?.onSelect()}
+        onClose={() => setAsking(null)}
+      />
+    </>
   );
 }

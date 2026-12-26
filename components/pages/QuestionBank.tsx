@@ -13,16 +13,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import { Search, Plus, Package, Library } from "lucide-react";
 import {
   ASSIGNMENT_TYPES,
@@ -71,17 +61,12 @@ export default function QuestionBank() {
   // Dialogs
   const [questionFormOpen, setQuestionFormOpen] = useState(false);
   const [packageFormOpen, setPackageFormOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Selected items
   const [selectedQuestion, setSelectedQuestion] =
     useState<QuestionSummary | null>(null);
   const [selectedPackage, setSelectedPackage] =
     useState<QuestionPackageSummary | null>(null);
-  const [itemToDelete, setItemToDelete] = useState<{
-    type: "question" | "package";
-    id: string;
-  } | null>(null);
 
   const loadData = async () => {
     try {
@@ -207,22 +192,16 @@ export default function QuestionBank() {
     }
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!itemToDelete) return;
+  const handleDelete = async (type: "question" | "package", id: string) => {
     try {
-      if (itemToDelete.type === "question") {
-        await deleteQuestion(itemToDelete.id);
-        toast.success("Soal berhasil dihapus");
-      } else {
-        await deleteQuestionPackage(itemToDelete.id);
-        toast.success("Paket soal berhasil dihapus");
-      }
+      if (type === "question") await deleteQuestion(id);
+      else await deleteQuestionPackage(id);
+      toast.success(type === "question" ? "Soal dihapus" : "Paket soal dihapus");
       await loadData();
-    } catch {
-      toast.error("Gagal menghapus data");
-    } finally {
-      setItemToDelete(null);
-      setDeleteDialogOpen(false);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Belum bisa dihapus",
+      );
     }
   };
 
@@ -385,10 +364,7 @@ export default function QuestionBank() {
                     setQuestionFormOpen(true);
                   }}
                   onDuplicate={handleDuplicateQuestion}
-                  onDelete={(q) => {
-                    setItemToDelete({ type: "question", id: q.id });
-                    setDeleteDialogOpen(true);
-                  }}
+                  onDelete={(q) => void handleDelete("question", q.id)}
                 />
               ))}
             </List>
@@ -491,13 +467,8 @@ export default function QuestionBank() {
                         {
                           label: "Hapus",
                           danger: true,
-                          onSelect: () => {
-                            setItemToDelete({
-                              type: "package",
-                              id: pkg.id,
-                            });
-                            setDeleteDialogOpen(true);
-                          },
+                          warning: "Soal-soalnya tetap ada di Bank Soal.",
+                          onSelect: () => void handleDelete("package", pkg.id),
                         },
                       ]}
                     />
@@ -547,28 +518,6 @@ export default function QuestionBank() {
         availableQuestions={questions}
         subjects={subjects}
       />
-
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Konfirmasi Hapus</AlertDialogTitle>
-            <AlertDialogDescription>
-              Yakin ingin menghapus{" "}
-              {itemToDelete?.type === "question" ? "soal" : "paket soal"} ini?
-              Tindakan ini tidak dapat dibatalkan.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteConfirm}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Hapus
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

@@ -366,6 +366,8 @@ export const forumThreadSchema = z.object({
   isPinned: z.boolean().default(false),
   replyCount: zeroNumber,
   upvotes: zeroNumber,
+  upvoted: z.boolean().default(false),
+  className: emptyString,
   createdAt: dateSchema,
   updatedAt: dateSchema,
 });
@@ -381,6 +383,7 @@ export const forumReplySchema = z.object({
   authorRole: z.string(),
   isAcceptedAnswer: z.boolean().default(false),
   upvotes: zeroNumber,
+  upvoted: z.boolean().default(false),
   createdAt: dateSchema,
 });
 export const forumReplyListSchema = z.array(forumReplySchema);
@@ -590,37 +593,48 @@ export const reportCardSubjectSnapshotSchema = z.object({
   weights: componentWeightSchema,
 });
 
-export const reportCardStudentSnapshotSchema = z.object({
+export const reportCardStudentSchema = z.object({
   studentId: z.string(),
   studentName: z.string(),
   overallAverage: z.number(),
   subjects: z.array(reportCardSubjectSnapshotSchema),
+  /** Hari tidak masuk. Rapor yang terbit sebelum ini ada tidak punya isinya. */
+  attendance: z
+    .object({ sick: z.number(), permit: z.number(), absent: z.number() })
+    .optional(),
 });
+export const reportCardStudentListSchema = z.array(reportCardStudentSchema);
+export type ReportCardStudent = z.infer<typeof reportCardStudentSchema>;
 
-export const reportCardSnapshotSchema = z.object({
-  id: z.string(),
+export const reportCardClassSchema = z.object({
   classId: z.string(),
-  academicYearId: z.string(),
-  semester: z.string(),
-  publishedById: z.string(),
-  publishedAt: dateSchema,
-  studentCount: z.number(),
-  snapshot: z
-    .object({
-      generatedAt: z.string(),
-      classId: z.string(),
-      academicYearId: z.string(),
-      semester: z.string(),
-      students: z.array(reportCardStudentSnapshotSchema),
-    })
-    .passthrough(),
+  className: z.string(),
+  homeroomTeacher: z.string().nullable(),
+  publishedAt: dateSchema.nullable(),
 });
-export const reportCardSnapshotListSchema = z.array(
-  reportCardSnapshotSchema
-);
-export type ReportCardSnapshotSummary = z.infer<
-  typeof reportCardSnapshotSchema
->;
+export type ReportCardClass = z.infer<typeof reportCardClassSchema>;
+
+export const reportCardDetailSchema = reportCardClassSchema.extend({
+  schoolName: z.string(),
+  semester: z.string(),
+  /** Nilai sudah berubah sejak rapornya terbit. */
+  isOutdated: z.boolean(),
+  /** Jawaban yang belum dinilai di kelas ini. */
+  ungraded: z.number(),
+  cards: reportCardStudentListSchema,
+});
+export type ReportCardDetail = z.infer<typeof reportCardDetailSchema>;
+
+export const ownReportCardSchema = z.object({
+  id: z.string(),
+  className: z.string(),
+  schoolName: z.string(),
+  semester: z.string(),
+  homeroomTeacher: z.string().nullable(),
+  publishedAt: dateSchema,
+  card: reportCardStudentSchema,
+});
+export type OwnReportCard = z.infer<typeof ownReportCardSchema>;
 
 export const materialAttachmentSchema = z.object({
   id: z.string(),
@@ -715,6 +729,20 @@ export const assignmentSchema = z.object({
 });
 export const assignmentListSchema = z.array(assignmentSchema);
 export type AssignmentSummary = z.infer<typeof assignmentSchema>;
+
+export const assignmentQuestionSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  text: z.string(),
+  options: stringArray,
+  points: z.number(),
+  multiple: z.boolean(),
+  /** Hanya ada untuk guru dan admin. */
+  correctAnswers: numberArray,
+  rubric: z.string().nullish(),
+});
+export const assignmentQuestionListSchema = z.array(assignmentQuestionSchema);
+export type AssignmentQuestionSummary = z.infer<typeof assignmentQuestionSchema>;
 
 export const assignmentSubmissionSchema = z.object({
   id: z.string(),

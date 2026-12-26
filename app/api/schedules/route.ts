@@ -14,12 +14,8 @@ import {
   getStudentClassId,
   listLinkedClassIdsForParent,
 } from "@/lib/authz";
-import {
-  findClassOverlapSchedule,
-  findRoomOverlapSchedule,
-  findTeacherOverlapSchedule,
-  validateScheduleTimeRange,
-} from "@/lib/schedule-time";
+import { rejectScheduleClash } from "@/lib/schedule-clash";
+import { validateScheduleTimeRange } from "@/lib/schedule-time";
 import { ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
@@ -139,7 +135,7 @@ export async function POST(request: NextRequest) {
   const [classRow, subject] = await Promise.all([
     prisma.class.findFirst({
       where: { id: body.classId, schoolId },
-      select: { id: true },
+      select: { id: true, academicYearId: true },
     }),
     prisma.subject.findFirst({
       where: { id: body.subjectId, schoolId },
@@ -159,93 +155,15 @@ export async function POST(request: NextRequest) {
   });
   if (referenceError) return referenceError;
 
-  const classSchedules = await prisma.classSchedule.findMany({
-    where: {
-      classId: body.classId,
-      dayOfWeek: body.dayOfWeek,
-      class: { schoolId },
-    },
-    select: {
-      id: true,
-      classId: true,
-      dayOfWeek: true,
-      startTime: true,
-      endTime: true,
-    },
-  });
-  const classConflict = findClassOverlapSchedule(classSchedules, {
+  const clash = await rejectScheduleClash(schoolId, classRow.academicYearId, {
     classId: body.classId,
+    teacherId: resolvedTeacherId,
+    room: resolvedRoom,
     dayOfWeek: body.dayOfWeek,
     startTime: body.startTime,
     endTime: body.endTime,
   });
-  if (classConflict) {
-    return jsonError(
-      "CONFLICT",
-      "Jadwal bentrok dengan jadwal kelas lain pada rentang waktu yang sama",
-      409
-    );
-  }
-
-  if (resolvedTeacherId) {
-    const teacherSchedules = await prisma.classSchedule.findMany({
-      where: {
-        teacherId: resolvedTeacherId,
-        dayOfWeek: body.dayOfWeek,
-        class: { schoolId },
-      },
-      select: {
-        id: true,
-        teacherId: true,
-        dayOfWeek: true,
-        startTime: true,
-        endTime: true,
-      },
-    });
-    const teacherConflict = findTeacherOverlapSchedule(teacherSchedules, {
-      teacherId: resolvedTeacherId,
-      dayOfWeek: body.dayOfWeek,
-      startTime: body.startTime,
-      endTime: body.endTime,
-    });
-    if (teacherConflict) {
-      return jsonError(
-        "CONFLICT",
-        "Jadwal bentrok dengan jadwal guru pada rentang waktu yang sama",
-        409
-      );
-    }
-  }
-
-  if (resolvedRoom) {
-    const roomSchedules = await prisma.classSchedule.findMany({
-      where: {
-        dayOfWeek: body.dayOfWeek,
-        room: { not: null },
-        class: { schoolId },
-      },
-      select: {
-        id: true,
-        room: true,
-        dayOfWeek: true,
-        startTime: true,
-        endTime: true,
-      },
-    });
-    const roomConflict = findRoomOverlapSchedule(roomSchedules, {
-      room: resolvedRoom,
-      dayOfWeek: body.dayOfWeek,
-      startTime: body.startTime,
-      endTime: body.endTime,
-    });
-    if (roomConflict) {
-      return jsonError(
-        "CONFLICT",
-        "Jadwal bentrok dengan penggunaan ruang pada rentang waktu yang sama",
-        409
-      );
-    }
-  }
+  if (clash) return clash;
 
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSubjectClass(

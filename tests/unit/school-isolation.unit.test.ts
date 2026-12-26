@@ -524,7 +524,7 @@ const ENDPOINTS: Endpoint[] = [
     method: "PATCH",
     path: "/api/forum/threads/[id]",
     handler: thread.PATCH,
-    roles: MEMBERS,
+    roles: [ROLES.STUDENT],
     params: byId("thread"),
     body: { title: "Baru" },
   },
@@ -539,14 +539,12 @@ const ENDPOINTS: Endpoint[] = [
     method: "POST",
     path: "/api/forum/threads/[id]/pin",
     handler: threadPin.POST,
-    roles: MEMBERS,
     params: byId("thread"),
   },
   {
     method: "POST",
     path: "/api/forum/threads/[id]/lock",
     handler: threadLock.POST,
-    roles: MEMBERS,
     params: byId("thread"),
   },
   {
@@ -575,7 +573,7 @@ const ENDPOINTS: Endpoint[] = [
     method: "PATCH",
     path: "/api/forum/replies/[id]",
     handler: reply.PATCH,
-    roles: MEMBERS,
+    roles: [ROLES.STUDENT],
     params: byId("reply"),
     body: { content: "Diubah" },
   },
@@ -713,6 +711,8 @@ describe("satu data milik sekolah lain", () => {
 
     for (const role of roles) {
       it(`${method} ${path} sebagai ${role}: data sendiri tetap bisa`, async () => {
+        // soal tidak bisa diganti lagi begitu ada yang menjawab
+        if (handler === assignmentQuestions.PUT) db.rows("AssignmentSubmission").length = 0;
         const result = await send(role, "a");
         expect(result.status, result.text).toBeGreaterThanOrEqual(200);
         expect(result.status, result.text).toBeLessThan(300);
@@ -795,6 +795,7 @@ describe("data lama yang sudah telanjur tercampur", () => {
 
   it("paket soal sendiri tidak membawa soal sekolah lain", async () => {
     db.insert("QuestionPackageItem", { packageId: "a-package", questionId: "b-question" });
+    db.rows("AssignmentSubmission").length = 0;
     const list = await call(packages.GET, TEACHER, "GET", "/api/question-packages");
     const detail = await call(questionPackage.GET, TEACHER, "GET", "/api/question-packages/x", {
       params: { id: "a-package" },

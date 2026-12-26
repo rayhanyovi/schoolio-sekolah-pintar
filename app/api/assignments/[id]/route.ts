@@ -14,6 +14,7 @@ import { ROLES } from "@/lib/constants";
 import { mockAssignments } from "@/lib/mockData";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { GradingPolicy } from "@prisma/client";
+import { removeAssignment } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -337,7 +338,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       gradingPolicy:
         body.gradingPolicy !== undefined ? nextGradingPolicy : undefined,
       gradeComponent:
-        body.gradeComponent !== undefined ? nextGradeComponent : undefined,
+        body.gradeComponent !== undefined
+          ? nextGradeComponent
+          : body.kind && body.kind !== existing.kind
+            ? inferGradeComponentFromKind(body.kind)
+            : undefined,
       kind: body.kind ?? undefined,
       deliveryType: body.deliveryType ?? body.type ?? undefined,
       status: body.status,
@@ -378,6 +383,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus tugas ini", 403);
   }
 
-  await prisma.assignment.delete({ where: { id } });
+  const refused = await removeAssignment(id, schoolId);
+  if (refused) return refused;
   return jsonOk({ id });
 }

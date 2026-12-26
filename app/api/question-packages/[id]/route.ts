@@ -12,6 +12,7 @@ import {
 import { ROLES } from "@/lib/constants";
 import { mockPackages } from "@/lib/questionTypes";
 import { rejectForeignReferences, resolveSchoolSubjectId } from "@/lib/school-scope";
+import { removeQuestionPackage } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -124,6 +125,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Package not found", 404);
 
-  await prisma.questionPackage.delete({ where: { id: routeParams.id } });
+  const refused = await removeQuestionPackage(routeParams.id);
+  if (refused) return refused;
   return jsonOk({ id: routeParams.id });
 }

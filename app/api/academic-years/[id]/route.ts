@@ -11,6 +11,8 @@ import {
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockAcademicYears } from "@/lib/mockData";
+import { rejectAcademicYear } from "@/lib/academic-year";
+import { removeAcademicYear } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -57,9 +59,16 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const body = parsedRequestBody;
   const existing = await prisma.academicYear.findFirst({
     where: { id, schoolId },
-    select: { id: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Academic year not found", 404);
+  const next = {
+    year: typeof body.year === "string" ? body.year.trim() : existing.year,
+    semester: body.semester ?? existing.semester,
+    startDate: body.startDate ? new Date(body.startDate) : existing.startDate,
+    endDate: body.endDate ? new Date(body.endDate) : existing.endDate,
+  };
+  const refused = await rejectAcademicYear(schoolId, next, id);
+  if (refused) return refused;
   const row = await prisma.$transaction(async (tx) => {
     if (body.isActive === true) {
       await tx.academicYear.updateMany({
@@ -70,11 +79,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return tx.academicYear.update({
       where: { id },
       data: {
-        year: body.year,
-        semester: body.semester,
-        startDate: body.startDate ? new Date(body.startDate) : undefined,
-        endDate: body.endDate ? new Date(body.endDate) : undefined,
-        isActive: body.isActive,
+        ...next,
+        isActive: typeof body.isActive === "boolean" ? body.isActive : undefined,
       },
     });
   });
@@ -93,9 +99,10 @@ export async function DELETE(request: NextRequest, { params }: Params) {
 
   const existing = await prisma.academicYear.findFirst({
     where: { id, schoolId },
-    select: { id: true },
+    select: { isActive: true },
   });
   if (!existing) return jsonError("NOT_FOUND", "Academic year not found", 404);
-  await prisma.academicYear.delete({ where: { id } });
+  const refused = await removeAcademicYear(id, existing.isActive);
+  if (refused) return refused;
   return jsonOk({ id });
 }

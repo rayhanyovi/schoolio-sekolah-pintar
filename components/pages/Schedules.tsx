@@ -12,6 +12,7 @@ import {
   startOfWeek,
 } from "date-fns";
 import { id } from "date-fns/locale";
+import { RowMenu } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -38,14 +39,12 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { getErrorMessage } from "@/lib/utils";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DAYS_OF_WEEK, DayOfWeek, ROLES } from "@/lib/constants";
 import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  AlertCircle,
   Plus,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
@@ -58,7 +57,12 @@ import {
   listTeacherAttendance,
   updateAttendanceSession,
 } from "@/lib/handlers/attendance";
-import { createSchedule, listSchedules } from "@/lib/handlers/schedules";
+import {
+  createSchedule,
+  deleteSchedule,
+  listSchedules,
+  updateSchedule,
+} from "@/lib/handlers/schedules";
 import { getScheduleTemplates } from "@/lib/handlers/settings";
 import { listSubjects } from "@/lib/handlers/subjects";
 import {
@@ -193,6 +197,8 @@ export default function Schedules() {
   >([]);
   const [selectedClassId, setSelectedClassId] = useState("all");
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  /** The lesson being changed; null while adding a new one. */
+  const [editing, setEditing] = useState<ScheduleSummary | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isLookupLoading, setIsLookupLoading] = useState(false);
   const [todaySessions, setTodaySessions] = useState<
@@ -348,12 +354,29 @@ export default function Schedules() {
 
   useEffect(() => {
     if (!isCreateOpen) return;
+    if (editing) {
+      const lessons = scheduleTemplates.filter((slot) => !slot.isBreak);
+      const start = lessons.find((slot) => slot.startTime === editing.startTime);
+      const end = lessons.find((slot) => slot.endTime === editing.endTime);
+      setFormData({
+        classId: editing.classId,
+        subjectId: editing.subjectId,
+        teacherId: editing.teacherId ?? "none",
+        dayOfWeek: editing.dayOfWeek as DayOfWeek,
+        startTemplateId: start?.id ?? "",
+        endTemplateId: end && end.id !== start?.id ? end.id : "",
+        startTime: editing.startTime,
+        endTime: editing.endTime,
+        room: editing.room,
+      });
+      return;
+    }
     setFormData(
       createEmptyScheduleForm(
         selectedClassId !== "all" ? selectedClassId : undefined,
       ),
     );
-  }, [isCreateOpen, selectedClassId]);
+  }, [isCreateOpen, editing, scheduleTemplates, selectedClassId]);
 
   useEffect(() => {
     if (!isCreateOpen || !formData.classId) {
@@ -392,6 +415,7 @@ export default function Schedules() {
     }
     return validationSchedules.filter(
       (schedule) =>
+        schedule.id !== editing?.id &&
         schedule.classId === formData.classId &&
         schedule.dayOfWeek === formData.dayOfWeek &&
         hasTimeOverlap(
@@ -407,6 +431,7 @@ export default function Schedules() {
     formData.startTime,
     formData.endTime,
     validationSchedules,
+    editing,
   ]);
 
   const sessionsNeedingSubstitute = useMemo(() => {
@@ -490,7 +515,7 @@ export default function Schedules() {
       });
       return;
     }
-    if (!formData.startTemplateId || !formData.startTime || !formData.endTime) {
+    if (!formData.startTime || !formData.endTime) {
       toast({
         title: "Lengkapi jam pelajaran",
         description: "Pilih jam pelajaran dari pengaturan terlebih dahulu.",
@@ -527,22 +552,40 @@ export default function Schedules() {
 
     try {
       setIsSaving(true);
-      await createSchedule(payload);
-      toast({
-        title: "Berhasil",
-        description: "Jadwal pelajaran berhasil ditambahkan.",
-      });
+      if (editing) await updateSchedule(editing.id, payload);
+      else await createSchedule(payload);
+      toast({ title: editing ? "Jadwal diperbarui" : "Jadwal ditambahkan" });
       setIsCreateOpen(false);
       await loadSchedules();
     } catch (error) {
       toast({
-        title: "Gagal menambahkan jadwal",
+        title: "Jadwal belum tersimpan",
         description:
           error instanceof Error ? error.message : "Terjadi kesalahan",
         variant: "destructive",
       });
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  const openLessonForm = (lesson: ScheduleSummary | null) => {
+    setEditing(lesson);
+    setIsSheetOpen(false);
+    setIsCreateOpen(true);
+  };
+
+  const handleDeleteLesson = async (lesson: ScheduleSummary) => {
+    try {
+      await deleteSchedule(lesson.id);
+      toast({ title: "Jadwal dihapus" });
+      await loadSchedules();
+    } catch (error) {
+      toast({
+        title: "Jadwal belum terhapus",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
     }
   };
 
@@ -605,7 +648,7 @@ export default function Schedules() {
                 <SelectValue placeholder="Filter kelas…" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Semua Kelas</SelectItem>
+                <SelectItem value="all">Semua kelas</SelectItem>
                 {classes.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
                     {item.name}
@@ -619,7 +662,7 @@ export default function Schedules() {
               </SelectContent>
             </Select>
             <Button
-              onClick={() => setIsCreateOpen(true)}
+              onClick={() => openLessonForm(null)}
               disabled={
                 isLookupLoading ||
                 classes.length === 0 ||
@@ -628,7 +671,7 @@ export default function Schedules() {
               }
             >
               <Plus className="h-4 w-4 mr-2" />
-              Tambah Jadwal Pelajaran
+              Tambah jadwal
             </Button>
           </>
         )}
@@ -650,10 +693,10 @@ export default function Schedules() {
                 >
                   <div className="flex-1">
                     <div className="font-medium">
-                      {session.className} • {session.subjectName}
+                      {session.className}, {session.subjectName}
                     </div>
                     <div className="text-xs text-muted-foreground">
-                      Guru asli: {session.teacherName || "-"} •{" "}
+                      Seharusnya {session.teacherName || "belum ada guru"},{" "}
                       {session.startTime && session.endTime
                         ? `${session.startTime} - ${session.endTime}`
                         : "Waktu belum diisi"}
@@ -737,9 +780,13 @@ export default function Schedules() {
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Tambah Jadwal Pelajaran</DialogTitle>
+            <DialogTitle>
+              {editing ? "Ubah jadwal" : "Tambah jadwal"}
+            </DialogTitle>
             <DialogDescription>
-              Isi informasi jadwal pelajaran untuk kelas tertentu.
+              {editing
+                ? "Berlaku untuk pelajaran berikutnya. Absensi yang sudah tercatat tidak berubah."
+                : "Pelajaran ini berulang setiap pekan."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateSchedule} className="space-y-4">
@@ -770,7 +817,7 @@ export default function Schedules() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="schedule-subject">Mata Pelajaran</Label>
+                <Label htmlFor="schedule-subject">Mata pelajaran</Label>
                 <Select
                   value={formData.subjectId}
                   onValueChange={(value) =>
@@ -803,7 +850,7 @@ export default function Schedules() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="schedule-teacher">Guru (Opsional)</Label>
+                <Label htmlFor="schedule-teacher">Guru (boleh kosong)</Label>
                 <Select
                   value={formData.teacherId}
                   onValueChange={(value) =>
@@ -854,7 +901,7 @@ export default function Schedules() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="schedule-template">Jam Mulai</Label>
+              <Label htmlFor="schedule-template">Jam pelajaran</Label>
               <Select
                 value={formData.startTemplateId}
                 onValueChange={(value) => {
@@ -911,16 +958,11 @@ export default function Schedules() {
                   )}
                 </SelectContent>
               </Select>
-              {formData.startTime && formData.endTime && (
-                <p className="text-xs text-muted-foreground">
-                  Jam: {formData.startTime} - {formData.endTime}
-                </p>
-              )}
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="schedule-template-secondary">
-                Jam Selesai (Opsional)
+                Sampai jam (boleh kosong)
               </Label>
               <Select
                 value={formData.endTemplateId}
@@ -976,7 +1018,7 @@ export default function Schedules() {
                   <SelectValue placeholder="Pilih jam selesai (opsional)…" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Tidak ada</SelectItem>
+                  <SelectItem value="none">Satu jam pelajaran saja</SelectItem>
                   {lessonTemplates.map((slot) => (
                     <SelectItem key={slot.id} value={slot.id}>
                       <div className="flex items-center justify-between gap-2">
@@ -996,17 +1038,10 @@ export default function Schedules() {
                   )}
                 </SelectContent>
               </Select>
-              {formData.startTime &&
-                formData.endTime &&
-                formData.endTemplateId && (
-                  <p className="text-xs text-muted-foreground">
-                    Rentang jam: {formData.startTime} - {formData.endTime}
-                  </p>
-                )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="schedule-room">Ruangan (Opsional)</Label>
+              <Label htmlFor="schedule-room">Ruangan (boleh kosong)</Label>
               <Input
                 id="schedule-room"
                 name="room"
@@ -1023,36 +1058,10 @@ export default function Schedules() {
             </div>
 
             {hasConflict && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Jadwal Bentrok</AlertTitle>
-                <AlertDescription>
-                  <p>
-                    Pilihan jam ini sudah dipakai di kelas yang sama. Ganti jam
-                    pelajaran atau hari terlebih dahulu.
-                  </p>
-                  <div className="mt-2 space-y-1 text-xs">
-                    {conflicts.slice(0, 3).map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <span className="truncate min-w-0">
-                          {item.subjectCode || item.subjectName}
-                        </span>
-                        <span className="shrink-0">
-                          {item.startTime} - {item.endTime}
-                        </span>
-                      </div>
-                    ))}
-                    {conflicts.length > 3 && (
-                      <div className="text-xs opacity-80">
-                        +{conflicts.length - 3} jadwal lain bentrok
-                      </div>
-                    )}
-                  </div>
-                </AlertDescription>
-              </Alert>
+              <p role="alert" className="text-destructive">
+                Kelas ini sudah ada pelajaran {conflicts[0].subjectName},{" "}
+                {conflicts[0].startTime} sampai {conflicts[0].endTime}.
+              </p>
             )}
 
             <div className="flex justify-end gap-2 pt-2">
@@ -1064,7 +1073,7 @@ export default function Schedules() {
                 Batal
               </Button>
               <Button type="submit" disabled={isSaving || hasConflict}>
-                {isSaving ? "Menyimpan..." : "Simpan Jadwal"}
+                Simpan
               </Button>
             </div>
           </form>
@@ -1092,7 +1101,29 @@ export default function Schedules() {
           <ScrollArea className="h-[calc(100vh-120px)] pr-4">
             {selectedSchedules.map((lesson) => (
               <article key={lesson.id} className="border-b py-4 last:border-0">
-                <h3 className="text-lg font-semibold">{lesson.subjectName}</h3>
+                <div className="flex items-start justify-between gap-3">
+                  <h3 className="text-lg font-semibold">
+                    {lesson.subjectName}
+                  </h3>
+                  {isAdmin && (
+                    <RowMenu
+                      about={`${lesson.subjectName} ${lesson.className}`}
+                      actions={[
+                        {
+                          label: "Ubah",
+                          onSelect: () => openLessonForm(lesson),
+                        },
+                        {
+                          label: "Hapus",
+                          danger: true,
+                          warning:
+                            "Pelajaran ini hilang dari semua pekan. Absensi yang sudah tercatat tetap ada.",
+                          onSelect: () => handleDeleteLesson(lesson),
+                        },
+                      ]}
+                    />
+                  )}
+                </div>
                 <p className="text-muted-foreground">
                   {[
                     `${lesson.startTime.replace(":", ".")} sampai ${lesson.endTime.replace(":", ".")}`,

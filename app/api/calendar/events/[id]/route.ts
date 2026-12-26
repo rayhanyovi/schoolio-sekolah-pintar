@@ -19,6 +19,7 @@ import {
   calendarEventInSchoolWhere,
   rejectForeignReferences,
 } from "@/lib/school-scope";
+import { removeCalendarEvent } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -156,6 +157,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus event ini", 403);
   }
 
-  await prisma.calendarEvent.delete({ where: { id: routeParams.id } });
+  const refused = await removeCalendarEvent(routeParams.id);
+  if (refused) return refused;
   return jsonOk({ id: routeParams.id });
 }

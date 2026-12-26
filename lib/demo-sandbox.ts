@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { Prisma, Role } from "@prisma/client";
 import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
 import { DEMO_PUBLIC_ROLES } from "@/lib/demo-catalog";
+import { moveAnswers } from "@/lib/question-answers";
 import {
   getDemoSandboxExpiry,
   getDemoTemplateSchoolCode,
@@ -85,6 +86,18 @@ const cloneJson = (value: Prisma.JsonValue | null | undefined) =>
   value === null || value === undefined
     ? undefined
     : (value as Prisma.InputJsonValue);
+
+/** Isi rapor menyimpan id siswa dan mata pelajaran, jadi ikut dipetakan. */
+const remapReportCards = (
+  value: Prisma.JsonValue,
+  users: Map<string, string>,
+  subjects: Map<string, string>,
+) =>
+  JSON.parse(JSON.stringify(value), (key, item) => {
+    if (key === "studentId") return users.get(item) ?? item;
+    if (key === "subjectId") return subjects.get(item) ?? item;
+    return item;
+  }) as Prisma.InputJsonValue;
 
 const cloneRequiredJson = (value: Prisma.JsonValue) =>
   value as Prisma.InputJsonValue;
@@ -189,7 +202,7 @@ const cloneTemplateSchoolGraph = async (
   const sandboxSchool = await tx.schoolProfile.create({
     data: {
       schoolCode: buildSandboxSchoolCode(templateSchool.schoolCode, instanceId),
-      name: `${templateSchool.name} Demo ${shortInstanceId(instanceId).toUpperCase()}`,
+      name: templateSchool.name,
       address: templateSchool.address,
       phone: templateSchool.phone,
       email: buildSandboxIdentifier(templateSchool.email, instanceId),
@@ -516,7 +529,9 @@ const cloneTemplateSchoolGraph = async (
                 id: newId(),
                 assignmentId,
                 studentId,
-                response: cloneJson(row.response),
+                response: cloneJson(
+                  moveAnswers(row.response, questionMap) as Prisma.JsonValue,
+                ),
               },
             ]
           : [];
@@ -757,7 +772,7 @@ const cloneTemplateSchoolGraph = async (
         "REPORT_YEAR",
       ),
       publishedById: userId(row.publishedById),
-      snapshot: cloneRequiredJson(row.snapshot),
+      snapshot: remapReportCards(row.snapshot, userMap, subjectMap),
     })),
   });
 

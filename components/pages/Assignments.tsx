@@ -9,7 +9,6 @@ import { List, Row, RowMenu } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -21,15 +20,14 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Label } from "@/components/ui/label";
-import { SelectQuestionSourceDialog } from "@/components/questions/SelectQuestionSourceDialog";
-import { SelectPackageDialog } from "@/components/questions/SelectPackageDialog";
-import { SelectQuestionsDialog } from "@/components/questions/SelectQuestionsDialog";
+import {
+  AssignmentForm,
+  type AssignmentDraft,
+} from "@/components/assignments/AssignmentForm";
 import { FileText, Plus, Search, User, Library } from "lucide-react";
 import { format, isPast, differenceInCalendarDays } from "date-fns";
 import { id } from "date-fns/locale";
@@ -37,6 +35,7 @@ import { toast } from "sonner";
 import {
   createAssignment,
   deleteAssignment,
+  listAssignmentQuestions,
   listAssignments,
   setAssignmentQuestions,
   updateAssignment,
@@ -47,7 +46,7 @@ import { listClasses } from "@/lib/handlers/classes";
 import { listGrades } from "@/lib/handlers/grades";
 import { listQuestions, listQuestionPackages } from "@/lib/handlers/questions";
 import { listSubjects } from "@/lib/handlers/subjects";
-import { listParentChildren, listStudents, listTeachers } from "@/lib/handlers/users";
+import { listParentChildren, listStudents } from "@/lib/handlers/users";
 import {
   AssignmentSummary,
   ClassSummary,
@@ -58,13 +57,6 @@ import {
   SubjectSummary,
   UserSummary,
 } from "@/lib/schemas";
-
-const ASSIGNMENT_KIND_LABELS: Record<string, string> = {
-  HOMEWORK: "PR",
-  PROJECT: "Proyek",
-  QUIZ: "Kuis",
-  EXAM: "Ujian",
-};
 
 const getDeliveryType = (assignment: AssignmentSummary): AssignmentType => {
   const candidate = assignment.deliveryType ?? assignment.type ?? "FILE";
@@ -101,6 +93,7 @@ export default function Assignments() {
 }
 
 function TeacherAssignmentsView() {
+  const { role } = useRoleContext();
   const router = useRouter();
   const [assignments, setAssignments] = useState<AssignmentSummary[]>([]);
   const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
@@ -110,12 +103,11 @@ function TeacherAssignmentsView() {
   const [packages, setPackages] = useState<QuestionPackageSummary[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
-  const [packageDialogOpen, setPackageDialogOpen] = useState(false);
-  const [questionsDialogOpen, setQuestionsDialogOpen] = useState(false);
-  const [isDialogOpen, setIsDialogOpen] = useState(false);
-  const [selectedQuestionIds, setSelectedQuestionIds] = useState<string[]>([]);
-  const [selectedPackageId, setSelectedPackageId] = useState<string | null>(null);
+  /** The open form; its assignment is null for a new one. */
+  const [form, setForm] = useState<{
+    assignment: AssignmentSummary | null;
+    questionIds: string[];
+  } | null>(null);
   const [submissionCounts, setSubmissionCounts] = useState<Record<string, number>>({});
   const [gradedCounts, setGradedCounts] = useState<Record<string, number>>({});
   const [isLoading, setIsLoading] = useState(true);
@@ -175,7 +167,17 @@ function TeacherAssignmentsView() {
     [classes]
   );
 
-  const selectedSchedule = schedules.find((s) => s.id === selectedScheduleId);
+  // one entry per class and subject, however many lessons a week they have
+  const lessons = [
+    ...new Map(
+      schedules.map((item) => [`${item.classId} ${item.subjectId}`, item]),
+    ).values(),
+  ].sort((a, b) =>
+    `${a.className} ${a.subjectName}`.localeCompare(
+      `${b.className} ${b.subjectName}`,
+    ),
+  );
+  const selectedSchedule = lessons.find((s) => s.id === selectedScheduleId);
 
   const isOpen = (assignment: AssignmentSummary) => !isPast(assignment.dueDate);
   const waitingFor = ({ id: key }: AssignmentSummary) =>
@@ -215,59 +217,48 @@ function TeacherAssignmentsView() {
     0
   );
 
-  const handleSourceSelect = (source: "package" | "bank" | "new") => {
-    if (source === "package") {
-      setPackageDialogOpen(true);
-    } else if (source === "bank") {
-      setQuestionsDialogOpen(true);
-    } else {
-      router.push("/dashboard/question-bank");
+  const openForm = async (assignment: AssignmentSummary | null) => {
+    try {
+      const attached = assignment
+        ? await listAssignmentQuestions(assignment.id)
+        : [];
+      setForm({ assignment, questionIds: attached.map((item) => item.id) });
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Tugas belum bisa dibuka",
+      );
     }
   };
 
-  const handleSaveAssignment = async (payload: {
-    id?: string;
-    title: string;
-    description: string;
-    classIds: string[];
-    subjectId: string;
-    teacherId: string;
-    dueDate: string;
-    deliveryType: AssignmentType;
-    kind: string;
-  }) => {
-    const assignmentPayload = {
-      title: payload.title,
-      description: payload.description,
-      subjectId: payload.subjectId,
-      teacherId: payload.teacherId,
-      dueDate: payload.dueDate,
-      deliveryType: payload.deliveryType,
-      kind: payload.kind,
-      classIds: payload.classIds,
-    };
-
-    if (payload.id) {
-      await updateAssignment(payload.id, assignmentPayload);
-    } else {
-      const created = await createAssignment(assignmentPayload);
-      if (selectedPackageId || selectedQuestionIds.length > 0) {
-        await setAssignmentQuestions(created.id, {
-          questionPackageId: selectedPackageId,
-          questionIds: selectedQuestionIds.length ? selectedQuestionIds : undefined,
-        });
-      }
+  const handleSave = async (
+    draft: AssignmentDraft,
+    questionSet: { ids: string[]; packageId: string | null } | null,
+  ) => {
+    const editing = form?.assignment;
+    const saved = editing
+      ? await updateAssignment(editing.id, draft)
+      : await createAssignment(draft);
+    if (questionSet && (editing || questionSet.ids.length)) {
+      await setAssignmentQuestions(saved.id, {
+        questionPackageId: questionSet.packageId,
+        questionIds: questionSet.ids,
+      });
     }
-
-    setSelectedPackageId(null);
-    setSelectedQuestionIds([]);
-    setIsDialogOpen(false);
+    setForm(null);
+    toast.success(editing ? "Tugas diperbarui" : "Tugas dibagikan ke siswa");
     await loadBaseData();
   };
 
   const handleDelete = async (assignmentId: string) => {
-    await deleteAssignment(assignmentId);
-    await loadBaseData();
+    try {
+      await deleteAssignment(assignmentId);
+      await loadBaseData();
+      toast.success("Tugas dihapus");
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Tugas belum bisa dihapus",
+      );
+    }
   };
 
   return (
@@ -279,74 +270,55 @@ function TeacherAssignmentsView() {
             <Library className="h-4 w-4 mr-2" />
             Bank Soal
           </Button>
-          <Button onClick={() => setSourceDialogOpen(true)}>
+          <Button onClick={() => openForm(null)}>
             <Plus className="h-4 w-4 mr-2" />
-            Buat Tugas
+            Buat tugas
           </Button>
         </div>
       </PageHead>
 
-      <SelectQuestionSourceDialog
-        open={sourceDialogOpen}
-        onOpenChange={setSourceDialogOpen}
-        onSelectSource={handleSourceSelect}
-      />
-
-      <SelectPackageDialog
-        open={packageDialogOpen}
-        onOpenChange={setPackageDialogOpen}
-        packages={packages}
-        questions={questions}
-        subjects={subjects}
-        onSelect={(pkg) => {
-          setSelectedPackageId(pkg.id);
-          setSelectedQuestionIds([]);
-          toast.success(`Paket \"${pkg.name}\" dipilih. Lanjutkan untuk set jadwal.`);
-          setIsDialogOpen(true);
-        }}
-      />
-
-      <SelectQuestionsDialog
-        open={questionsDialogOpen}
-        onOpenChange={setQuestionsDialogOpen}
-        questions={questions}
-        subjects={subjects}
-        onSelect={(selected) => {
-          setSelectedQuestionIds(selected.map((question) => question.id));
-          setSelectedPackageId(null);
-          toast.success(`${selected.length} soal dipilih. Lanjutkan untuk set jadwal.`);
-          setIsDialogOpen(true);
-        }}
-      />
-
-      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
-        <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <Dialog open={form !== null} onOpenChange={(open) => !open && setForm(null)}>
+        <DialogContent className="max-h-[90vh] max-w-2xl overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Buat Tugas Baru</DialogTitle>
-            <DialogDescription>Tentukan jenis tugas dan isi detail tugas</DialogDescription>
+            <DialogTitle>
+              {form?.assignment ? "Ubah tugas" : "Buat tugas"}
+            </DialogTitle>
+            <DialogDescription>
+              {form?.assignment
+                ? "Perubahan langsung terlihat oleh siswa."
+                : "Siswa di kelas yang dipilih langsung mendapat kabarnya."}
+            </DialogDescription>
           </DialogHeader>
-          <AssignmentForm
-            schedules={schedules}
-            onClose={() => {
-              setIsDialogOpen(false);
-              setSelectedPackageId(null);
-              setSelectedQuestionIds([]);
-            }}
-            onSave={handleSaveAssignment}
-          />
+          {form && (
+            <AssignmentForm
+              assignment={form.assignment}
+              hasAnswers={
+                form.assignment !== null &&
+                (submissionCounts[form.assignment.id] ?? 0) > 0
+              }
+              initialQuestionIds={form.questionIds}
+              schedules={schedules}
+              subjects={subjects}
+              questions={questions}
+              packages={packages}
+              isAdmin={role === ROLES.ADMIN}
+              onSave={handleSave}
+              onClose={() => setForm(null)}
+            />
+          )}
         </DialogContent>
       </Dialog>
 
       <div className="flex flex-col sm:flex-row gap-4">
             <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
-              <SelectTrigger className="w-full sm:w-[300px]" aria-label="Filter berdasarkan jadwal">
+              <SelectTrigger className="w-full sm:w-[300px]" aria-label="Kelas dan mata pelajaran">
                 <SelectValue placeholder="Filter berdasarkan jadwal…" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Semua Jadwal</SelectItem>
-                {schedules.map((schedule) => (
+                <SelectItem value="all">Semua kelas dan mata pelajaran</SelectItem>
+                {lessons.map((schedule) => (
                   <SelectItem key={schedule.id} value={schedule.id}>
-                    {schedule.className} - {schedule.subjectName}
+                    {schedule.className}, {schedule.subjectName}
                   </SelectItem>
                 ))}
                 {schedules.length === 0 && (
@@ -388,6 +360,7 @@ function TeacherAssignmentsView() {
               totalStudents={totalStudents}
               waiting={waitingFor(assignment)}
               onView={() => router.push(`/dashboard/assignments/${assignment.id}`)}
+              onEdit={() => openForm(assignment)}
               onDelete={() => handleDelete(assignment.id)}
             />
           );
@@ -682,6 +655,7 @@ interface TeacherAssignmentCardProps {
   waiting: number;
   totalStudents: number;
   onView: () => void;
+  onEdit: () => void;
   onDelete: () => void;
 }
 
@@ -692,6 +666,7 @@ function TeacherAssignmentCard({
   waiting,
   totalStudents,
   onView,
+  onEdit,
   onDelete,
 }: TeacherAssignmentCardProps) {
   return (
@@ -716,235 +691,15 @@ function TeacherAssignmentCard({
         about={assignment.title}
         actions={[
           { label: waiting > 0 ? "Nilai jawaban" : "Lihat jawaban", onSelect: onView },
-          { label: "Hapus", onSelect: onDelete, danger: true },
+          { label: "Ubah", onSelect: onEdit },
+          {
+            label: "Hapus",
+            onSelect: onDelete,
+            danger: true,
+            warning: "Semua jawaban dan nilai siswanya ikut terhapus.",
+          },
         ]}
       />
     </Row>
-  );
-}
-
-type AssignmentFormProps = {
-  schedules: ScheduleSummary[];
-  onClose: () => void;
-  onSave: (payload: {
-    id?: string;
-    title: string;
-    description: string;
-    classIds: string[];
-    subjectId: string;
-    teacherId: string;
-    dueDate: string;
-    deliveryType: AssignmentType;
-    kind: string;
-  }) => void;
-};
-
-function AssignmentForm({ schedules, onClose, onSave }: AssignmentFormProps) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [scheduleId, setScheduleId] = useState("");
-  const [teacherId, setTeacherId] = useState("");
-  const [dueDate, setDueDate] = useState(() => {
-    const date = new Date();
-    date.setDate(date.getDate() + 7);
-    return format(date, "yyyy-MM-dd");
-  });
-  const [deliveryType, setDeliveryType] = useState<AssignmentType>("FILE");
-  const [kind, setKind] = useState("HOMEWORK");
-  const [teachers, setTeachers] = useState<UserSummary[]>([]);
-  const [isLoadingTeachers, setIsLoadingTeachers] = useState(false);
-
-  const selectedSchedule = schedules.find((s) => s.id === scheduleId);
-
-  useEffect(() => {
-    let isActive = true;
-    const timer = setTimeout(() => {
-      if (!isActive) return;
-      setIsLoadingTeachers(true);
-      listTeachers()
-        .then((data) => {
-          if (isActive) setTeachers(data);
-        })
-        .finally(() => {
-          if (isActive) setIsLoadingTeachers(false);
-        });
-    }, 0);
-    return () => {
-      isActive = false;
-      clearTimeout(timer);
-    };
-  }, []);
-
-  useEffect(() => {
-    const nextTeacherId = selectedSchedule?.teacherId;
-    if (nextTeacherId) {
-      const timer = setTimeout(() => {
-        setTeacherId(nextTeacherId);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [selectedSchedule?.teacherId]);
-
-  const handleSubmit = (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!selectedSchedule) {
-      toast.error("Pilih jadwal terlebih dahulu.");
-      return;
-    }
-    if (!title.trim()) {
-      toast.error("Judul tugas wajib diisi.");
-      return;
-    }
-    if (!teacherId) {
-      toast.error("Guru pengampu wajib dipilih.");
-      return;
-    }
-    if (!dueDate) {
-      toast.error("Tenggat wajib diisi.");
-      return;
-    }
-
-    onSave({
-      title: title.trim(),
-      description: description.trim(),
-      classIds: [selectedSchedule.classId],
-      subjectId: selectedSchedule.subjectId,
-      teacherId,
-      dueDate,
-      deliveryType,
-      kind,
-    });
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4">
-      <div className="space-y-2">
-        <Label>Jadwal</Label>
-        <Select value={scheduleId} onValueChange={setScheduleId}>
-          <SelectTrigger>
-            <SelectValue placeholder="Pilih jadwal pelajaran..." />
-          </SelectTrigger>
-          <SelectContent>
-            {schedules.map((schedule) => (
-              <SelectItem key={schedule.id} value={schedule.id}>
-                {schedule.className} • {schedule.subjectName}
-              </SelectItem>
-            ))}
-            {schedules.length === 0 && (
-              <SelectItem value="none" disabled>
-                Belum ada jadwal
-              </SelectItem>
-            )}
-          </SelectContent>
-        </Select>
-        {selectedSchedule && (
-          <p className="text-xs text-muted-foreground">
-            {selectedSchedule.dayOfWeek} • {selectedSchedule.startTime} - {selectedSchedule.endTime}
-          </p>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label htmlFor="assignment-title">Judul</Label>
-          <Input
-            id="assignment-title"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="Masukkan judul tugas"
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor="assignment-deadline">Tenggat</Label>
-          <Input
-            id="assignment-deadline"
-            type="date"
-            value={dueDate}
-            onChange={(event) => setDueDate(event.target.value)}
-          />
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label htmlFor="assignment-description">Deskripsi</Label>
-        <Textarea
-          id="assignment-description"
-          value={description}
-          onChange={(event) => setDescription(event.target.value)}
-          rows={3}
-          placeholder="Tambahkan detail tugas"
-        />
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-2">
-          <Label>Jenis Tugas</Label>
-          <Select value={kind} onValueChange={setKind}>
-            <SelectTrigger>
-              <SelectValue placeholder="Pilih jenis tugas..." />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ASSIGNMENT_KIND_LABELS).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-        <div className="space-y-2">
-          <Label>Metode Pengumpulan</Label>
-          <Select
-            value={deliveryType}
-            onValueChange={(value) => setDeliveryType(value as AssignmentType)}
-          >
-            <SelectTrigger>
-              <SelectValue placeholder="Pilih metode..." />
-            </SelectTrigger>
-            <SelectContent>
-              {Object.entries(ASSIGNMENT_TYPES).map(([value, label]) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      <div className="space-y-2">
-        <Label>Guru Pengampu</Label>
-        <Select
-          value={teacherId}
-          onValueChange={setTeacherId}
-          disabled={isLoadingTeachers}
-        >
-          <SelectTrigger>
-            <SelectValue
-              placeholder={isLoadingTeachers ? "Memuat guru..." : "Pilih guru"}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            {teachers.map((teacher) => (
-              <SelectItem key={teacher.id} value={teacher.id}>
-                {teacher.name}
-              </SelectItem>
-            ))}
-            {teachers.length === 0 && (
-              <SelectItem value="none" disabled>
-                Belum ada guru
-              </SelectItem>
-            )}
-          </SelectContent>
-        </Select>
-      </div>
-
-      <DialogFooter className="pt-2">
-        <Button type="button" variant="outline" onClick={onClose}>
-          Batal
-        </Button>
-        <Button type="submit">Simpan Tugas</Button>
-      </DialogFooter>
-    </form>
   );
 }
