@@ -5,7 +5,6 @@ Ditulis Claude selama kamu pergi. Yang terbaru ada di paling atas.
 ## Menunggu keputusanmu
 
 - **Situs live belum berubah.** Database produksi harus diperbarui dulu (dua pembaruan: berkas dan suka di forum), baru cabang `feat/data-berkas-penilaian` masuk ke `main`. Aku tidak menyentuh keduanya tanpa izinmu.
-- **Commit.** Bobot nilai, rapor, profil, notifikasi, dan polesan halaman dalam belum di-commit. Pekerjaan sebelumnya sudah di-commit dan di-push lewat sesimu yang satunya (sampai `5cd87f5`).
 
 ## Sudah selesai
 
