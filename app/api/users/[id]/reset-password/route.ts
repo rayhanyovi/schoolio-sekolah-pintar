@@ -104,6 +104,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           passwordSalt: password.passwordSalt,
           mustChangePassword: true,
           isDefaultPassword: true,
+          passwordChangedAt: new Date(),
         },
         create: {
           userId: targetUser.id,

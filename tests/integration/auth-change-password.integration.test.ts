@@ -127,6 +127,7 @@ describe("auth change password route", () => {
       data: {
         passwordHash: "new-hash",
         passwordSalt: "new-salt",
+        passwordChangedAt: expect.any(Date),
         mustChangePassword: false,
         isDefaultPassword: false,
       },

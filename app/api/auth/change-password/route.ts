@@ -137,6 +137,7 @@ export async function POST(request: NextRequest) {
         data: {
           passwordHash: password.passwordHash,
           passwordSalt: password.passwordSalt,
+          passwordChangedAt: new Date(),
           mustChangePassword: false,
           isDefaultPassword: false,
         },

@@ -3,6 +3,9 @@ import { config, proxy } from "@/proxy";
 import { CSRF_COOKIE_NAME, CSRF_HEADER_NAME } from "@/lib/csrf";
 import { verifySessionToken } from "@/lib/server-auth";
 import { ROLES } from "@/lib/constants";
+import { isSessionCurrent } from "@/lib/session-validity";
+
+vi.mock("@/lib/session-validity", () => ({ isSessionCurrent: vi.fn() }));
 
 vi.mock("@/lib/server-auth", () => ({
   SESSION_COOKIE_NAME: "schoolio_session",
@@ -14,6 +17,7 @@ describe("middleware onboarding gate", () => {
 
   beforeEach(() => {
     vi.resetAllMocks();
+    vi.mocked(isSessionCurrent).mockResolvedValue(true);
     delete process.env.NEXT_PUBLIC_DEMO_MODE_ENABLED;
   });
 
@@ -42,6 +46,16 @@ describe("middleware onboarding gate", () => {
 
     expect(response.status).toBe(307);
     expect(response.headers.get("location")).toContain("/onboarding");
+  });
+
+  it("mengembalikan sesi lama ke halaman masuk setelah kata sandi diganti", async () => {
+    vi.mocked(verifySessionToken).mockResolvedValue({ userId: "u1" } as never);
+    vi.mocked(isSessionCurrent).mockResolvedValue(false);
+
+    const response = await proxy(new NextRequest("http://localhost/dashboard"));
+
+    expect(response.status).toBe(307);
+    expect(response.headers.get("location")).toContain("/auth");
   });
 
   it("redirect ke change-password jika session wajib ganti password", async () => {

@@ -54,6 +54,13 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-27 - Sign out other devices on password change
+
+- Agent/tool: Claude Code.
+- Goal: A password change or reset ends sessions created before it.
+- Changes made: `AuthCredential.passwordChangedAt` (migration `20261227000000_add_password_changed_at`), check in `lib/session-validity.ts` used by `requireAuth` and by `proxy.ts` for pages.
+- Deploy note: run `prisma migrate deploy` before merging to `main`.
+
 ## 2026-12-27 - Print and password checks
 
 - Agent/tool: Claude Code.

@@ -216,6 +216,7 @@ model AuthCredential {
   passwordSalt       String
   mustChangePassword Boolean              @default(false)
   isDefaultPassword  Boolean              @default(false)
+  passwordChangedAt  DateTime?
   createdAt          DateTime             @default(now())
   updatedAt          DateTime             @updatedAt
 

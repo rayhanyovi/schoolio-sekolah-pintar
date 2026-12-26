@@ -8,6 +8,7 @@ import {
   setCsrfCookie,
 } from "@/lib/csrf";
 import { isDemoModeEnabled } from "@/lib/demo-mode";
+import { isSessionCurrent } from "@/lib/session-validity";
 import { SESSION_COOKIE_NAME, verifySessionToken } from "@/lib/server-auth";
 
 const PUBLIC_API_PATHS = new Set([
@@ -174,7 +175,11 @@ export async function proxy(request: NextRequest) {
   }
 
   const token = request.cookies.get(SESSION_COOKIE_NAME)?.value ?? null;
-  const session = await verifySessionToken(token);
+  let session = await verifySessionToken(token);
+  // API memeriksanya sendiri di requireAuth; di sini hanya halaman.
+  if (session && !isApiRoute && !(await isSessionCurrent(session))) {
+    session = null;
+  }
   if (session) {
     if (session.mustChangePassword) {
       if (isApiRoute && !isMustChangePasswordAllowedApiPath(pathname)) {

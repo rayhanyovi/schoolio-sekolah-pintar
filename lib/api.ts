@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAuth as resolveAuthSession } from "@/lib/server-auth";
 import { Role } from "@/lib/constants";
 import { ActorContext, hasAnyRole, toActorContext } from "@/lib/authz";
+import { isSessionCurrent } from "@/lib/session-validity";
 import { monitorApiError } from "@/lib/error-monitoring";
 import { ZodType, z } from "zod";
 
@@ -45,7 +46,7 @@ export const requireAuth = async (
   request: Request,
 ): Promise<ActorContext | NextResponse> => {
   const session = await resolveAuthSession(request);
-  if (!session) {
+  if (!session || !(await isSessionCurrent(session))) {
     return jsonError("UNAUTHORIZED", "Kamu perlu masuk dulu", 401);
   }
   return toActorContext(session);

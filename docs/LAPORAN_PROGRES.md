@@ -12,6 +12,7 @@ Ditulis Claude selama kamu pergi. Yang terbaru ada di paling atas.
 - **Cetak rapor** kucoba jadi PDF ukuran A4, satu siswa dan sekelas. Tiga hal kubetulkan: halaman kosong di belakang rapor satu siswa, warna header yang hilang saat dicetak, dan jarak atas yang tidak sama.
 - **Ganti kata sandi** kucoba di database uji terpisah: isian yang salah ditolak dengan alasan yang jelas, kata sandi lama tidak bisa dipakai lagi, dan yang baru bisa.
 - Di sekolah demo kata sandi memang tidak bisa diganti. Pesannya sekarang bahasa Indonesia.
+- **Ganti kata sandi sekarang mengeluarkan perangkat lain**, juga lewat tautan lupa sandi dan reset oleh admin. Sudah kucoba dengan dua perangkat. Sebelum tayang, database produksi perlu diperbarui dulu.
 
 ### Icon aplikasi
 - **Icon baru**: huruf "s" dari logo Schoolio yang memakai topi wisuda, di atas kuning. Icon lama ternyata bawaan alat pembuat aplikasi, bukan milik Schoolio.
