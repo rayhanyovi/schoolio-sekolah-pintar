@@ -15,6 +15,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
+import { useFrozen } from "@/hooks/use-frozen";
 import { useToast } from "@/hooks/use-toast";
 import { THREAD_STATUS, type ThreadStatus } from "@/lib/constants";
 import {
@@ -76,7 +77,7 @@ function Like({ post, onToggle }: { post: Post; onToggle: () => void }) {
 }
 
 export function ThreadDetailSheet({
-  thread,
+  thread: current,
   canModerate,
   userId,
   onEdit,
@@ -92,9 +93,11 @@ export function ThreadDetailSheet({
   onChanged: () => Promise<unknown>;
   onClose: () => void;
 }) {
+  const isOpen = current !== null;
+  const thread = useFrozen(isOpen, current);
   return (
     <Sheet
-      open={thread !== null}
+      open={isOpen}
       onOpenChange={(open) => !open && onClose()}
     >
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">

@@ -19,6 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { useFrozen } from "@/hooks/use-frozen";
 import type {
   ClassSummary,
   ForumThreadSummary,
@@ -43,11 +44,16 @@ type Props = {
   onClose: () => void;
 };
 
-export function ThreadFormDialog({ open, ...props }: Props & { open: boolean }) {
+export function ThreadFormDialog({
+  open,
+  thread,
+  ...props
+}: Props & { open: boolean }) {
+  const shown = useFrozen(open, thread);
   return (
     <Dialog open={open} onOpenChange={(next) => !next && props.onClose()}>
       <DialogContent className="sm:max-w-lg">
-        <ThreadForm {...props} />
+        <ThreadForm {...props} thread={shown} />
       </DialogContent>
     </Dialog>
   );

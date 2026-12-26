@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { findNoteProblem, mayManageNote } from "@/lib/note-policy";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
@@ -26,7 +27,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockNotes.find((row) => row.id === routeParams.id);
-    if (!item) return jsonError("NOT_FOUND", "Note not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
     return jsonOk(item);
   }
 
@@ -34,11 +35,10 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, author: { schoolId } },
     include: { subject: true, class: true, author: true },
   });
-  if (!row) return jsonError("NOT_FOUND", "Note not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
 
   const isAuthor = row.authorId === auth.userId;
-  const isAdmin = auth.role === ROLES.ADMIN;
-  if (!isAdmin && !isAuthor) {
+  if (!isAuthor) {
     if (row.visibility !== "CLASS") {
       return jsonError("FORBIDDEN", "Anda tidak bisa mengakses catatan ini", 403);
     }
@@ -85,16 +85,18 @@ export async function PATCH(request: NextRequest, { params }: Params) {
 
   const existing = await prisma.note.findFirst({
     where: { id: routeParams.id, author: { schoolId } },
-    select: { authorId: true },
+    select: { authorId: true, visibility: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Note not found", 404);
-  if (auth.role !== ROLES.ADMIN && existing.authorId !== auth.userId) {
+  if (!existing) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
+  if (!mayManageNote(auth, existing)) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah catatan ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
+  const problem = findNoteProblem(auth.role, body);
+  if (problem) return problem;
   const referenceError = await rejectForeignReferences(schoolId, {
     subjectIds: [body.subjectId],
     classIds: [body.classId],
@@ -128,10 +130,10 @@ export async function DELETE(request: NextRequest, { params }: Params) {
 
   const existing = await prisma.note.findFirst({
     where: { id: routeParams.id, author: { schoolId } },
-    select: { authorId: true },
+    select: { authorId: true, visibility: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Note not found", 404);
-  if (auth.role !== ROLES.ADMIN && existing.authorId !== auth.userId) {
+  if (!existing) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
+  if (!mayManageNote(auth, existing)) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus catatan ini", 403);
   }
 

@@ -147,6 +147,12 @@ export default function Forum() {
         </Select>
       </div>
 
+      {openId && !open && threads.isSuccess && !threads.isFetching && (
+        <p role="status">
+          Diskusi yang kamu buka sudah dihapus atau bukan untuk kelasmu.
+        </p>
+      )}
+
       {threads.isError ? (
         <div>
           <p className="mb-3">Forum belum bisa dimuat.</p>

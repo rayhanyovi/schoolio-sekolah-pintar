@@ -1,3 +1,4 @@
+import { mayManageNote } from "@/lib/note-policy";
 import { prisma } from "@/lib/prisma";
 import {
   jsonError,
@@ -25,10 +26,10 @@ export async function POST(request: Request, { params }: Params) {
   const body = parsedRequestBody;
   const existing = await prisma.note.findFirst({
     where: { id: routeParams.id, author: { schoolId } },
-    select: { isPinned: true, authorId: true },
+    select: { isPinned: true, authorId: true, visibility: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Note not found", 404);
-  if (auth.role !== ROLES.ADMIN && existing.authorId !== auth.userId) {
+  if (!existing) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
+  if (!mayManageNote(auth, existing)) {
     return jsonError("FORBIDDEN", "Anda tidak bisa pin catatan ini", 403);
   }
   const next =
