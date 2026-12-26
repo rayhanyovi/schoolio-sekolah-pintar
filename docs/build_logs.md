@@ -54,6 +54,50 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-26 - Polish the inner dashboard pages
+
+- Agent/tool: Claude Code.
+- Goal: Bring the schedule, profile and list pages up to the level of the home page.
+- Changes made: Timetable grid and day strip (`components/schedules/Week.tsx`); subject icons and row marks (`components/dash/{subject-icons,marks}.tsx`) on every list; `FormPart` and `FileInput`; months in Materials; phone layout of rows; removed the subject colour field, which nothing displayed.
+- Checks: 669 tests, type check, lint, production build, 135 page views without overflow.
+
+## 2026-12-26 19:57 WIB - Bobot nilai, rapor, profil, dan notifikasi
+
+**Agent:** Claude Code (Opus 5.6)
+**Goal:** Melengkapi layar yang belum ada: bobot nilai, rapor, pilihan notifikasi, dan halaman galat.
+
+### Changes Made
+- Penilaian menampilkan rata-rata PR, kuis, ujian, praktik, dan nilai akhir. Guru mengubah bobotnya di sana.
+- Halaman Rapor: admin menerbitkan per kelas, wali kelas melihat kelasnya, siswa dan orang tua melihat yang sudah terbit. Bisa dicetak.
+- Profil ditulis ulang: data diri, kata sandi, pilihan notifikasi, dan untuk orang tua daftar anak.
+- Kabar di lonceng membuka halamannya. Email notifikasi dikirim setelah respons lewat `after()`.
+- Halaman 404 berbahasa Indonesia, ditambah `app/error.tsx` dan `app/dashboard/error.tsx`.
+- Tabel nilai di HP jadi baris biasa. Pesan server memakai "kamu". Istilah diseragamkan.
+
+### Files Changed
+- `components/pages/ReportCards.tsx`, `ReportCardClass.tsx`, `Profile.tsx`, `Grades.tsx`, `Attendance.tsx`, `NotFound.tsx`, `LostPage.tsx`, `QuestionBank.tsx`
+- `components/grades/`, `components/settings/`, `components/dash/`, `components/landing/entry.css`, `components/layout/DashboardLayout.tsx`, `hooks/useRoleContext.tsx`
+- `app/dashboard/report-cards/`, `app/error.tsx`, `app/dashboard/error.tsx`, `app/api/grades/weights/route.ts`
+- `lib/notification-service.ts`, `lib/demo-sandbox.ts`, `lib/handlers/grades.ts`, `lib/constants.ts`, `prisma/seed.ts`
+- `tests/unit/report-cards.unit.test.ts`
+
+### Git Instructions
+
+**Suggested commit message:**
+```
+feat(rapor): tambah bobot nilai, rapor, dan pilihan notifikasi
+```
+
+### Verification
+- 669 tes lolos, ESLint 0 error, `next build` berhasil.
+- 129 tampilan (43 halaman, tiga lebar layar, empat peran) dibuka: tidak ada yang melebar keluar layar.
+- Dicoba di browser sebagai admin, guru, siswa, dan orang tua.
+
+### Follow-ups
+- Produksi: jalankan `prisma migrate deploy` sebelum cabang ini masuk ke `main`.
+
+---
+
 ## 2026-12-26 15:45 WIB - Layar penilaian untuk guru
 
 **Agent:** Claude Code (Opus 5.6)

@@ -333,7 +333,9 @@ Error codes: AUTH_REQUIRED | FORBIDDEN | NOT_FOUND | VALIDATION_FAILED | CONFLIC
 | GET | `/api/grades` | Filter grades | role-scoped |
 | GET | `/api/grades/summary` | Summaries | ADMIN, TEACHER (owner scope) |
 | GET, POST, PATCH | `/api/grades/weights` | Grade weights | ADMIN, TEACHER (owner subject-class) |
-| GET, POST | `/api/grades/report-cards` | Report card snapshot | ADMIN |
+| GET, POST | `/api/grades/report-cards` | Classes with their publish date; publish a class | GET: ADMIN, TEACHER (own homeroom class). POST: ADMIN |
+| GET | `/api/grades/report-cards/[classId]` | Published cards of a class, or a draft | ADMIN, TEACHER (own homeroom class) |
+| GET | `/api/grades/report-cards/mine` | Published cards of one student | STUDENT (self), PARENT (linked child) |
 
 ### 5.8 Question Bank
 
@@ -608,7 +610,7 @@ Set on user creation with default password. Middleware redirects to `/change-pas
 
 ### Communication
 
-- `lib/notification-service.ts` — in-app notification creation
+- `lib/notification-service.ts` — in-app notification creation; emails go out after the response
 - `lib/resend.ts` — email delivery
 
 ### Config
