@@ -85,7 +85,7 @@ export async function POST(request: NextRequest, { params }: Params) {
       session.teacherId === auth.userId ||
       session.takenByTeacherId === auth.userId;
     if (!canManage) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa mengubah sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah sesi ini", 403);
     }
     const canWriteCurrentSession = canTeacherWriteAttendance(
       session.status,

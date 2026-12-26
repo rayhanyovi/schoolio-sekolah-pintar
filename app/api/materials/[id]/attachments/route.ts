@@ -27,7 +27,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   });
   if (!material) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && material.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah materi ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);

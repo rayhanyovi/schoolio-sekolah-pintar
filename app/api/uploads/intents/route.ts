@@ -99,7 +99,7 @@ export async function POST(request: NextRequest) {
     return jsonError("NOT_FOUND", "Material tidak ditemukan", 404);
   }
   if (auth.role === ROLES.TEACHER && material.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa upload ke material ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa upload ke material ini", 403);
   }
 
   const intentId = randomUUID();

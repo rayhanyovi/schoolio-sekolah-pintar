@@ -63,7 +63,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       select: { teacherId: true },
     });
     if (!assignment || assignment.teacherId !== auth.userId) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke submission ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke jawaban ini", 403);
     }
   }
 

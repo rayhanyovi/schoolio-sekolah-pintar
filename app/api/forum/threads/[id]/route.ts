@@ -85,7 +85,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   });
   if (!existing) return threadNotFound();
   if (existing.authorId !== forum.userId && !forum.isModerator) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa menghapus diskusi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus diskusi ini", 403);
   }
 
   const refused = await removeThread(id);

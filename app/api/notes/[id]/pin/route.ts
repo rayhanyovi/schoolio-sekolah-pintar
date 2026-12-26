@@ -30,7 +30,7 @@ export async function POST(request: Request, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
   if (!mayManageNote(auth, existing)) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa pin catatan ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa pin catatan ini", 403);
   }
   const next =
     typeof body?.value === "boolean"

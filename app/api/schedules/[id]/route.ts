@@ -67,21 +67,21 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSchedule(auth.userId, schoolId, row);
     if (!allowed) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke jadwal ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke jadwal ini", 403);
     }
   }
 
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
     if (!ownClassId || row.classId !== ownClassId) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke jadwal ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke jadwal ini", 403);
     }
   }
 
   if (auth.role === ROLES.PARENT) {
     const linkedClassIds = await listLinkedClassIdsForParent(auth.userId);
     if (!linkedClassIds.includes(row.classId)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke jadwal ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke jadwal ini", 403);
     }
   }
 
@@ -117,7 +117,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.TEACHER) {
     const canManage = await canTeacherManageSchedule(auth.userId, schoolId, existing);
     if (!canManage) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa mengubah jadwal ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah jadwal ini", 403);
     }
   }
 
@@ -262,7 +262,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSchedule(auth.userId, schoolId, existing);
     if (!allowed) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa menghapus jadwal ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus jadwal ini", 403);
     }
   }
 

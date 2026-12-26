@@ -50,13 +50,13 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
 
   if (auth.role === ROLES.STUDENT && existing.studentId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah submission ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah jawaban ini", 403);
   }
   if (
     auth.role === ROLES.TEACHER &&
     existing.assignment.teacherId !== auth.userId
   ) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah submission ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah jawaban ini", 403);
   }
 
   if (body.response !== undefined && auth.role !== ROLES.STUDENT) {
@@ -76,21 +76,21 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     requestedStatus !== undefined &&
     !["PENDING", "SUBMITTED", "GRADED"].includes(requestedStatus)
   ) {
-    return jsonError("VALIDATION_ERROR", "Status submission tidak valid", 400);
+    return jsonError("VALIDATION_ERROR", "Status jawaban tidak valid", 400);
   }
   const isGradeMutationRequested =
     body.grade !== undefined ||
     body.feedback !== undefined ||
     requestedStatus === "GRADED";
   if (auth.role === ROLES.STUDENT && isGradeMutationRequested) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah penilaian submission", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah penilaian jawaban ini", 403);
   }
   if (
     auth.role === ROLES.STUDENT &&
     requestedStatus !== undefined &&
     requestedStatus !== "SUBMITTED"
   ) {
-    return jsonError("FORBIDDEN", "Status submission tidak valid untuk siswa", 403);
+    return jsonError("FORBIDDEN", "Status jawaban tidak valid untuk siswa", 403);
   }
 
   const status = (
@@ -284,7 +284,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         await createInAppNotifications(tx, {
           ...notice,
           recipientIds: parentLinks.map((link) => link.parentId),
-          message: `${existing.student?.name ?? "Anak Anda"} mendapat ${updated.grade} untuk ${title}.`,
+          message: `${existing.student?.name ?? "Anakmu"} mendapat ${updated.grade} untuk ${title}.`,
         });
       }
     }

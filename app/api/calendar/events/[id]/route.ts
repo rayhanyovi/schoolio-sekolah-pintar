@@ -53,11 +53,11 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
     if (!ownClassId) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke event ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke acara ini", 403);
     }
     const classIds = row.classes.map((link) => link.classId);
     if (classIds.length > 0 && !classIds.includes(ownClassId)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke event ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke acara ini", 403);
     }
   }
 
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       classIds.length > 0 &&
       !classIds.some((classId) => linkedClassIds.includes(classId))
     ) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke event ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke acara ini", 403);
     }
   }
 
@@ -102,7 +102,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.createdById !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah event ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah acara ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);
@@ -167,7 +167,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.createdById !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa menghapus event ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus acara ini", 403);
   }
 
   const refused = await removeCalendarEvent(routeParams.id);

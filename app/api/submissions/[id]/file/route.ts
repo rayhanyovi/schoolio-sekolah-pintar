@@ -38,7 +38,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     (auth.role === ROLES.STUDENT && submission.studentId !== auth.userId) ||
     (auth.role === ROLES.TEACHER && submission.assignment.teacherId !== auth.userId)
   ) {
-    return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke berkas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke berkas ini", 403);
   }
 
   const file = describeSubmissionFile(submission);

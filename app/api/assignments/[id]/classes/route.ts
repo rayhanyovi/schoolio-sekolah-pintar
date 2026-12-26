@@ -27,7 +27,7 @@ export async function PUT(request: Request, { params }: Params) {
   });
   if (!assignment) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && assignment.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah kelas tugas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah kelas tugas ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);

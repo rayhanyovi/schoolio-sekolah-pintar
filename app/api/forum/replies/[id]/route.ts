@@ -78,7 +78,7 @@ export async function DELETE(request: NextRequest, context: Params) {
   if (found instanceof Response) return found;
   const { forum, reply, isOwn } = found;
   if (!isOwn && !forum.isModerator) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa menghapus balasan ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus balasan ini", 403);
   }
 
   await prisma.$transaction(async (tx) => {

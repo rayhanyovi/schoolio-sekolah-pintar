@@ -53,14 +53,14 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
     if (!ownClassId || ownClassId !== id) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke kelas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke kelas ini", 403);
     }
   }
 
   if (auth.role === ROLES.PARENT) {
     const linkedClassIds = await listLinkedClassIdsForParent(auth.userId);
     if (!linkedClassIds.includes(id)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke kelas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke kelas ini", 403);
     }
   }
 

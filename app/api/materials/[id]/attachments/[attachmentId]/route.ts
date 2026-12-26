@@ -42,7 +42,7 @@ export async function DELETE(request: Request, { params }: Params) {
     auth.role === ROLES.TEACHER &&
     attachment.material.teacherId !== auth.userId
   ) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah materi ini", 403);
   }
 
   await prisma.$transaction(async (tx) => {

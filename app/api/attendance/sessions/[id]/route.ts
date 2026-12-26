@@ -67,7 +67,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSession(auth.userId, schoolId, row);
     if (!allowed) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke sesi ini", 403);
     }
   }
   return jsonOk(row);
@@ -125,7 +125,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       existing
     );
     if (!canManageCurrent) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa mengubah sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah sesi ini", 403);
     }
     if (
       requestedStatus !== undefined &&
@@ -370,7 +370,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSession(auth.userId, schoolId, existing);
     if (!allowed) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa menghapus sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus sesi ini", 403);
     }
     const canWriteCurrentSession = canTeacherWriteAttendance(
       existing.status,

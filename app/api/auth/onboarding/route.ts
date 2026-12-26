@@ -213,7 +213,7 @@ export async function GET(request: NextRequest) {
             id: "link-child",
             title: "Hubungkan akun anak",
             description:
-              "Minta ID akun siswa dari anak Anda lalu hubungkan agar data dapat dipantau.",
+              "Minta ID akun siswa dari anakmu, lalu hubungkan agar data dapat dipantau.",
             href: PROFILE_HREF,
           });
         }

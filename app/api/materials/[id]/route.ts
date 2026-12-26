@@ -39,7 +39,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (!row) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
 
   if (!(await canReadMaterial(auth, row))) {
-    return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke materi ini", 403);
   }
 
   return jsonOk(row);
@@ -65,7 +65,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah materi ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);
@@ -139,7 +139,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa menghapus materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus materi ini", 403);
   }
 
   const intents = await prisma.uploadIntent.findMany({

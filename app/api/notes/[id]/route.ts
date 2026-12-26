@@ -40,7 +40,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   const isAuthor = row.authorId === auth.userId;
   if (!isAuthor) {
     if (row.visibility !== "CLASS") {
-      return jsonError("FORBIDDEN", "Anda tidak bisa mengakses catatan ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa mengakses catatan ini", 403);
     }
     if (auth.role === ROLES.STUDENT) {
       const profile = await prisma.studentProfile.findUnique({
@@ -48,7 +48,7 @@ export async function GET(request: NextRequest, { params }: Params) {
         select: { classId: true },
       });
       if (!profile?.classId || profile.classId !== row.classId) {
-        return jsonError("FORBIDDEN", "Anda tidak bisa mengakses catatan ini", 403);
+        return jsonError("FORBIDDEN", "Kamu tidak bisa mengakses catatan ini", 403);
       }
     }
   }
@@ -89,7 +89,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
   if (!mayManageNote(auth, existing)) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah catatan ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah catatan ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);
@@ -134,7 +134,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Catatan tidak ditemukan", 404);
   if (!mayManageNote(auth, existing)) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa menghapus catatan ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus catatan ini", 403);
   }
 
   await prisma.note.delete({ where: { id: routeParams.id } });

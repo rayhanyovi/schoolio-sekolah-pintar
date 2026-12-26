@@ -30,7 +30,7 @@ export async function PUT(request: Request, { params }: Params) {
   });
   if (!event) return jsonError("NOT_FOUND", "Acara tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && event.createdById !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah event ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah acara ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);

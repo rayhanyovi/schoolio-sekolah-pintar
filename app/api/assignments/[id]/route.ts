@@ -107,7 +107,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   if (!row) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
 
   if (auth.role === ROLES.TEACHER && row.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke tugas ini", 403);
   }
   if (auth.role === ROLES.STUDENT) {
     const profile = await prisma.studentProfile.findUnique({
@@ -117,13 +117,13 @@ export async function GET(request: NextRequest, { params }: Params) {
     const ownClassId = profile?.classId ?? null;
     const classIds = row.classes.map((link) => link.classId);
     if (!ownClassId || !classIds.includes(ownClassId)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke tugas ini", 403);
     }
   }
   if (auth.role === ROLES.PARENT) {
     const linkedStudentIds = await listLinkedStudentIds(auth.userId);
     if (!linkedStudentIds.length) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke tugas ini", 403);
     }
     const profiles = await prisma.studentProfile.findMany({
       where: { userId: { in: linkedStudentIds } },
@@ -136,7 +136,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     );
     const isAllowed = row.classes.some((link) => parentClassIds.has(link.classId));
     if (!isAllowed) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke tugas ini", 403);
     }
   }
 
@@ -180,7 +180,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah tugas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah tugas ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);
@@ -383,7 +383,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   });
   if (!existing) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa menghapus tugas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus tugas ini", 403);
   }
 
   const refused = await removeAssignment(id, schoolId);

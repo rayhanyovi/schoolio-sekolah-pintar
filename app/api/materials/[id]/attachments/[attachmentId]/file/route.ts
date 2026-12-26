@@ -43,7 +43,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonError("NOT_FOUND", "Lampiran tidak ditemukan", 404);
   }
   if (!(await canReadMaterial(auth, attachment.material))) {
-    return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke materi ini", 403);
   }
   if (attachment.scanStatus === "INFECTED") {
     return jsonError("CONFLICT", "Berkas ini ditandai berbahaya", 409);

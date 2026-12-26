@@ -79,7 +79,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return jsonError("VALIDATION_ERROR", "Peran tidak valid", 400);
   }
   if (body.role && body.role !== existing.role && id === auth.userId) {
-    return jsonError("CONFLICT", "Anda tidak bisa mengganti peran sendiri.", 409);
+    return jsonError("CONFLICT", "Kamu tidak bisa mengganti peran sendiri.", 409);
   }
 
   const row = await orConflict(() => prisma.$transaction(async (tx) => {
@@ -151,7 +151,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
   }
 
   if (id === auth.userId) {
-    return jsonError("CONFLICT", "Anda tidak bisa menghapus akun sendiri.", 409);
+    return jsonError("CONFLICT", "Kamu tidak bisa menghapus akun sendiri.", 409);
   }
 
   const refused = await removeUser(id, (tx) =>

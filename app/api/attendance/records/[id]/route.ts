@@ -50,7 +50,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       existing.session.teacherId === auth.userId ||
       existing.session.takenByTeacherId === auth.userId;
     if (!canManage) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa mengubah record ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah catatan ini", 403);
     }
     const canWriteCurrentSession = canTeacherWriteAttendance(
       existing.session.status,

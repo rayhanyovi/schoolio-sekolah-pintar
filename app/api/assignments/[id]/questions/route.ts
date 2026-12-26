@@ -29,12 +29,12 @@ export async function GET(request: Request, { params }: Params) {
   });
   if (!assignment) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && assignment.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke tugas ini", 403);
   }
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
     if (!assignment.classes.some((link) => link.classId === ownClassId)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke tugas ini", 403);
     }
   }
 
@@ -76,7 +76,7 @@ export async function PUT(request: Request, { params }: Params) {
   });
   if (!assignment) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && assignment.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah soal tugas ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah soal tugas ini", 403);
   }
 
   const parsedRequestBody = await parseJsonRecordBody(request);
