@@ -54,6 +54,31 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-26 15:45 WIB - Layar penilaian untuk guru
+
+**Agent:** Claude Code (Opus 5.6)
+**Goal:** Guru bisa membaca jawaban siswa, memberi nilai, dan menulis catatan. Siswa melihat hasilnya.
+
+### Changes Made
+- Halaman baru `/dashboard/assignments/[assignmentId]`: daftar siswa di kiri, satu jawaban dan form nilai di kanan. Di HP tampil satu per satu.
+- Setelah disimpan, halaman pindah ke jawaban berikutnya yang belum dinilai. Siswa yang belum mengumpulkan disebut namanya.
+- Panel samping lama di halaman Tugas dihapus. Daftar tugas menyebut jumlah yang belum dinilai, dan judul tugas di beranda guru bisa diklik.
+- Siswa dan orang tua melihat catatan guru di Tugas dan Nilai. Notifikasi nilai menyebut judul tugas dan nilainya, bukan id.
+- API: nilai harus angka bulat 0 sampai 100, status dinilai wajib punya nilai, dan guru tidak bisa mengubah jawaban siswa.
+- API: `gradingPolicy` HIGHEST hanya berlaku antarpercobaan, jadi salah ketik bisa diturunkan.
+- API: status dan waktu pengumpulan ditentukan server, tidak lagi dari body request.
+
+### Files Changed
+- `components/pages/AssignmentMarking.tsx`, `app/dashboard/assignments/[assignmentId]/page.tsx` — halaman baru
+- `components/pages/Assignments.tsx`, `AssignmentWork.tsx`, `Grades.tsx`, `components/dash/TeacherHome.tsx`, `Bell.tsx`, `dash.css`
+- `app/api/submissions/[id]/route.ts`, `app/api/assignments/[id]/submissions/route.ts`, `app/api/grades/route.ts`
+- `lib/handlers/assignments.ts`, `lib/schemas.ts`, `tests/unit/marking.unit.test.ts`
+
+### Follow-ups
+- Soal dari bank soal belum tampil di halaman pengerjaan siswa maupun di layar penilaian.
+
+---
+
 ## 2026-12-26 15:20 WIB - Berkas tugas tersimpan, lampiran bisa diunduh
 
 **Agent:** Claude Code (Opus 5.6)
@@ -84,7 +109,6 @@ feat: <concise description in Indonesian conventional commit style>
 - Produksi: jalankan `prisma migrate deploy` SEBELUM kode ini tayang, karena kolom `fileKey` dibaca di daftar nilai. Lalu `npx tsx prisma/sample-files.ts` untuk sekolah demo.
 - Belum ada pemindai virus. Berkas dikirim sebagai unduhan, tidak pernah dibuka di dalam halaman.
 - Kalau berkas makin banyak, pindahkan `lib/object-storage.ts` ke penyimpanan khusus seperti Vercel Blob.
-- Belum ada halaman untuk memberi nilai: `updateSubmission` tidak dipakai di komponen mana pun, dan jawaban tertulis belum tampil untuk guru.
 
 ---
 

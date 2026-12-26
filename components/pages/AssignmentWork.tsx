@@ -110,8 +110,6 @@ export default function AssignmentWork() {
         await submitAssignmentFile(assignment.id, selectedFile);
       } else {
         await createAssignmentSubmission(assignment.id, {
-          status: "SUBMITTED",
-          submittedAt: new Date().toISOString(),
           response: { text: answer.trim() },
         });
       }
@@ -132,7 +130,7 @@ export default function AssignmentWork() {
   if (!assignment) {
     return (
       <div className="space-y-4">
-        <Button variant="ghost" onClick={handleBack} className="w-fit">
+        <Button variant="ghost" onClick={handleBack} className="-ml-4 w-fit">
           <ArrowLeft className="h-4 w-4 mr-2" />
           Semua tugas
         </Button>
@@ -147,7 +145,7 @@ export default function AssignmentWork() {
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Button variant="ghost" onClick={handleBack} className="w-fit">
+      <Button variant="ghost" onClick={handleBack} className="-ml-4 w-fit">
         <ArrowLeft className="h-4 w-4 mr-2" />
         Semua tugas
       </Button>

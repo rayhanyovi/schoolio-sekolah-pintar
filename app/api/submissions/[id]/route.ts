@@ -31,8 +31,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const existing = await prisma.assignmentSubmission.findFirst({
     where: { id, assignment: { subject: { schoolId } } },
     include: {
+      student: { select: { name: true } },
       assignment: {
         select: {
+          title: true,
           teacherId: true,
           dueDate: true,
           allowLateSubmission: true,
@@ -57,6 +59,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah submission ini", 403);
   }
 
+  if (body.response !== undefined && auth.role !== ROLES.STUDENT) {
+    return jsonError("FORBIDDEN", "Jawaban hanya bisa diubah siswa", 403);
+  }
   if (body.response !== undefined && existing.fileKey) {
     return jsonError(
       "CONFLICT",
@@ -134,6 +139,33 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   ) {
     return jsonError("VALIDATION_ERROR", "grade harus berupa angka", 400);
   }
+  if (
+    requestedGrade !== undefined &&
+    (!Number.isInteger(requestedGrade) || requestedGrade < 0 || requestedGrade > 100)
+  ) {
+    return jsonError(
+      "VALIDATION_ERROR",
+      "Nilai harus angka bulat dari 0 sampai 100",
+      400
+    );
+  }
+  if (
+    requestedStatus === "GRADED" &&
+    (body.grade === undefined ? existing.grade : body.grade) === null
+  ) {
+    return jsonError("VALIDATION_ERROR", "Nilai belum diisi", 400);
+  }
+  if (
+    body.feedback !== undefined &&
+    body.feedback !== null &&
+    (typeof body.feedback !== "string" || body.feedback.length > 2000)
+  ) {
+    return jsonError("VALIDATION_ERROR", "Catatan maksimal 2.000 huruf", 400);
+  }
+  // Nilai tertinggi hanya dibandingkan antarpercobaan. Guru yang membetulkan
+  // nilai percobaan yang sama tetap bisa menurunkannya.
+  const keepsHighest =
+    existing.assignment.gradingPolicy === "HIGHEST" && existing.status !== "GRADED";
   const reason =
     typeof body.reason === "string" && body.reason.trim().length > 0
       ? body.reason.trim()
@@ -149,7 +181,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           : body.grade === null
             ? null
             : requestedGrade !== undefined
-              ? existing.assignment.gradingPolicy === "HIGHEST"
+              ? keepsHighest
                 ? Math.max(existing.grade ?? Number.NEGATIVE_INFINITY, requestedGrade)
                 : requestedGrade
               : undefined,
@@ -232,11 +264,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
           where: { studentId: updated.studentId },
           select: { parentId: true },
         });
-        await createInAppNotifications(tx, {
-          recipientIds: [updated.studentId, ...parentLinks.map((link) => link.parentId)],
-          type: "GRADE_PUBLISHED",
-          title: "Nilai Dipublikasikan",
-          message: `Nilai terbaru telah dipublikasikan untuk submission ${updated.assignmentId}.`,
+        const notice = {
+          type: "GRADE_PUBLISHED" as const,
+          title: action === "GRADE_PUBLISHED" ? "Nilai baru" : "Nilai diperbarui",
           data: {
             assignmentId: updated.assignmentId,
             submissionId: updated.id,
@@ -244,6 +274,17 @@ export async function PATCH(request: NextRequest, { params }: Params) {
             grade: updated.grade,
           },
           triggeredById: auth.userId,
+        };
+        const { title } = existing.assignment;
+        await createInAppNotifications(tx, {
+          ...notice,
+          recipientIds: [updated.studentId],
+          message: `${title}: ${updated.grade}.`,
+        });
+        await createInAppNotifications(tx, {
+          ...notice,
+          recipientIds: parentLinks.map((link) => link.parentId),
+          message: `${existing.student?.name ?? "Anak Anda"} mendapat ${updated.grade} untuk ${title}.`,
         });
       }
     }

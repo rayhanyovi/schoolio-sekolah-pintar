@@ -860,6 +860,10 @@
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 1;
 }
+.dash .list-row.noted p.text {
+  display: block;
+  max-width: 62ch;
+}
 .dash .list-row .end {
   display: flex;
   flex-shrink: 0;
@@ -1229,5 +1233,170 @@
     flex: 1;
     min-width: 0;
     padding: 0;
+  }
+}
+
+/* marking one assignment: the students on the left, one answer on the right */
+.dash .marking {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.dash .marking .names {
+  padding: 6px;
+}
+.dash .marking .names button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 14px;
+  border-radius: 13px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+}
+.dash .marking .names button:hover {
+  background: #f7f4f2;
+}
+.dash .marking .names [aria-current] {
+  background: var(--tint);
+}
+.dash .marking .names small {
+  display: block;
+  color: var(--soft);
+  font-size: 14px;
+  font-weight: 500;
+}
+.dash .marking .names em {
+  flex: none;
+  color: var(--soft);
+  font-size: 15px;
+  font-style: normal;
+  font-weight: 500;
+}
+.dash .marking .names [aria-current] :is(em, small) {
+  color: inherit;
+}
+.dash .marking .names strong {
+  flex: none;
+  font: 700 19px/1 var(--font-gabarito), system-ui, sans-serif;
+}
+.dash .marking .missing {
+  margin-top: 16px;
+  padding: 0 4px;
+  color: var(--soft);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.dash .marking .missing b {
+  display: block;
+  color: var(--ink);
+  font-weight: 600;
+}
+.dash .marking .answer {
+  padding: 24px 26px;
+}
+.dash .marking .answer h2 {
+  font: 700 24px/1.2 var(--font-gabarito), system-ui, sans-serif;
+  letter-spacing: -0.012em;
+}
+.dash .marking .answer h2:focus {
+  outline: none;
+}
+.dash .marking .answer h2 + p {
+  margin-top: 2px;
+  color: var(--soft);
+}
+.dash .marking .text {
+  max-width: 68ch;
+  margin-top: 18px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.dash .marking .file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-top: 18px;
+  overflow-wrap: anywhere;
+}
+.dash .marking .file span {
+  flex: 1 1 200px;
+}
+.dash .marking .file small {
+  display: block;
+  color: var(--soft);
+  font-size: 15px;
+}
+.dash .marking form {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.dash .marking label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 600;
+}
+.dash .marking .grade {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--soft);
+}
+.dash .marking .grade input {
+  width: 96px;
+  height: 56px;
+  color: var(--ink);
+  font: 800 28px/1 var(--font-gabarito), system-ui, sans-serif;
+  text-align: center;
+}
+.dash .marking [role="alert"] {
+  margin-top: 6px;
+  color: #b3271f;
+}
+.dash .marking form > button {
+  justify-self: start;
+}
+.dash .marking .back {
+  display: none;
+}
+@media (max-width: 1023px) {
+  .dash .marking {
+    grid-template-columns: 236px minmax(0, 1fr);
+  }
+}
+@media (max-width: 767px) {
+  /* one at a time: the students, or the answer that was opened */
+  .dash .marking {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dash .marking:not(.open) .answer,
+  .dash .marking.open .who {
+    display: none;
+  }
+  .dash .marking:not(.open) .names [aria-current] {
+    background: none;
+  }
+  .dash .marking:not(.open) .names [aria-current] :is(em, small) {
+    color: var(--soft);
+  }
+  .dash .marking .back {
+    display: inline-block;
+    min-height: 44px;
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+  }
+  .dash .marking .answer {
+    padding: 12px 18px 20px;
   }
 }

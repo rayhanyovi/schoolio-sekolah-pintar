@@ -85,6 +85,7 @@ export async function GET(request: NextRequest) {
     studentName: row.student.name,
     status: row.status,
     grade: row.grade ?? null,
+    feedback: row.feedback ?? "",
     gradeComponent: row.assignment.gradeComponent,
     file: auth.role === ROLES.PARENT ? null : describeSubmissionFile(row),
     submittedAt: row.submittedAt ?? undefined,

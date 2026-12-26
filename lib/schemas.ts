@@ -519,6 +519,7 @@ export const gradeSchema = z.object({
   studentName: z.string(),
   status: z.string(),
   grade: z.number().nullish(),
+  feedback: emptyString,
   gradeComponent: z.string().default("HOMEWORK"),
   file: submissionFileSchema.nullish(),
   submittedAt: dateOptionalSchema,

@@ -332,6 +332,8 @@ function StudentGradesView({ title, allowStudentSelect }: StudentGradesViewProps
                   key={grade.id}
                   title={grade.assignmentTitle}
                   detail={[grade.subjectName]}
+                  text={grade.feedback}
+                  className="noted"
                 >
                   <b className="score">{grade.grade}</b>
                 </Row>

@@ -15,8 +15,8 @@ import {
 import { BellIcon } from "./icons";
 
 /**
- * The newest notifications. The dot is there only when one is unread. The text
- * of a published mark is left out: it holds nothing but an internal id.
+ * The newest notifications. The dot is there only when one is unread. Older
+ * notices of a mark hold nothing but an internal id, so their text is left out.
  */
 export function Bell({ userId }: { userId: string }) {
   const queryClient = useQueryClient();
@@ -70,7 +70,9 @@ export function Bell({ userId }: { userId: string }) {
                   {item.title}
                   {!item.isRead && <span className="vh"> (belum dibaca)</span>}
                 </b>
-                {item.type !== "GRADE_PUBLISHED" && <span>{item.message}</span>}
+                {!item.message.includes("untuk submission ") && (
+                  <span>{item.message}</span>
+                )}
                 <time dateTime={item.createdAt.toISOString()}>
                   {formatDistanceToNow(item.createdAt, {
                     addSuffix: true,

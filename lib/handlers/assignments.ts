@@ -69,5 +69,12 @@ export const submitAssignmentFile = (id: string, file: File) => {
 export const submissionFileUrl = (submissionId: string) =>
   `/api/submissions/${submissionId}/file`;
 
-export const updateSubmission = (id: string, payload: AssignmentPayload) =>
-  apiPatch<AssignmentPayload>(`/api/submissions/${id}`, payload);
+/** Menyimpan nilai dan catatan guru. Siswa dan orang tuanya langsung dikabari. */
+export const gradeSubmission = (
+  id: string,
+  payload: { grade: number; feedback: string | null }
+) =>
+  apiPatch<AssignmentPayload>(`/api/submissions/${id}`, {
+    ...payload,
+    status: "GRADED",
+  });

@@ -163,7 +163,11 @@ export function TeacherHome({
                     {toMark.slice(0, 5).map((item) => (
                       <li key={item.id}>
                         <div>
-                          <b>{item.title}</b>
+                          <b>
+                            <Link href={`/dashboard/assignments/${item.id}`}>
+                              {item.title}
+                            </Link>
+                          </b>
                           <span>{classOf(item)}</span>
                         </div>
                         <em>{item.count} jawaban</em>
@@ -190,6 +194,7 @@ export function TeacherHome({
                 tasks={running}
                 now={now}
                 detail={classOf}
+                href={(task) => `/dashboard/assignments/${task.id}`}
                 none="Tidak ada tugas yang sedang berjalan."
               />
             )}

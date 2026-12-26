@@ -25,7 +25,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Label } from "@/components/ui/label";
 import { SelectQuestionSourceDialog } from "@/components/questions/SelectQuestionSourceDialog";
@@ -41,7 +40,6 @@ import {
   listAssignments,
   setAssignmentQuestions,
   updateAssignment,
-  listAssignmentSubmissions,
   submissionFileUrl,
 } from "@/lib/handlers/assignments";
 import { listSchedules } from "@/lib/handlers/schedules";
@@ -51,7 +49,6 @@ import { listQuestions, listQuestionPackages } from "@/lib/handlers/questions";
 import { listSubjects } from "@/lib/handlers/subjects";
 import { listParentChildren, listStudents, listTeachers } from "@/lib/handlers/users";
 import {
-  AssignmentSubmissionSummary,
   AssignmentSummary,
   ClassSummary,
   GradeSummary,
@@ -113,7 +110,6 @@ function TeacherAssignmentsView() {
   const [packages, setPackages] = useState<QuestionPackageSummary[]>([]);
   const [selectedScheduleId, setSelectedScheduleId] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
-  const [detailAssignment, setDetailAssignment] = useState<AssignmentSummary | null>(null);
   const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
   const [packageDialogOpen, setPackageDialogOpen] = useState(false);
   const [questionsDialogOpen, setQuestionsDialogOpen] = useState(false);
@@ -155,7 +151,7 @@ function TeacherAssignmentsView() {
       const gradedMap: Record<string, number> = {};
       const own = new Set(assignmentData.map((item) => item.id));
       gradeData.forEach((grade) => {
-        if (!own.has(grade.assignmentId)) return;
+        if (!own.has(grade.assignmentId) || grade.status === "PENDING") return;
         submissionMap[grade.assignmentId] =
           (submissionMap[grade.assignmentId] ?? 0) + 1;
         if (grade.status === "GRADED") {
@@ -182,6 +178,8 @@ function TeacherAssignmentsView() {
   const selectedSchedule = schedules.find((s) => s.id === selectedScheduleId);
 
   const isOpen = (assignment: AssignmentSummary) => !isPast(assignment.dueDate);
+  const waitingFor = ({ id: key }: AssignmentSummary) =>
+    (submissionCounts[key] ?? 0) - (gradedCounts[key] ?? 0);
   const query = searchQuery.trim().toLowerCase();
   const filteredAssignments = assignments
     .filter(
@@ -191,9 +189,13 @@ function TeacherAssignmentsView() {
           assignment.subjectId === selectedSchedule.subjectId),
     )
     .filter((assignment) => assignment.title.toLowerCase().includes(query))
-    // running ones first, the nearest deadline on top; then the latest closed
+    // running ones first, the nearest deadline on top; then the closed ones,
+    // starting with those that still wait for marks, the latest on top
     .sort((a, b) => {
       if (isOpen(a) !== isOpen(b)) return isOpen(a) ? -1 : 1;
+      if (!isOpen(a) && waitingFor(a) > 0 !== waitingFor(b) > 0) {
+        return waitingFor(a) > 0 ? -1 : 1;
+      }
       const gap = a.dueDate.getTime() - b.dueDate.getTime();
       return isOpen(a) ? gap : -gap;
     });
@@ -384,7 +386,8 @@ function TeacherAssignmentsView() {
               classNames={classNames || "Semua kelas"}
               submissions={submissions}
               totalStudents={totalStudents}
-              onView={() => setDetailAssignment(assignment)}
+              waiting={waitingFor(assignment)}
+              onView={() => router.push(`/dashboard/assignments/${assignment.id}`)}
               onDelete={() => handleDelete(assignment.id)}
             />
           );
@@ -398,14 +401,6 @@ function TeacherAssignmentsView() {
           </Card>
         )}
       </List>
-
-      <Sheet open={!!detailAssignment} onOpenChange={() => setDetailAssignment(null)}>
-        <SheetContent className="sm:max-w-xl overflow-y-auto">
-          {detailAssignment && (
-            <TeacherAssignmentDetail assignment={detailAssignment} classMap={classMap} />
-          )}
-        </SheetContent>
-      </Sheet>
 
       {isLoading && (
         <p className="rounded-full border bg-background/70 px-4 py-2 text-sm text-muted-foreground inline-flex">
@@ -508,12 +503,19 @@ function StudentAssignmentsView({
             submittedAt: submission?.submittedAt,
             fileUrl: submission?.file ? submissionFileUrl(submission.id) : null,
             grade: submission?.grade ?? null,
+            feedback: submission?.feedback ?? "",
           };
         })
     : [];
 
   const filterAssignments = (status: string) =>
-    assignmentsWithStatus.filter((assignment) => assignment.status === status);
+    assignmentsWithStatus
+      .filter((assignment) => assignment.status === status)
+      // what was handed in last comes first
+      .sort(
+        (a, b) =>
+          (b.submittedAt?.getTime() ?? 0) - (a.submittedAt?.getTime() ?? 0),
+      );
 
   return (
     <div className="space-y-6">
@@ -611,6 +613,7 @@ interface StudentAssignmentCardProps {
     submittedAt?: Date;
     fileUrl: string | null;
     grade?: number | null;
+    feedback: string;
   };
   onWork: () => void;
   allowWork: boolean;
@@ -640,7 +643,12 @@ function StudentAssignmentCard({
         assignment.subjectName,
         ASSIGNMENT_TYPES[getDeliveryType(assignment)],
       ]}
-      text={assignment.description}
+      text={
+        status === "graded" && assignment.feedback
+          ? `Catatan guru: ${assignment.feedback}`
+          : assignment.description
+      }
+      className={status === "graded" && assignment.feedback ? "noted" : undefined}
     >
       {status === "pending" ? (
         <span className="count">
@@ -671,6 +679,7 @@ interface TeacherAssignmentCardProps {
   assignment: AssignmentSummary;
   classNames: string;
   submissions: number;
+  waiting: number;
   totalStudents: number;
   onView: () => void;
   onDelete: () => void;
@@ -680,6 +689,7 @@ function TeacherAssignmentCard({
   assignment,
   classNames,
   submissions,
+  waiting,
   totalStudents,
   onView,
   onDelete,
@@ -700,122 +710,16 @@ function TeacherAssignmentCard({
         </b>
         {isPast(assignment.dueDate) ? "Ditutup" : "Sampai"}{" "}
         {format(assignment.dueDate, "d MMMM", { locale: id })}
+        {waiting > 0 && <b className="soon">{waiting} belum dinilai</b>}
       </span>
       <RowMenu
         about={assignment.title}
         actions={[
-          { label: "Lihat", onSelect: onView },
+          { label: waiting > 0 ? "Nilai jawaban" : "Lihat jawaban", onSelect: onView },
           { label: "Hapus", onSelect: onDelete, danger: true },
         ]}
       />
     </Row>
-  );
-}
-
-function TeacherAssignmentDetail({
-  assignment,
-  classMap,
-}: {
-  assignment: AssignmentSummary;
-  classMap: Map<string, ClassSummary>;
-}) {
-  const [submissions, setSubmissions] = useState<AssignmentSubmissionSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const loadSubmissions = async () => {
-      setIsLoading(true);
-      try {
-        const data = await listAssignmentSubmissions(assignment.id);
-        setSubmissions(data);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadSubmissions();
-  }, [assignment.id]);
-
-  const deliveryType = getDeliveryType(assignment);
-  const kindLabel = assignment.kind ? (ASSIGNMENT_KIND_LABELS[assignment.kind] ?? assignment.kind).toLowerCase() : null;
-  const classNames = assignment.classIds
-    .map((classId) => classMap.get(classId)?.name)
-    .filter(Boolean)
-    .join(", ");
-
-  return (
-    <>
-      <SheetHeader className="pr-10 text-left">
-        <SheetTitle>{assignment.title}</SheetTitle>
-        <SheetDescription className="text-base">
-          {[
-            assignment.subjectName,
-            classNames || "semua kelas",
-            kindLabel,
-            ASSIGNMENT_TYPES[deliveryType].toLowerCase(),
-            `paling lambat ${format(assignment.dueDate, "d MMMM yyyy", { locale: id })}`,
-          ]
-            .filter(Boolean)
-            .join(", ")}
-        </SheetDescription>
-      </SheetHeader>
-      {assignment.description && (
-        <p className="mt-5 whitespace-pre-line">{assignment.description}</p>
-      )}
-      <section className="mt-6">
-        <h3 className="font-display text-lg font-bold">
-          {submissions.length} mengumpulkan
-        </h3>
-        {isLoading ? (
-          <p className="py-3 text-muted-foreground">Memuat jawaban…</p>
-        ) : submissions.length > 0 ? (
-          <ul>
-            {submissions.map((sub) => (
-              <li
-                key={sub.id}
-                className="flex items-center gap-3 border-b py-3 last:border-0"
-              >
-                <span className="min-w-0 flex-1">
-                  <b className="block font-medium">{sub.studentName}</b>
-                  <span className="block text-sm text-muted-foreground">
-                    {sub.submittedAt
-                      ? format(sub.submittedAt, "d MMMM yyyy", { locale: id })
-                      : "Belum mengumpulkan"}
-                  </span>
-                  {sub.file ? (
-                    <a
-                      href={submissionFileUrl(sub.id)}
-                      download
-                      className="break-all text-sm font-medium underline underline-offset-4"
-                    >
-                      Unduh {sub.file.name}
-                    </a>
-                  ) : (
-                    deliveryType === "FILE" && (
-                      <span className="text-sm text-muted-foreground">
-                        Berkas tidak tersedia
-                      </span>
-                    )
-                  )}
-                </span>
-                {sub.status === "GRADED" ? (
-                  <b className="font-display text-xl">{sub.grade ?? "-"}</b>
-                ) : (
-                  <span className="text-sm text-muted-foreground">
-                    {sub.status === "SUBMITTED"
-                      ? "Menunggu dinilai"
-                      : "Belum dinilai"}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="py-3 text-muted-foreground">
-            Belum ada yang mengumpulkan.
-          </p>
-        )}
-      </section>
-    </>
   );
 }
 
