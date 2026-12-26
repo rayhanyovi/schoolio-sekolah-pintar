@@ -222,7 +222,6 @@ export const classFormSchema = z.object({
   major: emptyString,
   section: z.string(),
   homeroomTeacherId: emptyString,
-  academicYear: emptyString,
 });
 export type ClassFormValues = z.infer<typeof classFormSchema>;
 
@@ -472,6 +471,8 @@ export const attendanceSessionSchema = z.object({
   date: dateSchema,
   startTime: emptyString,
   endTime: emptyString,
+  /** Guru tidak bisa mengisinya lagi: sudah dikunci atau lewat batas waktunya. */
+  isClosed: z.boolean().optional(),
 });
 export const attendanceSessionListSchema = z.array(attendanceSessionSchema);
 export type AttendanceSessionSummary = z.infer<typeof attendanceSessionSchema>;

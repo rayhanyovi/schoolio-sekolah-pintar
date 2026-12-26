@@ -55,8 +55,8 @@ export const sendPasswordResetEmail = ({
 }: SendPasswordResetEmailPayload) =>
   sendEmail({
     to,
-    subject: "Reset Password Akun Sekolah Pintar",
-    text: `Kami menerima permintaan reset password. Buka tautan ini untuk lanjut: ${resetUrl}. Tautan berlaku 30 menit.`,
+    subject: "Reset Kata Sandi Akun Sekolah Pintar",
+    text: `Kami menerima permintaan reset kata sandi. Buka tautan ini untuk lanjut: ${resetUrl}. Tautan berlaku 30 menit.`,
     html: `<p>Kami menerima permintaan reset password.</p><p><a href="${resetUrl}">Klik di sini untuk reset password</a></p><p>Tautan berlaku 30 menit.</p>`,
   });
 

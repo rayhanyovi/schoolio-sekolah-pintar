@@ -18,6 +18,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { useFrozen } from "@/hooks/use-frozen";
 import { cn } from "@/lib/utils";
 
 /** One white card with a line between its rows. */
@@ -88,18 +89,24 @@ export function ConfirmRemove({
   onConfirm: () => void;
   onClose: () => void;
 }) {
+  const isOpen = what !== null;
+  const shown = {
+    what: useFrozen(isOpen, what),
+    label: useFrozen(isOpen, label),
+    warning: useFrozen(isOpen, warning),
+  };
   return (
     <AlertDialog
-      open={what !== null}
+      open={isOpen}
       onOpenChange={(open) => !open && onClose()}
     >
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>
-            {label} {what}?
+            {shown.label} {shown.what}?
           </AlertDialogTitle>
           <AlertDialogDescription>
-            {warning ? `${warning} ` : ""}Ini tidak bisa dikembalikan.
+            {shown.warning ? `${shown.warning} ` : ""}Ini tidak bisa dikembalikan.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -108,7 +115,7 @@ export function ConfirmRemove({
             onClick={onConfirm}
             className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
           >
-            {label}
+            {shown.label}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>

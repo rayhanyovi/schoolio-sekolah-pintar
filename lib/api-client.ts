@@ -33,6 +33,8 @@ const LONG_CACHE_TTL_MS = 60_000;
 
 const responseCache = new Map<string, CacheEntry>();
 const inflightCache = new Map<string, Promise<unknown>>();
+/** Naik setiap cache dikosongkan, supaya jawaban lama tidak ikut disimpan. */
+let cacheGeneration = 0;
 
 const stripQueryString = (value: string) => value.split("?")[0] ?? value;
 
@@ -82,6 +84,7 @@ const getCacheTtlMs = (path: string) => {
 };
 
 export const invalidateApiCache = () => {
+  cacheGeneration += 1;
   responseCache.clear();
   inflightCache.clear();
 };
@@ -128,7 +131,7 @@ const throwApiError = (status: number, payload: unknown) => {
           message:
             typeof payloadRecord?.message === "string"
               ? payloadRecord.message
-              : "Request failed",
+              : "Permintaan gagal. Coba lagi.",
         };
   const err = new Error(error.message) as Error & {
     code?: string;
@@ -211,25 +214,31 @@ export const apiRequest = async <T>(
   };
 
   if (!shouldUseResponseCache || cacheTtlMs <= 0) {
-    const result = await executeRequest();
-    if (!shouldUseResponseCache) {
-      invalidateApiCache();
+    try {
+      return await executeRequest();
+    } finally {
+      // Yang gagal pun bisa sudah mengubah sebagian data.
+      if (!shouldUseResponseCache) invalidateApiCache();
     }
-    return result;
   }
 
+  const generation = cacheGeneration;
   const requestPromise = executeRequest();
   inflightCache.set(cacheKey, requestPromise);
 
   try {
     const result = await requestPromise;
-    responseCache.set(cacheKey, {
-      data: result,
-      expiresAt: Date.now() + cacheTtlMs,
-    });
+    if (generation === cacheGeneration) {
+      responseCache.set(cacheKey, {
+        data: result,
+        expiresAt: Date.now() + cacheTtlMs,
+      });
+    }
     return result;
   } finally {
-    inflightCache.delete(cacheKey);
+    if (inflightCache.get(cacheKey) === requestPromise) {
+      inflightCache.delete(cacheKey);
+    }
   }
 };
 

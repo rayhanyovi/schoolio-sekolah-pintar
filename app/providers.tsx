@@ -20,7 +20,11 @@ export function Providers({ children }: ProvidersProps) {
             staleTime: 30_000,
             gcTime: 5 * 60_000,
             refetchOnWindowFocus: false,
-            retry: 1,
+            // Ditolak atau tidak ditemukan: mengulang tidak mengubah jawabannya.
+            retry: (count, error) => {
+              const { status = 0 } = error as { status?: number };
+              return count < 1 && (status < 400 || status >= 500);
+            },
           },
           mutations: {
             retry: 0,
