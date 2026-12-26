@@ -6,22 +6,28 @@ import type { ReactNode } from "react";
  */
 export function PageHead({
   title,
+  picture,
   facts = [],
   isLoading = false,
   children,
 }: {
   title: string;
+  /** Stands in front of the title. */
+  picture?: ReactNode;
   facts?: string[];
   isLoading?: boolean;
   children?: ReactNode;
 }) {
   return (
     <header className="page-head">
-      <div>
-        <h1>{title}</h1>
-        {(isLoading || facts.length > 0) && (
-          <p>{isLoading ? "Sebentar..." : `${facts.join(", ")}.`}</p>
-        )}
+      <div className={picture ? "titled" : undefined}>
+        {picture}
+        <div>
+          <h1>{title}</h1>
+          {(isLoading || facts.length > 0) && (
+            <p>{isLoading ? "Sebentar..." : `${facts.join(", ")}.`}</p>
+          )}
+        </div>
       </div>
       {children && <div className="actions">{children}</div>}
     </header>

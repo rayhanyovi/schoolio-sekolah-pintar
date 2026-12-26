@@ -5,7 +5,7 @@ import type { ReactNode } from "react";
  * characters, two or three each. They have no outline and keep their colours
  * whether the item is selected or not.
  */
-const C = {
+export const C = {
   ink: "#35191d",
   pink: "#f8bcb3",
   sun: "#f9bd5b",
@@ -18,7 +18,7 @@ const C = {
   paper: "#fdeeda",
 };
 
-const Icon = ({ children }: { children: ReactNode }) => (
+export const Icon = ({ children }: { children: ReactNode }) => (
   <svg
     width="24"
     height="24"
@@ -30,7 +30,7 @@ const Icon = ({ children }: { children: ReactNode }) => (
   </svg>
 );
 /** A line drawn as part of a shape, such as text on paper or a clock's hand. */
-const Line = ({
+export const Line = ({
   d,
   color = C.ink,
   w = 1.8,
@@ -186,6 +186,27 @@ export const ReportIcon = () => (
   </Icon>
 );
 
+/** A report card: a folder with a ribbon and lines of marks. */
+export const RaporIcon = () => (
+  <Icon>
+    <rect x="3.500" y="2" width="17" height="20" rx="2.600" fill={C.batik} />
+    <rect
+      x="6.300"
+      y="4.800"
+      width="11.400"
+      height="14.400"
+      rx="1.400"
+      fill={C.paper}
+    />
+    <Line d="M8.800 9h4.200M8.800 12.500h2.500" />
+    <path
+      d="m13.600 16-.500 5.500 2.400-1.500 2.400 1.500-.500-5.500z"
+      fill={C.rose}
+    />
+    <circle cx="15.500" cy="14.300" r="3.300" fill={C.sun} />
+  </Icon>
+);
+
 export const StarIcon = () => (
   <Icon>
     <path d="m7.200 13-2 9 6.800-3.300L18.800 22l-2-9z" fill={C.rose} />
@@ -274,6 +295,16 @@ export const NoteIcon = () => (
     />
     <path d="M21.500 15H17a2 2 0 0 0-2 2v4.500z" fill={C.amber} />
     <Line d="M7 8.500h10M7 12.500h6.500" />
+  </Icon>
+);
+
+export const MailIcon = () => (
+  <Icon>
+    <rect x="1.500" y="4.500" width="21" height="15.500" rx="3" fill={C.rose} />
+    <path
+      d="M2.300 6.300A3 3 0 0 1 4.500 4.500h15a3 3 0 0 1 2.200 1.800L13.600 13a2.600 2.600 0 0 1-3.200 0z"
+      fill={C.paper}
+    />
   </Icon>
 );
 
