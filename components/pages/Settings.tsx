@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { List, Row } from "@/components/dash/List";
+import { PersonIcon } from "@/components/dash/icons";
 import { PageHead } from "@/components/dash/PageHead";
 import { AcademicYears } from "@/components/settings/AcademicYears";
 import { LessonHours } from "@/components/settings/LessonHours";
@@ -85,6 +86,11 @@ export default function Settings() {
           {reminders.map((item) => (
             <Row
               key={item.id}
+              before={
+                <span className="mark" data-hue="sun" aria-hidden="true">
+                  <PersonIcon />
+                </span>
+              }
               title={item.title}
               onOpen={
                 item.href === "/dashboard/settings"

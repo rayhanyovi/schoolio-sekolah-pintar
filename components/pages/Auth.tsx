@@ -158,8 +158,8 @@ export default function Auth() {
       toast({
         title: mode === "login" ? "Login berhasil" : "Registrasi berhasil",
         description: result.onboardingCompleted
-          ? "Anda akan diarahkan ke dashboard."
-          : "Lanjutkan setup awal akun Anda.",
+          ? "Kamu akan diarahkan ke dashboard."
+          : "Lanjutkan setup awal akunmu.",
       });
 
       const invite = new URLSearchParams();

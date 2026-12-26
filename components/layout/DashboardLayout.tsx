@@ -128,13 +128,14 @@ export function DashboardLayout({
           <p>{format(new Date(), "EEEE, d MMMM", { locale: indonesian })}</p>
           {shouldShowDemoRibbon && <DemoWaitlistRibbon />}
           <HelpMenu role={role} />
-          <Bell userId={selectedUserId} />
+          <Bell role={role} userId={selectedUserId} />
         </header>
 
         <RoleProvider
           role={role}
           userId={selectedUserId}
           userName={selectedUserName}
+          rename={setSelectedUserName}
         >
           <main id="dashboard-main" tabIndex={-1}>
             <div className="inner">{children}</div>

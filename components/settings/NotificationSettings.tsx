@@ -1,6 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  MailIcon,
+  PresentIcon,
+  StarIcon,
+  TaskIcon,
+} from "@/components/dash/icons";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -9,10 +15,28 @@ import {
 } from "@/lib/handlers/settings";
 
 const CHOICES = [
-  ["assignmentReminders", "Tugas", "Tugas baru dan batas waktunya."],
-  ["gradePublished", "Nilai", "Saat nilai atau rapor keluar."],
-  ["attendanceAlerts", "Absensi", "Saat ada yang tidak masuk."],
-  ["emailNotifications", "Kirim juga ke email", "Selain muncul di lonceng."],
+  [
+    "assignmentReminders",
+    "Tugas",
+    "Tugas baru dan batas waktunya.",
+    TaskIcon,
+    "sky",
+  ],
+  ["gradePublished", "Nilai", "Saat nilai atau rapor keluar.", StarIcon, "sun"],
+  [
+    "attendanceAlerts",
+    "Absensi",
+    "Saat ada yang tidak masuk.",
+    PresentIcon,
+    "green",
+  ],
+  [
+    "emailNotifications",
+    "Kirim juga ke email",
+    "Selain muncul di lonceng.",
+    MailIcon,
+    "pink",
+  ],
 ] as const;
 
 type Preferences = Record<(typeof CHOICES)[number][0], boolean>;
@@ -56,8 +80,11 @@ export function NotificationSettings() {
   }
   return (
     <div className="list">
-      {CHOICES.map(([key, label, hint]) => (
+      {CHOICES.map(([key, label, hint, Picture, hue]) => (
         <label key={key} className="list-row cursor-pointer">
+          <span className="mark" data-hue={hue} aria-hidden="true">
+            <Picture />
+          </span>
           <span className="what">
             <strong>{label}</strong>
             <span className="block text-muted-foreground">{hint}</span>

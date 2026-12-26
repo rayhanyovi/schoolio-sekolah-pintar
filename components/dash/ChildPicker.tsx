@@ -24,7 +24,8 @@ export function useViewedStudent() {
   const storageKey = `schoolio-child-${userId}`;
   const [picked, setPicked] = useState("");
   const pickedId =
-    picked || (isParent && typeof window !== "undefined"
+    picked ||
+    (isParent && typeof window !== "undefined"
       ? (window.sessionStorage.getItem(storageKey) ?? "")
       : "");
   const pick = (id: string) => {
@@ -77,4 +78,4 @@ export function ChildPicker({
 }
 
 export const NO_CHILDREN =
-  "Akun ini belum terhubung ke siswa. Hubungi admin sekolah";
+  "Akun ini belum terhubung ke siswa. Tambahkan anakmu di Profil, atau minta admin sekolah";

@@ -162,7 +162,7 @@ export function HelpMenu({ role }: HelpMenuProps) {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="max-w-2xl bg-card/95">
           <DialogHeader>
-            <DialogTitle>Bantuan Fitur</DialogTitle>
+            <DialogTitle>Bantuan</DialogTitle>
             <DialogDescription>
               {roleFilteredRoute
                 ? `Panduan untuk ${roleFilteredRoute.route}`
