@@ -46,6 +46,7 @@ describe("notification service", () => {
       user: {
         findMany: vi.fn().mockResolvedValue([
           {
+            id: "user-email-enabled",
             email: "enabled@example.com",
           },
         ]),
@@ -76,7 +77,7 @@ describe("notification service", () => {
         id: { in: ["user-email-enabled"] },
         email: { not: null },
       },
-      select: { email: true },
+      select: { id: true, email: true },
     });
     expect(sendNotificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({

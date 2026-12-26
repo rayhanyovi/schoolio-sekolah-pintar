@@ -99,9 +99,6 @@ const remapReportCards = (
     return item;
   }) as Prisma.InputJsonValue;
 
-const cloneRequiredJson = (value: Prisma.JsonValue) =>
-  value as Prisma.InputJsonValue;
-
 const mapEntityId = (
   entityType: string,
   entityId: string | null,
@@ -232,6 +229,10 @@ const cloneTemplateSchoolGraph = async (
           ? buildSandboxIdentifier(row.authUserId, instanceId)
           : null,
         email: buildSandboxEmail(row.email, instanceId),
+        // Tanpa ini demo admin dibuka dengan pengingat "Lengkapi data diri".
+        birthDate:
+          row.birthDate ??
+          (row.role === "ADMIN" ? new Date("1986-04-12") : null),
       })),
     }),
   );

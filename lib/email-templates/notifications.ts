@@ -8,11 +8,11 @@ type NotificationEmailInput = {
 };
 
 const TYPE_LABELS: Record<NotificationType, string> = {
-  ASSIGNMENT_NEW: "Tugas Baru",
-  ASSIGNMENT_DEADLINE: "Pengingat Deadline Tugas",
-  GRADE_PUBLISHED: "Nilai Dipublikasikan",
-  ATTENDANCE_ALERT: "Peringatan Absensi",
-  SYSTEM: "Notifikasi Sistem",
+  ASSIGNMENT_NEW: "Tugas baru",
+  ASSIGNMENT_DEADLINE: "Batas waktu tugas",
+  GRADE_PUBLISHED: "Nilai keluar",
+  ATTENDANCE_ALERT: "Absensi",
+  SYSTEM: "Kabar dari sekolah",
 };
 
 const escapeHtml = (value: string) =>

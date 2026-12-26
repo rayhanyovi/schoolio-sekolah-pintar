@@ -1526,7 +1526,7 @@ async function main() {
       notify(student.id, item.given, {
         type: "ASSIGNMENT_NEW",
         title: `Tugas baru: ${item.title}`,
-        message: `Ada tugas baru dengan deadline ${longDate(item.due)}.`,
+        message: `Dikumpulkan paling lambat ${longDate(item.due)}.`,
         data: { assignmentId: item.id, subjectId: item.subject.id, dueDate: item.due.toISOString() },
         triggeredById: teacherOf.get(item.subject.code)!,
       });
@@ -1537,8 +1537,11 @@ async function main() {
     for (const recipientId of [mark.student.id, mark.student.parent.id]) {
       notify(recipientId, past(plus(mark.item.due, 1)), {
         type: "GRADE_PUBLISHED",
-        title: "Nilai Dipublikasikan",
-        message: `Nilai terbaru telah dipublikasikan untuk submission ${mark.item.id}.`,
+        title: "Nilai baru keluar",
+        message:
+          recipientId === mark.student.id
+            ? `${mark.item.title}: ${mark.grade}.`
+            : `${mark.student.name} mendapat ${mark.grade} untuk ${mark.item.title}.`,
         data: { assignmentId: mark.item.id, submissionId: mark.id, studentId: mark.student.id, grade: mark.grade },
         triggeredById: teacherOf.get(mark.item.subject.code)!,
       });
