@@ -27,7 +27,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockQuestions.find((row) => row.id === routeParams.id);
-    if (!item) return jsonError("NOT_FOUND", "Question not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Soal tidak ditemukan", 404);
     return jsonOk(item);
   }
 
@@ -35,7 +35,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, subject: { schoolId } },
     include: { subject: true },
   });
-  if (!row) return jsonError("NOT_FOUND", "Question not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Soal tidak ditemukan", 404);
 
   const data = {
     id: row.id,
@@ -69,7 +69,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, subject: { schoolId } },
     select: { id: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Question not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Soal tidak ditemukan", 404);
 
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
@@ -110,7 +110,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, subject: { schoolId } },
     select: { id: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Question not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Soal tidak ditemukan", 404);
 
   const refused = await removeQuestion(routeParams.id);
   if (refused) return refused;

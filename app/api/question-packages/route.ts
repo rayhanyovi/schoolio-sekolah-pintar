@@ -92,7 +92,7 @@ export async function POST(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.name) {
-    return jsonError("VALIDATION_ERROR", "name is required");
+    return jsonError("VALIDATION_ERROR", "Nama paket wajib diisi");
   }
 
   const subjectId = await resolveSchoolSubjectId(schoolId, body);

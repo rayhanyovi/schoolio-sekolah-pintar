@@ -27,7 +27,7 @@ export async function GET(request: Request, { params }: Params) {
     where: { id, subject: { schoolId } },
     select: { teacherId: true, classes: { select: { classId: true } } },
   });
-  if (!assignment) return jsonError("NOT_FOUND", "Assignment not found", 404);
+  if (!assignment) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && assignment.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
   }
@@ -74,7 +74,7 @@ export async function PUT(request: Request, { params }: Params) {
     where: { id, subject: { schoolId } },
     select: { teacherId: true },
   });
-  if (!assignment) return jsonError("NOT_FOUND", "Assignment not found", 404);
+  if (!assignment) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && assignment.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah soal tugas ini", 403);
   }
@@ -86,7 +86,7 @@ export async function PUT(request: Request, { params }: Params) {
   const questionPackageId: string | null = body?.questionPackageId ?? null;
 
   if (questionIds && !Array.isArray(questionIds)) {
-    return jsonError("VALIDATION_ERROR", "questionIds must be an array");
+    return jsonError("VALIDATION_ERROR", "Daftar soal tidak valid");
   }
   const referenceError = await rejectForeignReferences(schoolId, {
     questionIds,

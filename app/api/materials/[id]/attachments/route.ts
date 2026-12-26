@@ -25,7 +25,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, subject: { schoolId } },
     select: { teacherId: true },
   });
-  if (!material) return jsonError("NOT_FOUND", "Material not found", 404);
+  if (!material) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && material.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah materi ini", 403);
   }

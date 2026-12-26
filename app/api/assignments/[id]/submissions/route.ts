@@ -139,15 +139,19 @@ export async function POST(request: NextRequest, { params }: Params) {
       lateUntil: true,
       maxAttempts: true,
       deliveryType: true,
+      status: true,
       classes: { select: { classId: true } },
     },
   });
   if (!assignment) {
-    return jsonError("NOT_FOUND", "Assignment not found", 404);
+    return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   }
   const ownClassId = await getStudentClassId(auth.userId);
   if (!assignment.classes.some((link) => link.classId === ownClassId)) {
     return jsonError("FORBIDDEN", "Tugas ini bukan untuk kelas siswa ini", 403);
+  }
+  if (assignment.status === "CLOSED") {
+    return jsonError("CONFLICT", "Tugas ini sudah ditutup", 409);
   }
   const submitWindow = canSubmitAssignmentAt({
     dueDate: assignment.dueDate,
@@ -183,6 +187,12 @@ export async function POST(request: NextRequest, { params }: Params) {
       return jsonError("VALIDATION_ERROR", "Belum ada soal yang dijawab", 400);
     }
     body.response = { answers };
+  } else if (!file) {
+    const written =
+      typeof body.response === "string" ? body.response : body.response?.text;
+    if (typeof written !== "string" || !written.trim()) {
+      return jsonError("VALIDATION_ERROR", "Jawabannya masih kosong", 400);
+    }
   }
   const fileKey = file
     ? `submissions/${assignment.id}/${auth.userId}/${randomUUID()}`
@@ -281,7 +291,7 @@ export async function POST(request: NextRequest, { params }: Params) {
   if (!row) {
     return jsonError(
       "CONFLICT",
-      "Jumlah percobaan submit telah melebihi batas maxAttempts",
+      `Tugas ini hanya bisa dikumpulkan ${assignment.maxAttempts} kali`,
       409
     );
   }

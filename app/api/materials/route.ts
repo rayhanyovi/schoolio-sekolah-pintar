@@ -62,7 +62,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && classId !== ownClassId) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     if (classId) {
       where.classId = ownClassId;
@@ -77,7 +77,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && !linkedClassIds.includes(classId)) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     if (classId) {
       where.classId = classId;
@@ -139,8 +139,8 @@ export async function POST(request: NextRequest) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  if (!body?.title || !body?.subjectId) {
-    return jsonError("VALIDATION_ERROR", "title and subjectId are required");
+  if (!String(body?.title ?? "").trim() || !body?.subjectId) {
+    return jsonError("VALIDATION_ERROR", "Judul dan mata pelajaran wajib diisi");
   }
 
   if (auth.role === ROLES.TEACHER) {
@@ -162,7 +162,7 @@ export async function POST(request: NextRequest) {
   const teacherId =
     auth.role === ROLES.ADMIN ? body.teacherId : auth.userId;
   if (!teacherId) {
-    return jsonError("VALIDATION_ERROR", "teacherId is required", 400);
+    return jsonError("VALIDATION_ERROR", "Guru wajib dipilih", 400);
   }
 
   const referenceError = await rejectForeignReferences(schoolId, {

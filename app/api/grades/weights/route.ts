@@ -119,7 +119,7 @@ export async function PATCH(request: NextRequest) {
   if (!body?.subjectId || !body?.classId || !body?.semester) {
     return jsonError(
       "VALIDATION_ERROR",
-      "subjectId, classId, semester are required",
+      "Mata pelajaran, kelas, dan semester wajib diisi",
       400
     );
   }

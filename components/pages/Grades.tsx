@@ -1,6 +1,7 @@
-'use client';
+"use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { ROLES } from "@/lib/constants";
 import { useRoleContext } from "@/hooks/useRoleContext";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,16 +9,15 @@ import { List, Row } from "@/components/dash/List";
 import { PageHead } from "@/components/dash/PageHead";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { User } from "lucide-react";
+import {
+  ChildPicker,
+  NO_CHILDREN,
+  useViewedStudent,
+} from "@/components/dash/ChildPicker";
+import { classSubjects } from "@/lib/class-subjects";
+import { getErrorMessage } from "@/lib/utils";
 import { listSchedules } from "@/lib/handlers/schedules";
 import { getGradesSummary, listGrades } from "@/lib/handlers/grades";
-import { listParentChildren, listStudents } from "@/lib/handlers/users";
-import {
-  GradeSummary,
-  GradeSummaryRow,
-  ScheduleSummary,
-  UserSummary,
-} from "@/lib/schemas";
 
 const decimal = (value: number) =>
   value.toLocaleString("id-ID", {
@@ -27,60 +27,40 @@ const decimal = (value: number) =>
 
 export default function Grades() {
   const { role } = useRoleContext();
-
   if (role === ROLES.TEACHER || role === ROLES.ADMIN) {
     return <TeacherGradesView />;
   }
-
-  if (role === ROLES.PARENT) {
-    return <StudentGradesView title="Nilai Anak" allowStudentSelect />;
-  }
-
-  return <StudentGradesView title="Nilai Saya" allowStudentSelect={false} />;
+  return (
+    <StudentGradesView
+      title={role === ROLES.PARENT ? "Nilai anak" : "Nilai saya"}
+    />
+  );
 }
 
 function TeacherGradesView() {
-  const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
-  const [selectedScheduleId, setSelectedScheduleId] = useState<string>("");
-  const [gradeSummary, setGradeSummary] = useState<GradeSummaryRow[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    const loadSchedules = async () => {
-      setIsLoading(true);
-      try {
-        const data = await listSchedules();
-        setSchedules(data);
-        if (!selectedScheduleId && data.length > 0) {
-          setSelectedScheduleId(data[0].id);
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadSchedules();
-  }, [selectedScheduleId]);
-
-  useEffect(() => {
-    const loadGrades = async () => {
-      const selected = schedules.find((schedule) => schedule.id === selectedScheduleId);
-      if (!selected) {
-        setGradeSummary([]);
-        return;
-      }
-      setIsLoading(true);
-      try {
-        const summary = await getGradesSummary({
-          classId: selected.classId,
-          subjectId: selected.subjectId,
-        });
-        setGradeSummary(summary);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadGrades();
-  }, [selectedScheduleId, schedules]);
+  const { userId } = useRoleContext();
+  const [pickedKey, setPickedKey] = useState("");
+  const schedulesQuery = useQuery({
+    queryKey: ["schedules", userId],
+    queryFn: () => listSchedules(),
+    staleTime: 0,
+  });
+  const lessons = classSubjects(schedulesQuery.data ?? []);
+  const lesson = lessons.find((item) => item.key === pickedKey) ?? lessons[0];
+  const summaryQuery = useQuery({
+    queryKey: ["grades-summary", userId, lesson?.key],
+    queryFn: () =>
+      getGradesSummary({
+        classId: lesson.classId,
+        subjectId: lesson.subjectId,
+      }),
+    enabled: Boolean(lesson),
+    staleTime: 0,
+  });
+  const gradeSummary = summaryQuery.data ?? [];
+  const error = schedulesQuery.error ?? summaryQuery.error;
+  const hasNoLessons = schedulesQuery.isSuccess && !lessons.length;
+  const isLoading = !error && !hasNoLessons && summaryQuery.isPending;
 
   const classAverage = gradeSummary.length
     ? gradeSummary.reduce((sum, row) => sum + row.average, 0) / gradeSummary.length
@@ -94,30 +74,41 @@ function TeacherGradesView() {
 
   return (
     <div className="space-y-6">
-      <PageHead title="Penilaian" facts={[`${gradeSummary.length} siswa`, `rata-rata ${decimal(classAverage)}`, `tertinggi ${decimal(highestAvg)}`, `terendah ${decimal(lowestAvg)}`]} isLoading={isLoading}>
-        <Select value={selectedScheduleId} onValueChange={setSelectedScheduleId}>
-            <SelectTrigger className="w-full sm:w-[300px]" aria-label="Pilih jadwal penilaian">
-              <SelectValue placeholder={isLoading ? "Memuat jadwal…" : "Pilih jadwal…"} />
+      <PageHead title="Penilaian" facts={!gradeSummary.length ? [hasNoLessons ? "Belum ada jadwal mengajar" : "Belum ada nilai"] : [`${gradeSummary.length} siswa punya nilai`, `rata-rata ${decimal(classAverage)}`, `tertinggi ${decimal(highestAvg)}`, `terendah ${decimal(lowestAvg)}`]} isLoading={isLoading}>
+        {lesson && (
+          <Select value={lesson.key} onValueChange={setPickedKey}>
+            <SelectTrigger
+              className="w-full sm:w-[300px]"
+              aria-label="Kelas dan mata pelajaran"
+            >
+              <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {schedules.map((schedule) => (
-                <SelectItem key={schedule.id} value={schedule.id}>
-                  {schedule.className} - {schedule.subjectName}
+              {lessons.map((item) => (
+                <SelectItem key={item.key} value={item.key}>
+                  {item.label}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
+        )}
       </PageHead>
 
-      <Card>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {getErrorMessage(error, "Nilai belum bisa dimuat.")}
+        </p>
+      )}
+
+      {!hasNoLessons && !error && <Card>
         <CardContent className="p-2">
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
                   <TableHead className="w-12">No</TableHead>
-                  <TableHead>Nama Siswa</TableHead>
-                  <TableHead className="text-center">Jumlah Tugas</TableHead>
+                  <TableHead>Nama</TableHead>
+                  <TableHead className="text-center">Tugas dinilai</TableHead>
                   <TableHead className="text-center">Rata-rata</TableHead>
                   <TableHead className="text-center">Status</TableHead>
                 </TableRow>
@@ -139,7 +130,7 @@ function TeacherGradesView() {
                 {gradeSummary.length === 0 && (
                   <TableRow>
                     <TableCell colSpan={5} className="text-center text-muted-foreground py-6">
-                      Belum ada data nilai
+                      {isLoading ? "Memuat nilai..." : "Belum ada tugas yang dinilai di kelas ini."}
                     </TableCell>
                   </TableRow>
                 )}
@@ -147,71 +138,30 @@ function TeacherGradesView() {
             </Table>
           </div>
         </CardContent>
-      </Card>
+      </Card>}
     </div>
   );
 }
 
-type StudentGradesViewProps = {
-  title: string;
-  allowStudentSelect: boolean;
-};
-
-function StudentGradesView({ title, allowStudentSelect }: StudentGradesViewProps) {
-  const [students, setStudents] = useState<UserSummary[]>([]);
-  const [selectedStudentId, setSelectedStudentId] = useState<string>("");
-  const [grades, setGrades] = useState<GradeSummary[]>([]);
-  const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const showNoStudents = allowStudentSelect && !isLoading && students.length === 0;
-
-  useEffect(() => {
-    const loadBase = async () => {
-      setIsLoading(true);
-      try {
-        const studentPromise = allowStudentSelect ? listParentChildren() : listStudents();
-        const [studentsData, schedulesData] = await Promise.all([
-          studentPromise,
-          listSchedules(),
-        ]);
-        setStudents(studentsData);
-        setSchedules(schedulesData);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadBase();
-  }, [allowStudentSelect]);
-
-  useEffect(() => {
-    if (!students.length) {
-      setSelectedStudentId("");
-      return;
-    }
-    if (!selectedStudentId || !students.some((student) => student.id === selectedStudentId)) {
-      setSelectedStudentId(students[0].id);
-    }
-  }, [students, selectedStudentId]);
-
-  useEffect(() => {
-    const loadGrades = async () => {
-      if (!selectedStudentId) {
-        setGrades([]);
-        return;
-      }
-      setIsLoading(true);
-      try {
-        const data = await listGrades({ studentId: selectedStudentId });
-        setGrades(data);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    loadGrades();
-  }, [selectedStudentId]);
-
-  const selectedStudent = students.find((student) => student.id === selectedStudentId);
-  const classId = selectedStudent?.studentProfile?.classId ?? null;
+function StudentGradesView({ title }: { title: string }) {
+  const { userId } = useRoleContext();
+  const viewed = useViewedStudent();
+  const { studentId, classId, hasNoChildren } = viewed;
+  const schedulesQuery = useQuery({
+    queryKey: ["schedules", userId],
+    queryFn: () => listSchedules(),
+    staleTime: 0,
+  });
+  const gradesQuery = useQuery({
+    queryKey: ["submissions", studentId],
+    queryFn: () => listGrades({ studentId }),
+    enabled: Boolean(studentId),
+    staleTime: 0,
+  });
+  const error = viewed.error ?? gradesQuery.error;
+  const isLoading = !error && !hasNoChildren && gradesQuery.isPending;
+  const schedules = useMemo(() => schedulesQuery.data ?? [], [schedulesQuery.data]);
+  const grades = useMemo(() => gradesQuery.data ?? [], [gradesQuery.data]);
   const teacherBySubject = useMemo(() => {
     const map = new Map<string, string>();
     schedules
@@ -264,42 +214,17 @@ function StudentGradesView({ title, allowStudentSelect }: StudentGradesViewProps
 
   return (
     <div className="space-y-6">
-      <PageHead title={title} facts={[`Rata-rata ${decimal(overallAverage)} dari ${totalAssignments} tugas di ${subjectGrades.length} mata pelajaran`]}>
-        {allowStudentSelect && (
-          <Select value={selectedStudentId} onValueChange={setSelectedStudentId}>
-            <SelectTrigger className="w-full sm:w-[200px]" aria-label="Pilih siswa">
-              <SelectValue placeholder="Pilih siswa..." />
-            </SelectTrigger>
-            <SelectContent>
-              {students.map((student) => (
-                <SelectItem key={student.id} value={student.id}>
-                  <div className="flex items-center gap-2">
-                    <User className="h-4 w-4" />
-                    {student.name}
-                  </div>
-                </SelectItem>
-              ))}
-              {students.length === 0 && (
-                <SelectItem value="none" disabled>
-                  Belum ada siswa
-                </SelectItem>
-              )}
-            </SelectContent>
-          </Select>
-        )}
+      <PageHead title={title} facts={[hasNoChildren ? NO_CHILDREN : subjectGrades.length ? `Rata-rata ${decimal(overallAverage)} dari ${totalAssignments} tugas di ${subjectGrades.length} mata pelajaran` : "Belum ada nilai"]} isLoading={isLoading}>
+        <ChildPicker {...viewed} />
       </PageHead>
 
-      {showNoStudents && (
-        <Card className="border-dashed p-8">
-          <div className="text-center text-muted-foreground">
-            <User className="h-10 w-10 mx-auto mb-3 opacity-50" />
-            <p>Belum ada siswa terdaftar</p>
-            <p className="text-sm">Tambahkan siswa terlebih dahulu untuk melihat nilai.</p>
-          </div>
-        </Card>
+      {error && (
+        <p role="alert" className="text-destructive">
+          {getErrorMessage(error, "Nilai belum bisa dimuat.")}
+        </p>
       )}
 
-      {!isLoading && !showNoStudents && subjectGrades.length === 0 && (
+      {gradesQuery.isSuccess && subjectGrades.length === 0 && (
         <p className="py-10 text-center text-muted-foreground">
           Belum ada tugas yang dinilai.
         </p>

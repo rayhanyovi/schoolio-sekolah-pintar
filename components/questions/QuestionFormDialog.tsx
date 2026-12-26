@@ -1,18 +1,19 @@
-'use client';
+"use client";
 
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { Plus, Trash2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Button } from "@/components/ui/button";
+import { FormFooter } from "@/components/ui/form-footer";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -20,384 +21,288 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
-import { CircleCheck, FileText, Upload, Plus, Trash2 } from "lucide-react";
-import {
-  ASSIGNMENT_TYPES,
-  AssignmentType,
-  DIFFICULTY_LEVELS,
-  DifficultyLevel,
-} from "@/lib/constants";
-import { QuestionSummary, SubjectSummary } from "@/lib/schemas";
-import { cn } from "@/lib/utils";
+import { Textarea } from "@/components/ui/textarea";
+import { useFrozen } from "@/hooks/use-frozen";
+import { useSave } from "@/hooks/use-save";
+import { ASSIGNMENT_TYPES, DIFFICULTY_LEVELS } from "@/lib/constants";
+import { optionLetter } from "@/lib/question-answers";
+import type { QuestionSummary, SubjectSummary } from "@/lib/schemas";
 
-interface QuestionFormDialogProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  question?: QuestionSummary | null;
-  onSave: (question: Partial<QuestionSummary>) => void;
+type Option = { key: number; text: string; isRight: boolean };
+
+const toOptions = (question: QuestionSummary | null): Option[] =>
+  (question?.options.length ? question.options : ["", "", "", ""]).map(
+    (text, index) => ({
+      key: index,
+      text,
+      isRight: Boolean(question?.correctAnswers.includes(index)),
+    }),
+  );
+
+type FormProps = {
+  question: QuestionSummary | null;
   subjects: SubjectSummary[];
-}
-
-const defaultQuestion: Partial<QuestionSummary> = {
-  type: "MCQ",
-  subject: "",
-  topic: "",
-  difficulty: "MEDIUM",
-  text: "",
-  options: ["", "", "", ""],
-  correctAnswers: [],
-  points: 10,
-  rubric: "",
-  allowedFormats: ["pdf", "docx"],
+  /** Gagal dengan alasannya kalau belum tersimpan. */
+  onSave: (question: Partial<QuestionSummary>) => Promise<void>;
 };
+
+function QuestionForm({
+  question,
+  subjects,
+  onSave,
+  onClose,
+}: FormProps & { onClose: () => void }) {
+  const { isSaving, problem, setProblem, save } = useSave();
+  const [form, setForm] = useState({
+    type: question?.type ?? "MCQ",
+    subject: question?.subject ?? (subjects.length === 1 ? subjects[0].name : ""),
+    topic: question?.topic ?? "",
+    difficulty: question?.difficulty ?? "MEDIUM",
+    points: String(question?.points ?? 10),
+    text: question?.text ?? "",
+    rubric: question?.rubric ?? "",
+  });
+  // Pilihan disimpan walau tipenya sempat diganti, jadi tidak hilang.
+  const [options, setOptions] = useState(() => toOptions(question));
+  const change = (next: Partial<typeof form>) =>
+    setForm((now) => ({ ...now, ...next }));
+  const changeOption = (key: number, next: Partial<Option>) =>
+    setOptions((now) =>
+      now.map((item) => (item.key === key ? { ...item, ...next } : item)),
+    );
+
+  const submit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const points = Number(form.points);
+    const filled = options.filter((item) => item.text.trim());
+    const isChoice = form.type === "MCQ";
+    const missing = !form.subject
+      ? "Pilih mata pelajarannya."
+      : !form.topic.trim()
+        ? "Isi topik atau babnya."
+        : !Number.isInteger(points) || points < 1
+          ? "Poin harus angka bulat, minimal 1."
+          : !form.text.trim()
+            ? "Tulis pertanyaannya."
+            : isChoice && filled.length < 2
+              ? "Isi minimal dua pilihan jawaban."
+              : isChoice && !options.some((item) => item.isRight)
+                ? "Centang pilihan yang benar."
+                : isChoice && options.some((item) => item.isRight && !item.text.trim())
+                  ? "Pilihan yang benar masih kosong."
+                  : "";
+    setProblem(missing);
+    if (missing) return;
+    void save(async () => {
+      await onSave({
+        ...form,
+        points,
+        topic: form.topic.trim(),
+        text: form.text.trim(),
+        rubric: form.type === "ESSAY" ? form.rubric.trim() : "",
+        options: isChoice ? filled.map((item) => item.text.trim()) : [],
+        correctAnswers: isChoice
+          ? filled.flatMap((item, index) => (item.isRight ? [index] : []))
+          : [],
+        allowedFormats: question?.allowedFormats ?? [],
+      });
+      onClose();
+    });
+  };
+
+  return (
+    <form onSubmit={submit} noValidate className="space-y-5">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="space-y-2">
+          <Label htmlFor="question-type">Tipe soal</Label>
+          <Select
+            value={form.type}
+            onValueChange={(type) => change({ type })}
+          >
+            <SelectTrigger id="question-type">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(ASSIGNMENT_TYPES).map(([value, label]) => (
+                <SelectItem key={value} value={value}>
+                  {label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="question-subject">Mata pelajaran</Label>
+          <Select
+            value={form.subject}
+            onValueChange={(subject) => change({ subject })}
+          >
+            <SelectTrigger id="question-subject">
+              <SelectValue placeholder="Pilih mata pelajaran" />
+            </SelectTrigger>
+            <SelectContent>
+              {subjects.map((item) => (
+                <SelectItem key={item.id} value={item.name}>
+                  {item.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-2">
+          <Label htmlFor="question-topic">Topik atau bab</Label>
+          <Input
+            id="question-topic"
+            value={form.topic}
+            onChange={(event) => change({ topic: event.target.value })}
+            placeholder="Aljabar"
+          />
+        </div>
+        <div className="grid grid-cols-2 gap-4">
+          <div className="space-y-2">
+            <Label htmlFor="question-difficulty">Tingkat</Label>
+            <Select
+              value={form.difficulty}
+              onValueChange={(difficulty) => change({ difficulty })}
+            >
+              <SelectTrigger id="question-difficulty">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {Object.entries(DIFFICULTY_LEVELS).map(([value, label]) => (
+                  <SelectItem key={value} value={value}>
+                    {label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="question-points">Poin</Label>
+            <Input
+              id="question-points"
+              inputMode="numeric"
+              value={form.points}
+              onChange={(event) => change({ points: event.target.value })}
+            />
+          </div>
+        </div>
+      </div>
+
+      <div className="space-y-2">
+        <Label htmlFor="question-text">Pertanyaan</Label>
+        <Textarea
+          id="question-text"
+          value={form.text}
+          onChange={(event) => change({ text: event.target.value })}
+          rows={3}
+        />
+      </div>
+
+      {form.type === "MCQ" && (
+        <fieldset className="space-y-2">
+          <legend className="mb-2 text-sm font-medium">
+            Pilihan jawaban, centang yang benar
+          </legend>
+          {options.map((item, index) => (
+            <div key={item.key} className="flex items-center gap-2">
+              <Checkbox
+                aria-label={`Pilihan ${optionLetter(index)} benar`}
+                checked={item.isRight}
+                onCheckedChange={(checked) =>
+                  changeOption(item.key, { isRight: checked === true })
+                }
+              />
+              <span className="w-5 text-sm font-medium">
+                {optionLetter(index)}.
+              </span>
+              <Input
+                aria-label={`Pilihan ${optionLetter(index)}`}
+                value={item.text}
+                onChange={(event) =>
+                  changeOption(item.key, { text: event.target.value })
+                }
+              />
+              {options.length > 2 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  aria-label={`Hapus pilihan ${optionLetter(index)}`}
+                  onClick={() =>
+                    setOptions(options.filter(({ key }) => key !== item.key))
+                  }
+                >
+                  <Trash2 className="h-4 w-4" />
+                </Button>
+              )}
+            </div>
+          ))}
+          {options.length < 6 && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() =>
+                setOptions([
+                  ...options,
+                  {
+                    key: Math.max(...options.map(({ key }) => key)) + 1,
+                    text: "",
+                    isRight: false,
+                  },
+                ])
+              }
+            >
+              <Plus className="mr-1 h-4 w-4" />
+              Tambah pilihan
+            </Button>
+          )}
+        </fieldset>
+      )}
+
+      {form.type === "ESSAY" && (
+        <div className="space-y-2">
+          <Label htmlFor="question-rubric">
+            Rubrik penilaian (boleh kosong)
+          </Label>
+          <Textarea
+            id="question-rubric"
+            value={form.rubric}
+            onChange={(event) => change({ rubric: event.target.value })}
+            rows={3}
+          />
+        </div>
+      )}
+
+      <FormFooter problem={problem} isSaving={isSaving} onCancel={onClose} />
+    </form>
+  );
+}
 
 export function QuestionFormDialog({
   open,
   onOpenChange,
   question,
-  subjects,
-  onSave,
-}: QuestionFormDialogProps) {
-  const [formData, setFormData] = useState<Partial<QuestionSummary>>(defaultQuestion);
-  const isEditing = !!question;
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (question) {
-        setFormData({
-          ...question,
-          options: question.options || ["", "", "", ""],
-          correctAnswers: question.correctAnswers || [],
-          allowedFormats: question.allowedFormats || ["pdf", "docx"],
-        });
-      } else {
-        setFormData({
-          ...defaultQuestion,
-          subject: subjects[0]?.name ?? "",
-        });
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [question, open, subjects]);
-
-  const handleTypeChange = (type: AssignmentType) => {
-    setFormData((prev) => ({
-      ...prev,
-      type,
-      options: type === "MCQ" ? ["", "", "", ""] : undefined,
-      correctAnswers: type === "MCQ" ? [] : undefined,
-      rubric: type === "ESSAY" ? "" : undefined,
-      allowedFormats: type === "FILE" ? ["pdf", "docx"] : undefined,
-    }));
-  };
-
-  const handleOptionChange = (index: number, value: string) => {
-    const newOptions = [...(formData.options || [])];
-    newOptions[index] = value;
-    setFormData((prev) => ({ ...prev, options: newOptions }));
-  };
-
-  const handleCorrectAnswerToggle = (index: number) => {
-    const current = formData.correctAnswers || [];
-    const newAnswers = current.includes(index)
-      ? current.filter((i) => i !== index)
-      : [...current, index];
-    setFormData((prev) => ({ ...prev, correctAnswers: newAnswers }));
-  };
-
-  const addOption = () => {
-    if ((formData.options?.length || 0) < 6) {
-      setFormData((prev) => ({
-        ...prev,
-        options: [...(prev.options || []), ""],
-      }));
-    }
-  };
-
-  const removeOption = (index: number) => {
-    if ((formData.options?.length || 0) > 2) {
-      const newOptions = formData.options?.filter((_, i) => i !== index);
-      const newCorrectAnswers = (formData.correctAnswers || [])
-        .filter((i) => i !== index)
-        .map((i) => (i > index ? i - 1 : i));
-      setFormData((prev) => ({
-        ...prev,
-        options: newOptions,
-        correctAnswers: newCorrectAnswers,
-      }));
-    }
-  };
-
-  const handleFormatToggle = (format: string) => {
-    const current = formData.allowedFormats || [];
-    const newFormats = current.includes(format)
-      ? current.filter((f) => f !== format)
-      : [...current, format];
-    setFormData((prev) => ({ ...prev, allowedFormats: newFormats }));
-  };
-
-  const handleSubmit = () => {
-    onSave(formData);
-    onOpenChange(false);
-  };
-
-  const availableFormats = ["pdf", "docx", "doc", "jpg", "jpeg", "png", "xlsx", "pptx"];
-
+  ...form
+}: FormProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const shown = useFrozen(open, question);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>
-            {isEditing ? "Edit Soal" : "Buat Soal Baru"}
-          </DialogTitle>
+          <DialogTitle>{shown ? "Ubah soal" : "Buat soal"}</DialogTitle>
           <DialogDescription>
-            {isEditing
-              ? "Ubah detail soal yang sudah ada"
-              : "Tambahkan soal baru ke bank soal"}
+            {shown
+              ? "Tugas yang memakai soal ini ikut berubah."
+              : "Soalnya masuk ke Bank Soal dan bisa dipakai di banyak tugas."}
           </DialogDescription>
         </DialogHeader>
-
-        <div className="space-y-6 py-4">
-          {/* Question Type Selection */}
-          <div className="space-y-3">
-            <Label>Tipe Soal</Label>
-            <div className="grid grid-cols-3 gap-3">
-              {(Object.keys(ASSIGNMENT_TYPES) as AssignmentType[]).map((type) => {
-                const icons = {
-                  MCQ: CircleCheck,
-                  ESSAY: FileText,
-                  FILE: Upload,
-                };
-                const Icon = icons[type];
-                return (
-                  <Card
-                    key={type}
-                    className={cn(
-                      "p-4 cursor-pointer transition-all hover:border-primary",
-                      formData.type === type && "border-primary bg-primary/5"
-                    )}
-                    onClick={() => handleTypeChange(type)}
-                  >
-                    <div className="flex flex-col items-center gap-2 text-center">
-                      <Icon
-                        className={cn(
-                          "h-6 w-6",
-                          formData.type === type
-                            ? "text-primary"
-                            : "text-muted-foreground"
-                        )}
-                      />
-                      <span className="text-sm font-medium">
-                        {ASSIGNMENT_TYPES[type]}
-                      </span>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Basic Info */}
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="subject">Mata Pelajaran</Label>
-              <Select
-                value={formData.subject}
-                onValueChange={(value) =>
-                  setFormData((prev) => ({ ...prev, subject: value }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih mata pelajaran" />
-                </SelectTrigger>
-                <SelectContent>
-                  {subjects.map((subject) => (
-                    <SelectItem key={subject.id} value={subject.name}>
-                      {subject.name}
-                    </SelectItem>
-                  ))}
-                  {subjects.length === 0 && (
-                    <SelectItem value="none" disabled>
-                      Belum ada mata pelajaran
-                    </SelectItem>
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="topic">Topik / Bab</Label>
-              <Input
-                id="topic"
-                value={formData.topic}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, topic: e.target.value }))
-                }
-                placeholder="Contoh: Aljabar, Mekanika"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label htmlFor="difficulty">Tingkat Kesulitan</Label>
-              <Select
-                value={formData.difficulty}
-                onValueChange={(value: DifficultyLevel) =>
-                  setFormData((prev) => ({ ...prev, difficulty: value }))
-                }
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="Pilih tingkat kesulitan" />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(DIFFICULTY_LEVELS) as DifficultyLevel[]).map(
-                    (level) => (
-                      <SelectItem key={level} value={level}>
-                        {DIFFICULTY_LEVELS[level]}
-                      </SelectItem>
-                    )
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="points">Poin</Label>
-              <Input
-                id="points"
-                type="number"
-                min={1}
-                value={formData.points}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    points: parseInt(e.target.value) || 0,
-                  }))
-                }
-              />
-            </div>
-          </div>
-
-          {/* Question Text */}
-          <div className="space-y-2">
-            <Label htmlFor="text">Pertanyaan</Label>
-            <Textarea
-              id="text"
-              value={formData.text}
-              onChange={(e) =>
-                setFormData((prev) => ({ ...prev, text: e.target.value }))
-              }
-              placeholder="Tulis pertanyaan di sini..."
-              rows={3}
-            />
-          </div>
-
-          {/* MCQ Options */}
-          {formData.type === "MCQ" && (
-            <div className="space-y-3">
-              <div className="flex items-center justify-between">
-                <Label>Opsi Jawaban</Label>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={addOption}
-                  disabled={(formData.options?.length || 0) >= 6}
-                >
-                  <Plus className="h-4 w-4 mr-1" />
-                  Tambah Opsi
-                </Button>
-              </div>
-              <div className="space-y-2">
-                {formData.options?.map((option, index) => (
-                  <div key={index} className="flex items-center gap-2">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={formData.correctAnswers?.includes(index)}
-                        onCheckedChange={() => handleCorrectAnswerToggle(index)}
-                      />
-                      <span className="text-sm font-medium w-6">
-                        {String.fromCharCode(65 + index)}.
-                      </span>
-                    </div>
-                    <Input
-                      value={option}
-                      onChange={(e) => handleOptionChange(index, e.target.value)}
-                      placeholder={`Opsi ${String.fromCharCode(65 + index)}`}
-                      className="flex-1"
-                    />
-                    {(formData.options?.length || 0) > 2 && (
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon"
-                        onClick={() => removeOption(index)}
-                        className="h-8 w-8 text-muted-foreground hover:text-destructive"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    )}
-                  </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Centang opsi yang merupakan jawaban benar (bisa lebih dari satu)
-              </p>
-            </div>
-          )}
-
-          {/* Essay Rubric */}
-          {formData.type === "ESSAY" && (
-            <div className="space-y-2">
-              <Label htmlFor="rubric">Rubrik Penilaian (Opsional)</Label>
-              <Textarea
-                id="rubric"
-                value={formData.rubric ?? ""}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, rubric: e.target.value }))
-                }
-                placeholder="Contoh:&#10;Skor 30: Jawaban lengkap dan benar&#10;Skor 20: Jawaban sebagian benar&#10;Skor 10: Jawaban kurang tepat"
-                rows={4}
-              />
-            </div>
-          )}
-
-          {/* File Upload Formats */}
-          {formData.type === "FILE" && (
-            <div className="space-y-3">
-              <Label>Format File yang Diizinkan</Label>
-              <div className="flex flex-wrap gap-2">
-                {availableFormats.map((format) => (
-                  <Badge
-                    key={format}
-                    variant={
-                      formData.allowedFormats?.includes(format)
-                        ? "default"
-                        : "outline"
-                    }
-                    className="cursor-pointer"
-                    onClick={() => handleFormatToggle(format)}
-                  >
-                    .{format}
-                  </Badge>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Batal
-          </Button>
-          <Button onClick={handleSubmit}>
-            {isEditing ? "Simpan Perubahan" : "Buat Soal"}
-          </Button>
-        </DialogFooter>
+        <QuestionForm
+          {...form}
+          question={shown}
+          onClose={() => onOpenChange(false)}
+        />
       </DialogContent>
     </Dialog>
   );

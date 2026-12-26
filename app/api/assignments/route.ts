@@ -4,6 +4,7 @@ import {
   jsonError,
   jsonOk,
   parseJsonBody,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -72,9 +73,9 @@ const inferGradeComponentFromKind = (
 };
 
 const createAssignmentSchema = z.object({
-  title: z.string().trim().min(1, "title wajib diisi"),
-  subjectId: z.string().trim().min(1, "subjectId wajib diisi"),
-  dueDate: z.string().trim().min(1, "dueDate wajib diisi"),
+  title: z.string().trim().min(1, "Judul wajib diisi"),
+  subjectId: z.string().trim().min(1, "Mata pelajaran wajib diisi"),
+  dueDate: z.string().trim().min(1, "Batas waktu wajib diisi"),
   description: z.string().optional().nullable(),
   classIds: z.array(z.string()).optional(),
   teacherId: z.string().optional().nullable(),
@@ -102,6 +103,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { enums: { status: AssignmentStatus } });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const subjectId = searchParams.get("subjectId");
@@ -226,7 +229,7 @@ export async function POST(request: NextRequest) {
   const body = parsedBody;
   const dueDate = new Date(body.dueDate);
   if (Number.isNaN(dueDate.getTime())) {
-    return jsonError("VALIDATION_ERROR", "dueDate is invalid");
+    return jsonError("VALIDATION_ERROR", "Batas waktu tidak valid");
   }
   const allowLateSubmission = Boolean(body.allowLateSubmission);
   const lateUntil =
@@ -234,19 +237,19 @@ export async function POST(request: NextRequest) {
       ? null
       : new Date(body.lateUntil);
   if (lateUntil && Number.isNaN(lateUntil.getTime())) {
-    return jsonError("VALIDATION_ERROR", "lateUntil is invalid");
+    return jsonError("VALIDATION_ERROR", "Batas terlambat tidak valid");
   }
   if (allowLateSubmission && !lateUntil) {
     return jsonError(
       "VALIDATION_ERROR",
-      "lateUntil wajib diisi saat allowLateSubmission aktif",
+      "Isi batas untuk yang terlambat",
       400
     );
   }
   if (allowLateSubmission && lateUntil && lateUntil.getTime() <= dueDate.getTime()) {
     return jsonError(
       "VALIDATION_ERROR",
-      "lateUntil harus lebih besar dari dueDate",
+      "Batas terlambat harus sesudah batas waktu",
       400
     );
   }
@@ -360,7 +363,7 @@ export async function POST(request: NextRequest) {
     });
 
     const studentProfiles = await prisma.studentProfile.findMany({
-      where: { classId: { in: classIds } },
+      where: { classId: { in: classIds }, status: "ACTIVE" },
       select: { userId: true },
     });
     const studentIds = studentProfiles.map((profile) => profile.userId);

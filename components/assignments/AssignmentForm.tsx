@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { addDays, format } from "date-fns";
+import { inPickedOrder } from "@/components/questions/QuestionPicker";
 import { SelectPackageDialog } from "@/components/questions/SelectPackageDialog";
 import { SelectQuestionsDialog } from "@/components/questions/SelectQuestionsDialog";
 import { Button } from "@/components/ui/button";
@@ -17,6 +18,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { useSave } from "@/hooks/use-save";
 import { ASSIGNMENT_TYPES, type AssignmentType } from "@/lib/constants";
 import type {
   AssignmentSummary,
@@ -101,7 +103,7 @@ export function AssignmentForm({
   const [classIds, setClassIds] = useState<string[]>(
     assignment?.classIds ?? [],
   );
-  const [teacherId, setTeacherId] = useState(assignment?.teacherId ?? "");
+  const [pickedTeacherId, setTeacherId] = useState(assignment?.teacherId ?? "");
   const [dueDay, setDueDay] = useState(
     day(assignment?.dueDate ?? addDays(new Date(), 7)),
   );
@@ -123,34 +125,44 @@ export function AssignmentForm({
   const [questionIds, setQuestionIds] = useState(initialQuestionIds);
   const [packageId, setPackageId] = useState<string | null>(null);
   const [picking, setPicking] = useState<"questions" | "package" | null>(null);
-  const [problem, setProblem] = useState("");
-  const [isSaving, setIsSaving] = useState(false);
+  const { isSaving, problem, setProblem, save } = useSave(
+    "Tugas belum tersimpan. Coba lagi sebentar.",
+  );
 
   const lessons = schedules.filter((item) => item.subjectId === subjectId);
   const classes = unique(
     lessons.map((item) => ({ id: item.classId, name: item.className })),
   ).sort((a, b) => a.name.localeCompare(b.name));
-  const teachers = unique(
-    lessons.flatMap((item) =>
-      item.teacherId
+  // Yang menilai adalah guru pelajaran ini di kelas yang dipilih.
+  const teachers = unique([
+    ...(assignment && assignment.subjectId === subjectId
+      ? [{ id: assignment.teacherId, name: assignment.teacherName }]
+      : []),
+    ...lessons.flatMap((item) =>
+      item.teacherId && (!classIds.length || classIds.includes(item.classId))
         ? [{ id: item.teacherId, name: item.teacherName || "Guru" }]
         : [],
     ),
-  );
-  const chosen = questionIds.flatMap(
-    (id) => questions.find((item) => item.id === id) ?? [],
-  );
+  ]);
+  const teacherId = teachers.some((item) => item.id === pickedTeacherId)
+    ? pickedTeacherId
+    : teachers.length === 1
+      ? teachers[0].id
+      : "";
+  const chosen = inPickedOrder(questions, questionIds);
+  const subjectName = taught.find((item) => item.id === subjectId)?.name;
 
   const pickQuestions = (ids: string[], fromPackage: string | null) => {
     setQuestionIds(ids);
     setPackageId(fromPackage);
     const picked = questions.filter((item) => ids.includes(item.id));
     if (picked.length) setDeliveryType(typeFor(picked));
+    // Pilihan ganda tanpa soal tidak bisa dikerjakan.
+    else setDeliveryType((now) => (now === "MCQ" ? "ESSAY" : now));
   };
 
-  const send = async (event: React.FormEvent) => {
+  const send = (event: React.FormEvent) => {
     event.preventDefault();
-    if (isSaving) return;
     const due = moment(dueDay, dueTime || "23:59");
     const late = lateDay ? moment(lateDay, "23:59") : null;
     const missing = !subjectId
@@ -160,20 +172,26 @@ export function AssignmentForm({
         : !title.trim()
           ? "Isi judul tugasnya."
           : isAdmin && !teacherId
-            ? "Pilih guru yang menilai."
+            ? teachers.length
+              ? "Pilih guru yang menilai."
+              : "Belum ada guru di jadwal kelas ini. Atur dulu gurunya di Jadwal."
             : Number.isNaN(due.getTime())
               ? "Isi batas waktunya."
-              : late && late <= due
+              : !assignment && due <= new Date()
+                ? "Batas waktunya sudah lewat."
+                : late && late <= due
                 ? "Batas terlambat harus sesudah batas waktu."
                 : deliveryType === "MCQ" && !questionIds.length
                   ? "Tugas pilihan ganda butuh soal. Ambil dari Bank Soal, atau ganti cara mengumpulkannya."
-                  : "";
+                  : deliveryType === "MCQ" &&
+                      chosen.some((item) => item.type !== "MCQ")
+                    ? "Soalnya tidak semua pilihan ganda. Ganti cara mengumpulkannya ke Esai."
+                    : "";
     setProblem(missing);
     if (missing) return;
 
-    setIsSaving(true);
-    try {
-      await onSave(
+    void save(() =>
+      onSave(
         {
           title: title.trim(),
           description: description.trim(),
@@ -187,14 +205,12 @@ export function AssignmentForm({
           kind,
           deliveryType,
         },
-        hasAnswers ? null : { ids: questionIds, packageId },
-      );
-    } catch (error) {
-      setProblem(
-        error instanceof Error ? error.message : "Tugas belum tersimpan.",
-      );
-      setIsSaving(false);
-    }
+        // Soal yang tidak disentuh dibiarkan, termasuk asal paketnya.
+        hasAnswers || questionIds.join() === initialQuestionIds.join()
+          ? null
+          : { ids: questionIds, packageId },
+      ),
+    );
   };
 
   return (
@@ -209,7 +225,9 @@ export function AssignmentForm({
               const nextClasses = new Set(next.map((item) => item.classId));
               setSubjectId(value);
               setClassIds(nextClasses.size === 1 ? [...nextClasses] : []);
-              setTeacherId(next.find((item) => item.teacherId)?.teacherId ?? "");
+              setTeacherId("");
+              // Soal pelajaran sebelumnya tidak ikut ke pelajaran yang baru.
+              if (!hasAnswers && questionIds.length) pickQuestions([], null);
             }}
           >
             <SelectTrigger id="assignment-subject">
@@ -441,7 +459,7 @@ export function AssignmentForm({
             Batal
           </Button>
           <Button type="submit" disabled={isSaving}>
-            {assignment ? "Simpan" : "Bagikan ke siswa"}
+            {isSaving ? "Menyimpan..." : assignment ? "Simpan" : "Bagikan ke siswa"}
           </Button>
         </DialogFooter>
       </form>
@@ -451,6 +469,8 @@ export function AssignmentForm({
         onOpenChange={(open) => setPicking(open ? "questions" : null)}
         questions={questions}
         subjects={subjects}
+        current={questionIds}
+        startSubject={subjectName}
         onSelect={(selected) =>
           pickQuestions(
             selected.map((item) => item.id),
@@ -464,6 +484,7 @@ export function AssignmentForm({
         packages={packages}
         questions={questions}
         subjects={subjects}
+        startSubject={subjectName}
         onSelect={(pkg) => pickQuestions(pkg.questionIds, pkg.id)}
       />
     </>

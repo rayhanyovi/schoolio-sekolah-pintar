@@ -86,7 +86,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockAssignments.find((row) => row.id === id);
-    if (!item) return jsonError("NOT_FOUND", "Assignment not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
     return jsonOk({
       ...item,
       kind: item.type,
@@ -104,7 +104,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id, subject: { schoolId } },
     include: { subject: true, teacher: true, classes: true },
   });
-  if (!row) return jsonError("NOT_FOUND", "Assignment not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
 
   if (auth.role === ROLES.TEACHER && row.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke tugas ini", 403);
@@ -178,7 +178,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     where: { id, subject: { schoolId } },
     include: { classes: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Assignment not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah tugas ini", 403);
   }
@@ -186,6 +186,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
+  if (body.title !== undefined && !String(body.title ?? "").trim()) {
+    return jsonError("VALIDATION_ERROR", "Judul wajib diisi", 400);
+  }
   const referenceError = await rejectForeignReferences(schoolId, {
     subjectIds: [body.subjectId],
     classIds: Array.isArray(body.classIds) ? body.classIds : [],
@@ -201,7 +204,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const nextDueDate =
     body.dueDate !== undefined ? new Date(body.dueDate) : existing.dueDate;
   if (Number.isNaN(nextDueDate.getTime())) {
-    return jsonError("VALIDATION_ERROR", "dueDate is invalid", 400);
+    return jsonError("VALIDATION_ERROR", "Batas waktu tidak valid", 400);
   }
   const nextAllowLateSubmission =
     body.allowLateSubmission !== undefined
@@ -214,12 +217,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         : new Date(body.lateUntil)
       : existing.lateUntil;
   if (nextLateUntil && Number.isNaN(nextLateUntil.getTime())) {
-    return jsonError("VALIDATION_ERROR", "lateUntil is invalid", 400);
+    return jsonError("VALIDATION_ERROR", "Batas terlambat tidak valid", 400);
   }
   if (nextAllowLateSubmission && !nextLateUntil) {
     return jsonError(
       "VALIDATION_ERROR",
-      "lateUntil wajib diisi saat allowLateSubmission aktif",
+      "Isi batas untuk yang terlambat",
       400
     );
   }
@@ -230,7 +233,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   ) {
     return jsonError(
       "VALIDATION_ERROR",
-      "lateUntil harus lebih besar dari dueDate",
+      "Batas terlambat harus sesudah batas waktu",
       400
     );
   }
@@ -378,7 +381,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id, subject: { schoolId } },
     select: { teacherId: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Assignment not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus tugas ini", 403);
   }

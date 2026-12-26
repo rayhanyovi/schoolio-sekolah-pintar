@@ -46,7 +46,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "Submission not found", 404);
+    return jsonError("NOT_FOUND", "Jawaban tidak ditemukan", 404);
   }
 
   if (auth.role === ROLES.STUDENT && existing.studentId !== auth.userId) {
@@ -116,7 +116,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     if (maxAttempts !== null && maxAttempts !== undefined && nextAttemptCount > maxAttempts) {
       return jsonError(
         "CONFLICT",
-        "Jumlah percobaan submit telah melebihi batas maxAttempts",
+        `Tugas ini hanya bisa dikumpulkan ${maxAttempts} kali`,
         409
       );
     }

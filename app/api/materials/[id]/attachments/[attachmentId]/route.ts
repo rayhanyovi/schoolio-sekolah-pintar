@@ -33,10 +33,10 @@ export async function DELETE(request: Request, { params }: Params) {
     },
   });
   if (!attachment) {
-    return jsonError("NOT_FOUND", "Attachment not found", 404);
+    return jsonError("NOT_FOUND", "Lampiran tidak ditemukan", 404);
   }
   if (attachment.materialId !== routeParams.id) {
-    return jsonError("NOT_FOUND", "Attachment not found", 404);
+    return jsonError("NOT_FOUND", "Lampiran tidak ditemukan", 404);
   }
   if (
     auth.role === ROLES.TEACHER &&

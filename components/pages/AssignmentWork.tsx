@@ -1,7 +1,9 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { useQuery } from "@tanstack/react-query";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
 import { ArrowLeft } from "lucide-react";
@@ -12,9 +14,17 @@ import {
   createAssignmentSubmission,
   getAssignment,
   listAssignmentQuestions,
+  listAssignmentSubmissions,
   submitAssignmentFile,
 } from "@/lib/handlers/assignments";
-import type { AssignmentQuestionSummary, AssignmentSummary } from "@/lib/schemas";
+import type {
+  AssignmentQuestionSummary,
+  AssignmentSubmissionSummary,
+  AssignmentSummary,
+} from "@/lib/schemas";
+import { canSubmitAssignmentAt } from "@/lib/assignment-policy";
+import { getErrorMessage } from "@/lib/utils";
+import { useSave } from "@/hooks/use-save";
 import { type Answers, readAnswers } from "@/lib/question-answers";
 import { QuestionList } from "@/components/questions/QuestionList";
 import { getUploadProblem, UPLOAD_ACCEPT, UPLOAD_HINT } from "@/lib/upload-rules";
@@ -33,106 +43,135 @@ const getDeliveryType = (assignment: AssignmentSummary): AssignmentType => {
   return "FILE";
 };
 
+const BackButton = () => (
+  <Button asChild variant="ghost" className="-ml-4 w-fit">
+    <Link href="/dashboard/assignments">
+      <ArrowLeft className="mr-2 h-4 w-4" />
+      Semua tugas
+    </Link>
+  </Button>
+);
+
 export default function AssignmentWork() {
-  const router = useRouter();
-  const params = useParams<{ assignmentId: string }>();
+  const { assignmentId } = useParams<{ assignmentId: string }>();
   const { role } = useRoleContext();
-  const canSubmit = role === ROLES.STUDENT;
+  const isStudent = role === ROLES.STUDENT;
+  const { data, error } = useQuery({
+    queryKey: ["assignment-work", assignmentId],
+    queryFn: async () => {
+      const [assignment, questions, submissions] = await Promise.all([
+        getAssignment(assignmentId),
+        listAssignmentQuestions(assignmentId),
+        listAssignmentSubmissions(assignmentId),
+      ]);
+      const sent = submissions.find((item) => item.status !== "PENDING") ?? null;
+      return { assignment, questions, sent };
+    },
+    enabled: isStudent,
+    staleTime: 0,
+    // Isiannya diambil sekali saat dibuka, jadi jangan dari kunjungan sebelumnya.
+    gcTime: 0,
+    // Isian siswa tidak boleh tertimpa selagi ia menulis.
+    refetchOnWindowFocus: false,
+  });
 
-  const assignmentParam = params?.assignmentId;
-  const assignmentId = Array.isArray(assignmentParam)
-    ? assignmentParam[0]
-    : assignmentParam ?? "";
+  if (!data) {
+    return (
+      <div className="space-y-4">
+        <BackButton />
+        <p className="text-muted-foreground" aria-live="polite">
+          {!isStudent
+            ? "Mengumpulkan tugas hanya bisa dari akun siswa."
+            : error
+              ? getErrorMessage(error, "Tugas ini tidak bisa dibuka.")
+              : "Memuat tugas..."}
+        </p>
+      </div>
+    );
+  }
+  return <Work key={assignmentId} {...data} />;
+}
 
-  const [assignment, setAssignment] = useState<AssignmentSummary | null>(null);
-  const [questions, setQuestions] = useState<AssignmentQuestionSummary[]>([]);
-  const [answers, setAnswers] = useState<Answers>({});
-  const [blankWarning, setBlankWarning] = useState("");
-  const [answer, setAnswer] = useState("");
+/** Kenapa tugas ini tidak bisa dikumpulkan sekarang, atau kosong kalau bisa. */
+const getClosedReason = (
+  assignment: AssignmentSummary,
+  sent: AssignmentSubmissionSummary | null,
+) => {
+  if (sent?.status === "GRADED") return "Tugas ini sudah dinilai.";
+  if (sent && assignment.maxAttempts === 1) {
+    return "Kamu sudah mengumpulkan tugas ini. Tugas ini hanya bisa dikumpulkan sekali.";
+  }
+  if (assignment.status !== "ACTIVE") return "Tugas ini sudah ditutup.";
+  const window = canSubmitAssignmentAt({
+    dueDate: assignment.dueDate,
+    allowLateSubmission: assignment.allowLateSubmission,
+    lateUntil: assignment.lateUntil ?? null,
+  });
+  return window.allowed ? "" : `${window.reason}.`;
+};
+
+function Work({
+  assignment,
+  questions,
+  sent,
+}: {
+  assignment: AssignmentSummary;
+  questions: AssignmentQuestionSummary[];
+  sent: AssignmentSubmissionSummary | null;
+}) {
+  const router = useRouter();
+  const { isSaving, problem, setProblem, save } = useSave(
+    "Tugasnya belum terkirim. Coba lagi.",
+  );
+  // Jawaban yang sudah terkirim bisa dilanjutkan, tidak ditulis dari awal.
+  const [answers, setAnswers] = useState<Answers>(() =>
+    readAnswers(questions, sent?.response),
+  );
+  const [answer, setAnswer] = useState(
+    (typeof sent?.response === "string"
+      ? sent.response
+      : sent?.response?.text) ?? "",
+  );
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isSubmitting, setIsSubmitting] = useState(false);
+  /** Sudah diberi tahu ada soal yang kosong, untuk isian yang sekarang. */
+  const [isWarned, setIsWarned] = useState(false);
 
-  useEffect(() => {
-    if (!assignmentId) {
-      setIsLoading(false);
-      return;
-    }
-
-    let isActive = true;
-    const loadAssignment = async () => {
-      setIsLoading(true);
-      try {
-        const [data, questionData] = await Promise.all([
-          getAssignment(assignmentId),
-          canSubmit ? listAssignmentQuestions(assignmentId) : [],
-        ]);
-        if (isActive) {
-          setAssignment(data);
-          setQuestions(questionData);
-        }
-      } catch {
-        if (isActive) {
-          toast.error("Tugas tidak ditemukan.");
-          router.push("/dashboard/assignments");
-        }
-      } finally {
-        if (isActive) setIsLoading(false);
-      }
-    };
-
-    loadAssignment();
-    return () => {
-      isActive = false;
-    };
-  }, [assignmentId, canSubmit, router]);
-
-  const deliveryType = assignment ? getDeliveryType(assignment) : "FILE";
+  const closedReason = getClosedReason(assignment, sent);
+  const deliveryType = getDeliveryType(assignment);
   const answersPerQuestion = deliveryType !== "FILE" && questions.length > 0;
   const fileProblem =
     deliveryType === "FILE" && selectedFile ? getUploadProblem(selectedFile) : null;
 
-  const handleBack = () => {
-    router.push("/dashboard/assignments");
-  };
-
-  const handleSubmit = async (event: React.FormEvent) => {
+  const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!assignment) return;
-    if (!canSubmit) {
-      toast.error("Halaman ini hanya untuk siswa.");
-      return;
-    }
     if (answersPerQuestion) {
       const given = readAnswers(questions, { answers });
-      const blanks = questions.filter((question) => !(question.id in given));
+      const blanks = questions.flatMap((question, index) =>
+        question.id in given ? [] : [index + 1],
+      );
       if (blanks.length === questions.length) {
-        setBlankWarning("Belum ada soal yang dijawab.");
+        setProblem("Belum ada soal yang dijawab.");
         return;
       }
-      if (blanks.length && !blankWarning) {
-        const numbers = blanks.map((question) => questions.indexOf(question) + 1);
-        setBlankWarning(
-          `Nomor ${numbers.join(", ")} belum dijawab. Tekan sekali lagi kalau memang mau dikosongkan.`,
+      if (blanks.length && !isWarned) {
+        setIsWarned(true);
+        setProblem(
+          `Nomor ${blanks.join(", ")} belum dijawab. Tekan sekali lagi kalau memang mau dikosongkan.`,
         );
         return;
       }
-    } else if (deliveryType !== "FILE" && !answer.trim()) {
-      toast.error("Jawaban wajib diisi.");
+    } else if (deliveryType === "FILE" ? !selectedFile : !answer.trim()) {
+      setProblem(
+        deliveryType === "FILE"
+          ? "Pilih berkasnya dulu."
+          : "Tulis jawabannya dulu.",
+      );
       return;
     }
-    if (deliveryType === "FILE" && !selectedFile) {
-      toast.error("Pilih berkasnya dulu.");
-      return;
-    }
+    // Alasannya sudah tampil di bawah kolom berkasnya.
+    if (fileProblem) return;
 
-    if (fileProblem) {
-      toast.error(fileProblem);
-      return;
-    }
-
-    setIsSubmitting(true);
-    try {
+    void save(async () => {
       if (deliveryType === "FILE" && selectedFile) {
         await submitAssignmentFile(assignment.id, selectedFile);
       } else {
@@ -140,49 +179,21 @@ export default function AssignmentWork() {
           response: answersPerQuestion ? { answers } : { text: answer.trim() },
         });
       }
-      toast.success("Tugas berhasil dikumpulkan");
+      toast.success("Tugas dikumpulkan");
       router.push("/dashboard/assignments");
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "Gagal mengumpulkan tugas";
-      toast.error(message);
-    } finally {
-      setIsSubmitting(false);
-    }
+    });
   };
-
-  if (isLoading) {
-    return <p className="text-sm text-muted-foreground" aria-live="polite">Memuat tugas…</p>;
-  }
-
-  if (!assignment) {
-    return (
-      <div className="space-y-4">
-        <Button variant="ghost" onClick={handleBack} className="-ml-4 w-fit">
-          <ArrowLeft className="h-4 w-4 mr-2" />
-          Semua tugas
-        </Button>
-        <Card>
-          <CardContent className="p-6">
-            <p className="text-sm text-muted-foreground">Data tugas tidak tersedia.</p>
-          </CardContent>
-        </Card>
-      </div>
-    );
-  }
 
   return (
     <div className="mx-auto max-w-3xl space-y-6">
-      <Button variant="ghost" onClick={handleBack} className="-ml-4 w-fit">
-        <ArrowLeft className="h-4 w-4 mr-2" />
-        Semua tugas
-      </Button>
+      <BackButton />
 
       <PageHead
         title={assignment.title}
         facts={[
           assignment.subjectName,
           ASSIGNMENT_TYPES[deliveryType].toLowerCase(),
-          `dikumpulkan paling lambat ${format(assignment.dueDate, "EEEE, d MMMM yyyy", { locale: id })}`,
+          `dikumpulkan paling lambat ${format(assignment.dueDate, "EEEE, d MMMM yyyy, HH.mm", { locale: id })}`,
         ]}
       />
       {assignment.description && (
@@ -191,21 +202,23 @@ export default function AssignmentWork() {
         </p>
       )}
 
-      <Card>
+      {(closedReason || sent) && (
+        <p className="max-w-prose">
+          {closedReason ||
+            `Sudah dikumpulkan${sent?.submittedAt ? ` ${format(sent.submittedAt, "d MMMM, HH.mm", { locale: id })}` : ""}. Kiriman yang baru menggantikan yang lama.`}
+        </p>
+      )}
+
+      {!closedReason && <Card>
         <CardContent className="p-5">
           <form onSubmit={handleSubmit} className="space-y-4">
-            {!canSubmit && (
-              <p className="text-sm text-destructive">
-                Pengumpulan tugas hanya tersedia untuk akun siswa.
-              </p>
-            )}
-
             {questions.length > 0 && (
               <QuestionList
                 questions={questions}
                 answers={answersPerQuestion ? answers : undefined}
                 onAnswer={(questionId, value) => {
-                  setBlankWarning("");
+                  setProblem("");
+                  setIsWarned(false);
                   setAnswers((all) => ({ ...all, [questionId]: value }));
                 }}
               />
@@ -219,7 +232,10 @@ export default function AssignmentWork() {
                   type="file"
                   accept={UPLOAD_ACCEPT}
                   aria-describedby="assignment-file-hint"
-                  onChange={(event) => setSelectedFile(event.target.files?.[0] ?? null)}
+                  onChange={(event) => {
+                    setProblem("");
+                    setSelectedFile(event.target.files?.[0] ?? null);
+                  }}
                 />
                 <p
                   id="assignment-file-hint"
@@ -236,7 +252,10 @@ export default function AssignmentWork() {
                   id="assignment-answer"
                   name="answer"
                   value={answer}
-                  onChange={(event) => setAnswer(event.target.value)}
+                  onChange={(event) => {
+                    setProblem("");
+                    setAnswer(event.target.value);
+                  }}
                   rows={6}
                   placeholder="Tulis jawaban di sini…"
                 />
@@ -244,20 +263,24 @@ export default function AssignmentWork() {
             )}
 
             <p role="alert" className="text-destructive empty:hidden">
-              {blankWarning}
+              {problem}
             </p>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={handleBack}>
-                Batal
+              <Button asChild variant="outline">
+                <Link href="/dashboard/assignments">Batal</Link>
               </Button>
-              <Button type="submit" disabled={isSubmitting || !canSubmit}>
-                {isSubmitting ? "Mengirim…" : "Kumpulkan"}
+              <Button type="submit" disabled={isSaving}>
+                {isSaving
+                  ? "Mengirim..."
+                  : sent
+                    ? "Kumpulkan ulang"
+                    : "Kumpulkan"}
               </Button>
             </div>
           </form>
         </CardContent>
-      </Card>
+      </Card>}
     </div>
   );
 }

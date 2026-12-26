@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, Plus, Package, Library } from "lucide-react";
+import { Search, Plus, Package } from "lucide-react";
 import {
   ASSIGNMENT_TYPES,
   AssignmentType,
@@ -38,9 +38,11 @@ import {
 } from "@/lib/schemas";
 import { QuestionCard } from "@/components/questions/QuestionCard";
 import { QuestionFormDialog } from "@/components/questions/QuestionFormDialog";
+import { inPickedOrder } from "@/components/questions/QuestionPicker";
 import { PackageFormDialog } from "@/components/questions/PackageFormDialog";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
+import { getErrorMessage } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function QuestionBank() {
@@ -70,7 +72,6 @@ export default function QuestionBank() {
 
   const loadData = async () => {
     try {
-      setIsLoading(true);
       const [questionData, packageData, subjectData] = await Promise.all([
         listQuestions(),
         listQuestionPackages(),
@@ -79,8 +80,8 @@ export default function QuestionBank() {
       setQuestions(questionData);
       setPackages(packageData);
       setSubjects(subjectData);
-    } catch {
-      toast.error("Gagal memuat bank soal");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Bank Soal belum bisa dimuat"));
     } finally {
       setIsLoading(false);
     }
@@ -98,7 +99,7 @@ export default function QuestionBank() {
   }, [subjects, questions, packages]);
 
   const getPackageQuestions = (pkg: QuestionPackageSummary) =>
-    questions.filter((q) => pkg.questionIds.includes(q.id));
+    inPickedOrder(questions, pkg.questionIds);
 
   // Filtered data
   const filteredQuestions = questions.filter((q) => {
@@ -122,74 +123,55 @@ export default function QuestionBank() {
     return matchesSearch && matchesSubject;
   });
 
-  // Stats
-  const stats = {
-    totalQuestions: questions.length,
-    mcqCount: questions.filter((q) => q.type === "MCQ").length,
-    essayCount: questions.filter((q) => q.type === "ESSAY").length,
-    fileCount: questions.filter((q) => q.type === "FILE").length,
-    totalPackages: packages.length,
-  };
-
   // Handlers
   const handleSaveQuestion = async (questionData: Partial<QuestionSummary>) => {
-    try {
-      const subjectId = questionData.subject
-        ? subjects.find((subject) => subject.name === questionData.subject)?.id
-        : undefined;
-      const payload = {
-        type: questionData.type,
-        subjectId,
-        subject: subjectId ? undefined : questionData.subject,
-        topic: questionData.topic,
-        difficulty: questionData.difficulty,
-        text: questionData.text,
-        options: questionData.options ?? [],
-        correctAnswers: questionData.correctAnswers ?? [],
-        rubric: questionData.rubric ?? undefined,
-        allowedFormats: questionData.allowedFormats ?? [],
-        points: questionData.points ?? 0,
-      };
-      if (selectedQuestion) {
-        await updateQuestion(selectedQuestion.id, payload);
-        toast.success("Soal berhasil diperbarui");
-      } else {
-        await createQuestion(payload);
-        toast.success("Soal baru berhasil ditambahkan");
-      }
-      setSelectedQuestion(null);
-      await loadData();
-    } catch {
-      toast.error("Gagal menyimpan soal");
+    const subjectId = questionData.subject
+      ? subjects.find((subject) => subject.name === questionData.subject)?.id
+      : undefined;
+    const payload = {
+      type: questionData.type,
+      subjectId,
+      subject: subjectId ? undefined : questionData.subject,
+      topic: questionData.topic,
+      difficulty: questionData.difficulty,
+      text: questionData.text,
+      options: questionData.options ?? [],
+      correctAnswers: questionData.correctAnswers ?? [],
+      rubric: questionData.rubric ?? undefined,
+      allowedFormats: questionData.allowedFormats ?? [],
+      points: questionData.points ?? 0,
+    };
+    if (selectedQuestion) {
+      await updateQuestion(selectedQuestion.id, payload);
+      toast.success("Soal diperbarui");
+    } else {
+      await createQuestion(payload);
+      toast.success("Soal ditambahkan");
     }
+    await loadData();
   };
 
   const handleSavePackage = async (
     packageData: Partial<QuestionPackageSummary>,
   ) => {
-    try {
-      const subjectId = packageData.subject
-        ? subjects.find((subject) => subject.name === packageData.subject)?.id
-        : undefined;
-      const payload = {
-        name: packageData.name,
-        description: packageData.description,
-        subjectId,
-        subject: subjectId ? undefined : packageData.subject,
-        questionIds: packageData.questionIds ?? [],
-      };
-      if (selectedPackage) {
-        await updateQuestionPackage(selectedPackage.id, payload);
-        toast.success("Paket soal berhasil diperbarui");
-      } else {
-        await createQuestionPackage(payload);
-        toast.success("Paket soal baru berhasil dibuat");
-      }
-      setSelectedPackage(null);
-      await loadData();
-    } catch {
-      toast.error("Gagal menyimpan paket soal");
+    const subjectId = packageData.subject
+      ? subjects.find((subject) => subject.name === packageData.subject)?.id
+      : undefined;
+    const payload = {
+      name: packageData.name,
+      description: packageData.description,
+      subjectId,
+      subject: subjectId ? undefined : packageData.subject,
+      questionIds: packageData.questionIds ?? [],
+    };
+    if (selectedPackage) {
+      await updateQuestionPackage(selectedPackage.id, payload);
+      toast.success("Paket soal diperbarui");
+    } else {
+      await createQuestionPackage(payload);
+      toast.success("Paket soal dibuat");
     }
+    await loadData();
   };
 
   const handleDelete = async (type: "question" | "package", id: string) => {
@@ -224,9 +206,9 @@ export default function QuestionBank() {
         points: question.points ?? 0,
       });
       await loadData();
-      toast.success("Soal berhasil diduplikasi");
-    } catch {
-      toast.error("Gagal menduplikasi soal");
+      toast.success("Soal diduplikat");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Soal belum terduplikat"));
     }
   };
 
@@ -234,7 +216,8 @@ export default function QuestionBank() {
     <div className="space-y-6">
       <PageHead
         title="Bank soal"
-        facts={[`${stats.totalQuestions} soal`, `${stats.totalPackages} paket`]}
+        facts={[`${questions.length} soal`, `${packages.length} paket`]}
+        isLoading={isLoading}
       >
         <div className="flex gap-2">
           <Button
@@ -371,26 +354,11 @@ export default function QuestionBank() {
           )}
 
           {!isLoading && filteredQuestions.length === 0 && (
-            <div className="text-center py-16">
-              <Library className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">
-                Tidak ada soal ditemukan
-              </h3>
-              <p className="text-muted-foreground mb-4">
-                {searchQuery
-                  ? "Coba ubah kata kunci pencarian atau filter"
-                  : "Mulai dengan membuat soal pertama"}
-              </p>
-              <Button
-                onClick={() => {
-                  setSelectedQuestion(null);
-                  setQuestionFormOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Buat Soal Baru
-              </Button>
-            </div>
+            <p className="py-10 text-center text-muted-foreground">
+              {questions.length
+                ? "Tidak ada soal yang cocok."
+                : "Belum ada soal."}
+            </p>
           )}
         </TabsContent>
 
@@ -458,9 +426,11 @@ export default function QuestionBank() {
                                 questionIds: pkg.questionIds,
                               });
                               await loadData();
-                              toast.success("Paket soal berhasil diduplikasi");
-                            } catch {
-                              toast.error("Gagal menduplikasi paket");
+                              toast.success("Paket soal diduplikat");
+                            } catch (error) {
+                              toast.error(
+                                getErrorMessage(error, "Paket belum terduplikat"),
+                              );
                             }
                           },
                         },
@@ -479,24 +449,11 @@ export default function QuestionBank() {
           )}
 
           {!isLoading && filteredPackages.length === 0 && (
-            <div className="text-center py-16">
-              <Package className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">
-                Tidak ada paket soal
-              </h3>
-              <p className="text-muted-foreground mb-4">
-                Buat paket soal untuk mengelompokkan soal
-              </p>
-              <Button
-                onClick={() => {
-                  setSelectedPackage(null);
-                  setPackageFormOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Buat Paket Baru
-              </Button>
-            </div>
+            <p className="py-10 text-center text-muted-foreground">
+              {packages.length
+                ? "Tidak ada paket soal yang cocok."
+                : "Belum ada paket soal."}
+            </p>
           )}
         </TabsContent>
       </Tabs>

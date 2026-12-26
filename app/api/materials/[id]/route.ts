@@ -36,7 +36,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, subject: { schoolId } },
     include: { subject: true, class: true, teacher: true, attachments: true },
   });
-  if (!row) return jsonError("NOT_FOUND", "Material not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
 
   if (!(await canReadMaterial(auth, row))) {
     return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke materi ini", 403);
@@ -63,7 +63,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       classId: true,
     },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Material not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah materi ini", 403);
   }
@@ -71,6 +71,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
+  if (body.title !== undefined && !String(body.title ?? "").trim()) {
+    return jsonError("VALIDATION_ERROR", "Judul materi wajib diisi", 400);
+  }
   if (auth.role === ROLES.TEACHER) {
     const nextSubjectId =
       typeof body.subjectId === "string" ? body.subjectId : existing.subjectId;
@@ -98,7 +101,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         : existing.teacherId
       : auth.userId;
   if (!teacherId) {
-    return jsonError("VALIDATION_ERROR", "teacherId is required", 400);
+    return jsonError("VALIDATION_ERROR", "Guru wajib dipilih", 400);
   }
 
   const referenceError = await rejectForeignReferences(schoolId, {
@@ -134,7 +137,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id: routeParams.id, subject: { schoolId } },
     select: { teacherId: true },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Material not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Materi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && existing.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa menghapus materi ini", 403);
   }

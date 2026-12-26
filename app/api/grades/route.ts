@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (studentId && !linkedStudentIds.includes(studentId)) {
-      return jsonError("FORBIDDEN", "Student access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke siswa ini", 403);
     }
     where.studentId = studentId
       ? studentId

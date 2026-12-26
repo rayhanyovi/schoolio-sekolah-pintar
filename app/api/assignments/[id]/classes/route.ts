@@ -25,7 +25,7 @@ export async function PUT(request: Request, { params }: Params) {
     where: { id, subject: { schoolId } },
     select: { teacherId: true, subjectId: true },
   });
-  if (!assignment) return jsonError("NOT_FOUND", "Assignment not found", 404);
+  if (!assignment) return jsonError("NOT_FOUND", "Tugas tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER && assignment.teacherId !== auth.userId) {
     return jsonError("FORBIDDEN", "Anda tidak bisa mengubah kelas tugas ini", 403);
   }
@@ -35,7 +35,7 @@ export async function PUT(request: Request, { params }: Params) {
   const body = parsedRequestBody;
   const classIds: string[] = body?.classIds ?? [];
   if (!Array.isArray(classIds)) {
-    return jsonError("VALIDATION_ERROR", "classIds array is required");
+    return jsonError("VALIDATION_ERROR", "Pilih kelasnya dulu");
   }
   const referenceError = await rejectForeignReferences(schoolId, {
     classIds,
