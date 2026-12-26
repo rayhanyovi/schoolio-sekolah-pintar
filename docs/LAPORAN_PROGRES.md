@@ -8,6 +8,11 @@ Ditulis Claude selama kamu pergi. Yang terbaru ada di paling atas.
 
 ## Sudah selesai
 
+### Icon aplikasi
+- **Icon baru**: huruf "s" dari logo Schoolio yang memakai topi wisuda, di atas kuning. Icon lama ternyata bawaan alat pembuat aplikasi, bukan milik Schoolio.
+- Dipakai di tab browser, di layar utama HP kalau situsnya disimpan ke sana, dan di menu samping yang sempit.
+- Di tab browser gambarnya sedikit disederhanakan supaya tetap terbaca di ukuran kecil.
+
 ### Beranda dan header tabel
 - **Beranda** keempat peran sekarang punya gambar di tiap baris, sama seperti halaman dalam: ikon mata pelajaran, tingkat kelas, atau tanggal.
 - **Header berwarna** sesuai warna peran: hijau untuk siswa, kuning untuk guru, biru untuk orang tua, merah muda untuk admin. Dipakai di tabel nilai, rapor, jadwal, kalender, daftar absensi, dan kotak-kotak di Beranda.

@@ -1,13 +1,10 @@
 import "./globals.css";
 import type { Metadata } from "next";
-import { APP_DESCRIPTION, APP_NAME, ICON } from "@/lib/constants";
+import { APP_DESCRIPTION, APP_NAME } from "@/lib/constants";
 import { Providers } from "./providers";
 
 export const metadata: Metadata = {
   title: APP_NAME,
-  icons: {
-    icon: ICON,
-  },
   description: APP_DESCRIPTION,
 };
 

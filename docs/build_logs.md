@@ -54,6 +54,12 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-27 - App icon
+
+- Agent/tool: Claude Code.
+- Goal: Replace the leftover Lovable favicon with an icon of Schoolio's own.
+- Changes made: `app/{icon.svg,favicon.ico,apple-icon.png,manifest.ts}`, `public/icons/`; the narrow menu shows the mark; removed the duplicate `public/favicon.ico` and the `ICON` constant. The s is the Gabarito 900 outline.
+
 ## 2026-12-26 - Home page rows and tinted table headers
 
 - Agent/tool: Claude Code.

@@ -254,8 +254,11 @@
     display: none;
   }
   .dash .rail .logo::before {
-    content: "s";
-    font-size: 34px;
+    content: "";
+    display: block;
+    width: 34px;
+    height: 42px;
+    background: url("/icons/schoolio.svg") center / contain no-repeat;
   }
 }
 
