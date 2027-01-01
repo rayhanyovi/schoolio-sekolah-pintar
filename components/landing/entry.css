@@ -26,6 +26,26 @@
   font: 900 32px/1 var(--d);
 }
 
+/* the same button as in the dashboard, in the corner of each page */
+.lp.entry .help-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 12px 0 10px;
+  border-radius: 12px;
+  font-weight: 700;
+}
+.lp.entry .help-button:hover {
+  background: #35191d0f;
+}
+.lp.split > .help-button {
+  position: absolute;
+  top: 18px;
+  right: calc(var(--g) - 12px);
+  z-index: 3;
+}
+
 /* ---- a person beside a form ---- */
 .lp.split {
   display: grid;
@@ -317,6 +337,12 @@
   gap: 4px 20px;
   margin: 26px var(--g) 0;
 }
+.lp.pick > .top span:has(> .plain) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+}
 .lp.pick .intro {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 25em);
@@ -441,6 +467,12 @@
   .lp.split .logo {
     top: 18px;
   }
+  /* next to the logo, because the person stands on the right */
+  .lp.split > .help-button {
+    top: 8px;
+    right: auto;
+    left: calc(var(--g) + 96px);
+  }
   .lp.split .says {
     top: auto;
     bottom: 26%;
@@ -487,6 +519,18 @@
   }
   .lp.pick > .top {
     margin-top: 18px;
+  }
+  .lp.pick > .top span:has(> .plain) {
+    display: contents;
+  }
+  .lp.pick > .top .help-button {
+    margin-right: -12px;
+  }
+  .lp.pick > .top .plain {
+    order: 1;
+  }
+  .lp.pick > .top .plain + .help-button {
+    margin: 0 auto 0 4px;
   }
   .lp.pick .intro {
     grid-template-columns: minmax(0, 1fr);

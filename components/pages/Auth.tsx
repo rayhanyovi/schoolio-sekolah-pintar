@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { HelpMenu } from "@/components/help/HelpMenu";
 import "@/components/landing/base.css";
 import "@/components/landing/entry.css";
 import { POSES } from "@/components/landing/art";
@@ -86,7 +87,7 @@ const SCENES: Record<Mode, Record<Mood, Scene>> = {
 };
 const ASK_ADMIN: Scene = { who: "admin", says: "Lewat admin, ya." };
 
-export default function Auth() {
+export default function Auth({ isSaas }: { isSaas: boolean }) {
   const [view, setView] = useState<Exclude<Mode, "reset">>("login");
   const [showPassword, setShowPassword] = useState(false);
   const [identifier, setIdentifier] = useState("");
@@ -196,6 +197,7 @@ export default function Auth() {
   return (
     <div className={`lp entry split ${landingFonts}`}>
       <EntrySide cast={CAST} scene={scene} first="admin" />
+      <HelpMenu isSaas={isSaas} />
 
       <main className="desk">
         {sent ? (

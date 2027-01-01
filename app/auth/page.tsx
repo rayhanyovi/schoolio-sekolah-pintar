@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import Auth from "@/components/pages/Auth";
+import { isSaasMode } from "@/lib/app-mode";
 import { isDemoModeEnabled } from "@/lib/demo-mode";
 
 export const metadata: Metadata = { title: "Masuk | Schoolio" };
@@ -18,7 +19,7 @@ export default async function Page() {
 
   return (
     <Suspense fallback={null}>
-      <Auth />
+      <Auth isSaas={isSaasMode()} />
     </Suspense>
   );
 }

@@ -34,12 +34,15 @@ type SessionResponse = {
 interface DashboardLayoutProps {
   initialRole?: Role;
   userName?: string;
+  /** Beberapa panduan di Bantuan berbeda untuk sekolah di Schoolio sendiri. */
+  isSaas?: boolean;
   children?: React.ReactNode;
 }
 
 export function DashboardLayout({
   initialRole = ROLES.STUDENT,
   userName = "Pengguna Demo",
+  isSaas,
   children,
 }: DashboardLayoutProps) {
   const router = useRouter();
@@ -127,7 +130,7 @@ export function DashboardLayout({
           </Link>
           <p>{format(new Date(), "EEEE, d MMMM", { locale: indonesian })}</p>
           {shouldShowDemoRibbon && <DemoWaitlistRibbon />}
-          <HelpMenu role={role} />
+          <HelpMenu role={role} isSaas={isSaas} />
           <Bell role={role} userId={selectedUserId} />
         </header>
 

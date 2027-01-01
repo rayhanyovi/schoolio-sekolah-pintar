@@ -206,6 +206,14 @@
 .dash .topbar button:hover {
   background: #35191d0f;
 }
+.dash .topbar .help-button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: auto;
+  padding: 0 12px 0 10px;
+  font-weight: 600;
+}
 .dash .topbar .demo {
   display: block;
   width: auto;
