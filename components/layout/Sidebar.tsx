@@ -1,10 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, PanelLeft } from "lucide-react";
-import { isOn, MENU } from "@/components/dash/menu";
+import { Face } from "@/components/dash/Face";
+import { LeaveIcon } from "@/components/dash/icons";
+import { isOn, MENU, PERSON } from "@/components/dash/menu";
 import { useSignOut } from "@/components/dash/useSignOut";
 import { ROLE_LABELS, type Role } from "@/lib/constants";
 
@@ -16,25 +16,13 @@ interface SidebarProps {
 /** The menu beside the page. Phones get the TabBar instead. */
 export function Sidebar({ role, userName }: SidebarProps) {
   const pathname = usePathname();
-  const [isFolded, setIsFolded] = useState(false);
   const { isSigningOut, signOut } = useSignOut();
 
   return (
-    <aside className={`lp rail${isFolded ? " folded" : ""}`}>
-      <div className="top">
-        <Link className="logo" href="/dashboard" aria-label="schoolio, beranda">
-          <span>schoolio</span>
-        </Link>
-        <button
-          type="button"
-          className="fold"
-          onClick={() => setIsFolded(!isFolded)}
-          aria-expanded={!isFolded}
-          aria-label={isFolded ? "Lebarkan menu" : "Kecilkan menu"}
-        >
-          <PanelLeft aria-hidden="true" />
-        </button>
-      </div>
+    <aside className="lp rail">
+      <Link className="logo" href="/dashboard" aria-label="schoolio, beranda">
+        <span>schoolio</span>
+      </Link>
 
       <nav aria-label="Menu utama">
         {MENU[role].map((item) => (
@@ -44,7 +32,7 @@ export function Sidebar({ role, userName }: SidebarProps) {
             title={item.label}
             aria-current={isOn(pathname, item.href) ? "page" : undefined}
           >
-            <item.icon aria-hidden="true" />
+            <item.icon />
             <span>{item.label}</span>
           </Link>
         ))}
@@ -58,7 +46,7 @@ export function Sidebar({ role, userName }: SidebarProps) {
             isOn(pathname, "/dashboard/profile") ? "page" : undefined
           }
         >
-          <b aria-hidden="true">{userName.trim().charAt(0).toUpperCase()}</b>
+          <Face who={PERSON[role]} />
           <span>
             {userName}
             <small>{ROLE_LABELS[role]}</small>
@@ -70,7 +58,7 @@ export function Sidebar({ role, userName }: SidebarProps) {
           onClick={signOut}
           disabled={isSigningOut}
         >
-          <LogOut aria-hidden="true" />
+          <LeaveIcon />
           <span>{isSigningOut ? "Sebentar..." : "Keluar"}</span>
         </button>
       </div>

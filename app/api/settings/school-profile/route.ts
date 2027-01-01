@@ -50,7 +50,7 @@ export async function PATCH(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.name || !body?.address || !body?.email) {
-    return jsonError("VALIDATION_ERROR", "name, address, and email are required");
+    return jsonError("VALIDATION_ERROR", "Nama, alamat, dan email wajib diisi");
   }
 
   const schoolCode =

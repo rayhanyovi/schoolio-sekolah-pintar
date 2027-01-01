@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { HelpMenu } from "@/components/help/HelpMenu";
 import "@/components/landing/base.css";
 import "@/components/landing/entry.css";
 import { landingFonts } from "@/components/landing/fonts";
@@ -50,6 +51,7 @@ export default function Demo({ roles, schoolName }: DemoProps) {
         <Link className="logo" href="/">
           schoolio
         </Link>
+        <HelpMenu />
       </div>
       <div className="intro">
         <h1>Mau masuk sebagai siapa?</h1>

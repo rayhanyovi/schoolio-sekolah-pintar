@@ -10,6 +10,7 @@ import {
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { listLinkedStudentIds } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
+import { describeSubmissionFile } from "@/lib/submission-file";
 import { Prisma } from "@prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -58,7 +59,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (studentId && !linkedStudentIds.includes(studentId)) {
-      return jsonError("FORBIDDEN", "Student access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke siswa ini", 403);
     }
     where.studentId = studentId
       ? studentId
@@ -84,7 +85,9 @@ export async function GET(request: NextRequest) {
     studentName: row.student.name,
     status: row.status,
     grade: row.grade ?? null,
+    feedback: row.feedback ?? "",
     gradeComponent: row.assignment.gradeComponent,
+    file: auth.role === ROLES.PARENT ? null : describeSubmissionFile(row),
     submittedAt: row.submittedAt ?? undefined,
     createdAt: row.createdAt,
   }));

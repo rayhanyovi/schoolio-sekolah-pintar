@@ -32,3 +32,9 @@ export const needsAdminAttendanceOverride = (
   sessionDate: Date,
   now = new Date()
 ) => status !== "OPEN" || isTeacherAttendanceCutoffPassed(sessionDate, now);
+
+const dayInJakarta = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
+
+/** Tanggal pelajarannya belum tiba. Tanggal sesi disimpan sebagai tengah malam UTC. */
+export const isFutureSession = (sessionDate: Date, now = new Date()) =>
+  sessionDate.toISOString().slice(0, 10) > dayInJakarta.format(now);

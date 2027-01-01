@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { NotificationPreference, NotificationType, Prisma, PrismaClient } from "@prisma/client";
 import { buildNotificationEmail } from "@/lib/email-templates/notifications";
 import { isResendConfigured, sendNotificationEmail } from "@/lib/resend";
@@ -36,6 +37,16 @@ const isEmailEnabledByPreference = (
 ) => {
   if (preference && !preference.emailNotifications) return false;
   return isTypeEnabledByPreference(preference, type);
+};
+
+/** Satu kelas berarti puluhan email; yang menekan tombol tidak ikut menunggu. */
+const afterResponse = async (work: () => Promise<void>) => {
+  try {
+    after(work);
+  } catch {
+    // Di luar permintaan web (skrip, tes) tidak ada jawaban yang ditunggu.
+    await work();
+  }
 };
 
 export const ensureNotificationPreference = async (
@@ -96,7 +107,7 @@ export const createInAppNotifications = async (
           id: { in: emailRecipientIds },
           email: { not: null },
         },
-        select: { email: true },
+        select: { id: true, email: true },
       });
       const email = buildNotificationEmail({
         type: input.type,
@@ -104,18 +115,20 @@ export const createInAppNotifications = async (
         message: input.message,
         data: input.data,
       });
-      for (const user of users) {
-        if (!user.email) continue;
-        const delivery = await sendNotificationEmail({
-          to: user.email,
-          ...email,
-        });
-        if (!delivery.ok) {
-          console.warn(
-            `[notification-email] failed to send type=${input.type} to=${user.email} error=${delivery.error}`
-          );
+      await afterResponse(async () => {
+        for (const user of users) {
+          if (!user.email) continue;
+          const delivery = await sendNotificationEmail({
+            to: user.email,
+            ...email,
+          });
+          if (!delivery.ok) {
+            console.warn(
+              `[notification-email] failed to send type=${input.type} user=${user.id} error=${delivery.error}`
+            );
+          }
         }
-      }
+      });
     }
   }
 

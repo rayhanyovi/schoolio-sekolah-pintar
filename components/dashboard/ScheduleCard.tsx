@@ -23,10 +23,10 @@ export function ScheduleCard({
   return (
     <div
       className={cn(
-        "dashboard-panel p-4 rounded-[1.25rem] border transition-all duration-300",
+        " p-4 rounded-[1.25rem] border transition-all ",
         isActive && "border-primary/25 bg-primary/5 shadow-lg",
         isNext && "border-info/35 bg-info/5",
-        !isActive && !isNext && "bg-card hover:shadow-lg"
+        !isActive && !isNext && "bg-card "
       )}
     >
       <div className="flex items-start justify-between mb-3">

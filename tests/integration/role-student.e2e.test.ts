@@ -81,6 +81,8 @@ describe("E2E role journey - STUDENT", () => {
       allowLateSubmission: false,
       lateUntil: null,
       maxAttempts: null,
+      deliveryType: "ESSAY",
+      classes: [{ classId: "class-1" }],
     } as never);
     mockedTransaction.mockImplementation(async (callback: never) =>
       callback({
@@ -129,7 +131,7 @@ describe("E2E role journey - STUDENT", () => {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           status: "SUBMITTED",
-          response: { essay: "Jawaban saya" },
+          response: { text: "Jawaban saya" },
         }),
       }
     );

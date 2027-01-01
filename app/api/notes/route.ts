@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { findNoteProblem } from "@/lib/note-policy";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
@@ -42,7 +43,8 @@ export async function GET(request: NextRequest) {
   if (subjectId) where.subjectId = subjectId;
   if (q) where.title = { contains: q, mode: "insensitive" };
 
-  if (auth.role === ROLES.TEACHER) {
+  // Catatan pribadi hanya untuk penulisnya, juga di depan admin.
+  if (auth.role !== ROLES.STUDENT) {
     where.OR = [{ authorId: auth.userId }, { visibility: "CLASS" }];
   }
 
@@ -100,9 +102,11 @@ export async function POST(request: NextRequest) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  if (!body?.title || !body?.content) {
-    return jsonError("VALIDATION_ERROR", "title and content are required");
+  if (!String(body?.title ?? "").trim() || !String(body?.content ?? "").trim()) {
+    return jsonError("VALIDATION_ERROR", "Judul dan isi catatan wajib diisi");
   }
+  const problem = findNoteProblem(auth.role, body);
+  if (problem) return problem;
 
   const referenceError = await rejectForeignReferences(schoolId, {
     subjectIds: [body.subjectId],

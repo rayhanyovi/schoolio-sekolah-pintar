@@ -5,6 +5,7 @@ import {
   jsonError,
   jsonOk,
   parseJsonRecordBody,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -22,6 +23,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { enums: { type: AssignmentDeliveryType, difficulty: DifficultyLevel } });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const subject = searchParams.get("subject");
   const type = searchParams.get("type");
@@ -96,7 +99,7 @@ export async function POST(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.type || !body?.topic || !body?.difficulty || !body?.text) {
-    return jsonError("VALIDATION_ERROR", "type, topic, difficulty, text are required");
+    return jsonError("VALIDATION_ERROR", "Tipe, topik, tingkat, dan pertanyaan wajib diisi");
   }
 
   const subjectId = await resolveSchoolSubjectId(schoolId, body);

@@ -11,6 +11,7 @@ import {
 } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { HelpMenu } from "@/components/help/HelpMenu";
 import "@/components/landing/base.css";
 import "@/components/landing/entry.css";
 import { POSES } from "@/components/landing/art";
@@ -810,9 +811,12 @@ export default function Onboarding() {
           <Link className="logo" href="/">
             schoolio
           </Link>
-          <Link className="plain" href="/auth">
-            Ke halaman masuk
-          </Link>
+          <span>
+            <Link className="plain" href="/auth">
+              Ke halaman masuk
+            </Link>
+            <HelpMenu />
+          </span>
         </div>
         <div className="intro">
           <h1 ref={titleRef} tabIndex={-1}>
@@ -868,6 +872,7 @@ export default function Onboarding() {
   return (
     <div className={`lp entry split ${landingFonts}`}>
       <EntrySide cast={CAST} scene={scene} first={people.idle.who} />
+      <HelpMenu />
 
       <main className="desk">
         <div className="sheet-in roomy" key={view}>

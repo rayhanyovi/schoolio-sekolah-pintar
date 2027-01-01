@@ -1,9 +1,11 @@
 import { NextRequest } from "next/server";
+import { linkLesson } from "@/lib/lesson-links";
 import { prisma } from "@/lib/prisma";
 import {
   jsonError,
   jsonOk,
   parseJsonRecordBody,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -14,13 +16,9 @@ import {
   getStudentClassId,
   listLinkedClassIdsForParent,
 } from "@/lib/authz";
-import {
-  findClassOverlapSchedule,
-  findRoomOverlapSchedule,
-  findTeacherOverlapSchedule,
-  validateScheduleTimeRange,
-} from "@/lib/schedule-time";
-import { ROLES } from "@/lib/constants";
+import { rejectScheduleClash } from "@/lib/schedule-clash";
+import { validateScheduleTimeRange } from "@/lib/schedule-time";
+import { DAYS_OF_WEEK, ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { Prisma } from "@prisma/client";
 
@@ -37,6 +35,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { enums: { dayOfWeek: DAYS_OF_WEEK } });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const classId = searchParams.get("classId");
   const teacherId = searchParams.get("teacherId");
@@ -68,7 +68,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && classId !== ownClassId) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     where.classId = ownClassId;
   }
@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && !linkedClassIds.includes(classId)) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     where.classId = classId ? classId : { in: linkedClassIds };
   }
@@ -123,10 +123,13 @@ export async function POST(request: NextRequest) {
   if (!body?.classId || !body?.subjectId || !body?.dayOfWeek || !body?.startTime || !body?.endTime) {
     return jsonError(
       "VALIDATION_ERROR",
-      "classId, subjectId, dayOfWeek, startTime, endTime are required"
+      "Kelas, mata pelajaran, hari, dan jam wajib diisi"
     );
   }
 
+  if (!(body.dayOfWeek in DAYS_OF_WEEK)) {
+    return jsonError("VALIDATION_ERROR", "Hari pelajaran tidak valid", 400);
+  }
   const timeRangeError = validateScheduleTimeRange(body.startTime, body.endTime);
   if (timeRangeError) {
     return jsonError("VALIDATION_ERROR", timeRangeError);
@@ -139,7 +142,7 @@ export async function POST(request: NextRequest) {
   const [classRow, subject] = await Promise.all([
     prisma.class.findFirst({
       where: { id: body.classId, schoolId },
-      select: { id: true },
+      select: { id: true, academicYearId: true },
     }),
     prisma.subject.findFirst({
       where: { id: body.subjectId, schoolId },
@@ -159,93 +162,15 @@ export async function POST(request: NextRequest) {
   });
   if (referenceError) return referenceError;
 
-  const classSchedules = await prisma.classSchedule.findMany({
-    where: {
-      classId: body.classId,
-      dayOfWeek: body.dayOfWeek,
-      class: { schoolId },
-    },
-    select: {
-      id: true,
-      classId: true,
-      dayOfWeek: true,
-      startTime: true,
-      endTime: true,
-    },
-  });
-  const classConflict = findClassOverlapSchedule(classSchedules, {
+  const clash = await rejectScheduleClash(schoolId, classRow.academicYearId, {
     classId: body.classId,
+    teacherId: resolvedTeacherId,
+    room: resolvedRoom,
     dayOfWeek: body.dayOfWeek,
     startTime: body.startTime,
     endTime: body.endTime,
   });
-  if (classConflict) {
-    return jsonError(
-      "CONFLICT",
-      "Jadwal bentrok dengan jadwal kelas lain pada rentang waktu yang sama",
-      409
-    );
-  }
-
-  if (resolvedTeacherId) {
-    const teacherSchedules = await prisma.classSchedule.findMany({
-      where: {
-        teacherId: resolvedTeacherId,
-        dayOfWeek: body.dayOfWeek,
-        class: { schoolId },
-      },
-      select: {
-        id: true,
-        teacherId: true,
-        dayOfWeek: true,
-        startTime: true,
-        endTime: true,
-      },
-    });
-    const teacherConflict = findTeacherOverlapSchedule(teacherSchedules, {
-      teacherId: resolvedTeacherId,
-      dayOfWeek: body.dayOfWeek,
-      startTime: body.startTime,
-      endTime: body.endTime,
-    });
-    if (teacherConflict) {
-      return jsonError(
-        "CONFLICT",
-        "Jadwal bentrok dengan jadwal guru pada rentang waktu yang sama",
-        409
-      );
-    }
-  }
-
-  if (resolvedRoom) {
-    const roomSchedules = await prisma.classSchedule.findMany({
-      where: {
-        dayOfWeek: body.dayOfWeek,
-        room: { not: null },
-        class: { schoolId },
-      },
-      select: {
-        id: true,
-        room: true,
-        dayOfWeek: true,
-        startTime: true,
-        endTime: true,
-      },
-    });
-    const roomConflict = findRoomOverlapSchedule(roomSchedules, {
-      room: resolvedRoom,
-      dayOfWeek: body.dayOfWeek,
-      startTime: body.startTime,
-      endTime: body.endTime,
-    });
-    if (roomConflict) {
-      return jsonError(
-        "CONFLICT",
-        "Jadwal bentrok dengan penggunaan ruang pada rentang waktu yang sama",
-        409
-      );
-    }
-  }
+  if (clash) return clash;
 
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSubjectClass(
@@ -263,7 +188,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const row = await prisma.classSchedule.create({
+  const lesson = {
     data: {
       classId: body.classId,
       subjectId: body.subjectId,
@@ -274,6 +199,11 @@ export async function POST(request: NextRequest) {
       room: resolvedRoom || null,
       color: subject?.color ?? "bg-primary",
     },
+  };
+  const row = await prisma.$transaction(async (tx) => {
+    const created = await tx.classSchedule.create(lesson);
+    if (auth.role === ROLES.ADMIN) await linkLesson(tx, created);
+    return created;
   });
 
   return jsonOk(row, { status: 201 });

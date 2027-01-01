@@ -195,3 +195,23 @@ export const canViewParent = async (
   }
   return false;
 };
+
+/** Aturan baca materi, dipakai halaman materi dan unduhan lampirannya. */
+export const canReadMaterial = async (
+  actor: { userId: string; role: Role },
+  material: { teacherId: string; classId: string | null }
+) => {
+  if (actor.role === ROLES.ADMIN) return true;
+  if (actor.role === ROLES.TEACHER) return material.teacherId === actor.userId;
+  if (actor.role === ROLES.STUDENT) {
+    const ownClassId = await getStudentClassId(actor.userId);
+    return Boolean(
+      ownClassId && (material.classId === null || material.classId === ownClassId)
+    );
+  }
+  if (actor.role === ROLES.PARENT) {
+    if (material.classId === null) return true;
+    return (await listLinkedClassIdsForParent(actor.userId)).includes(material.classId);
+  }
+  return false;
+};

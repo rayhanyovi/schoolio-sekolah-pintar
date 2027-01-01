@@ -9,10 +9,10 @@ const toMinutes = (value: string) => {
 
 export const validateScheduleTimeRange = (startTime: string, endTime: string) => {
   if (!isValidClockTime(startTime) || !isValidClockTime(endTime)) {
-    return "startTime and endTime must use HH:mm format";
+    return "Jam mulai dan selesai harus berbentuk 07:30";
   }
   if (toMinutes(startTime) >= toMinutes(endTime)) {
-    return "startTime must be earlier than endTime";
+    return "Jam selesai harus setelah jam mulai";
   }
   return null;
 };

@@ -22,7 +22,7 @@ export async function POST(request: Request) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.parentId || !body?.studentId) {
-    return jsonError("VALIDATION_ERROR", "parentId and studentId are required");
+    return jsonError("VALIDATION_ERROR", "Orang tua dan siswa wajib dipilih");
   }
 
   try {
@@ -85,7 +85,7 @@ export async function DELETE(request: Request) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.parentId || !body?.studentId) {
-    return jsonError("VALIDATION_ERROR", "parentId and studentId are required");
+    return jsonError("VALIDATION_ERROR", "Orang tua dan siswa wajib dipilih");
   }
 
   const [parent, student] = await Promise.all([
@@ -99,7 +99,7 @@ export async function DELETE(request: Request) {
     }),
   ]);
   if (!parent || !student) {
-    return jsonError("NOT_FOUND", "Parent-student link not found", 404);
+    return jsonError("NOT_FOUND", "Hubungan orang tua dan siswa tidak ditemukan", 404);
   }
 
   const removed = await prisma.$transaction(async (tx) => {
@@ -138,7 +138,7 @@ export async function DELETE(request: Request) {
     return existing;
   });
   if (!removed) {
-    return jsonError("NOT_FOUND", "Parent-student link not found", 404);
+    return jsonError("NOT_FOUND", "Hubungan orang tua dan siswa tidak ditemukan", 404);
   }
 
   return jsonOk({ parentId: body.parentId, studentId: body.studentId });

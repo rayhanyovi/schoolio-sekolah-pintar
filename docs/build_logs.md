@@ -54,6 +54,164 @@ feat: <concise description in Indonesian conventional commit style>
 
 ---
 
+## 2026-12-27 - Sign out other devices on password change
+
+- Agent/tool: Claude Code.
+- Goal: A password change or reset ends sessions created before it.
+- Changes made: `AuthCredential.passwordChangedAt` (migration `20261227000000_add_password_changed_at`), check in `lib/session-validity.ts` used by `requireAuth` and by `proxy.ts` for pages.
+- Deploy note: run `prisma migrate deploy` before merging to `main`.
+
+## 2026-12-27 - Print and password checks
+
+- Agent/tool: Claude Code.
+- Goal: Test report card printing and the password form end to end.
+- Changes made: Print styles in `components/dash/dash.css` (page break before, exact header colour, `@page` margin); clearer Indonesian messages for demo mode, login and password change.
+
+## 2026-12-27 - App icon
+
+- Agent/tool: Claude Code.
+- Goal: Replace the leftover Lovable favicon with an icon of Schoolio's own.
+- Changes made: `app/{icon.svg,favicon.ico,apple-icon.png,manifest.ts}`, `public/icons/`; the narrow menu shows the mark; removed the duplicate `public/favicon.ico` and the `ICON` constant. The s is the Gabarito 900 outline.
+
+## 2026-12-26 - Home page rows and tinted table headers
+
+- Agent/tool: Claude Code.
+- Goal: Bring the home pages level with the inner pages and give table headers their own colour.
+- Changes made: Marks in the home rows (`components/dash/parts.tsx`, `TeacherHome`, `AdminHome`); `--tint` on the headers of `.marks`, `.week-table`, `.month`, `.roster-head` and the home boxes; `EVENT_HUES` shared from `marks.tsx`; the status dots on the admin home (a pseudo-element inside `:is()` never matched).
+
+## 2026-12-26 - Polish the inner dashboard pages
+
+- Agent/tool: Claude Code.
+- Goal: Bring the schedule, profile and list pages up to the level of the home page.
+- Changes made: Timetable grid and day strip (`components/schedules/Week.tsx`); subject icons and row marks (`components/dash/{subject-icons,marks}.tsx`) on every list; `FormPart` and `FileInput`; months in Materials; phone layout of rows; removed the subject colour field, which nothing displayed.
+- Checks: 669 tests, type check, lint, production build, 135 page views without overflow.
+
+## 2026-12-26 19:57 WIB - Bobot nilai, rapor, profil, dan notifikasi
+
+**Agent:** Claude Code (Opus 5.6)
+**Goal:** Melengkapi layar yang belum ada: bobot nilai, rapor, pilihan notifikasi, dan halaman galat.
+
+### Changes Made
+- Penilaian menampilkan rata-rata PR, kuis, ujian, praktik, dan nilai akhir. Guru mengubah bobotnya di sana.
+- Halaman Rapor: admin menerbitkan per kelas, wali kelas melihat kelasnya, siswa dan orang tua melihat yang sudah terbit. Bisa dicetak.
+- Profil ditulis ulang: data diri, kata sandi, pilihan notifikasi, dan untuk orang tua daftar anak.
+- Kabar di lonceng membuka halamannya. Email notifikasi dikirim setelah respons lewat `after()`.
+- Halaman 404 berbahasa Indonesia, ditambah `app/error.tsx` dan `app/dashboard/error.tsx`.
+- Tabel nilai di HP jadi baris biasa. Pesan server memakai "kamu". Istilah diseragamkan.
+
+### Files Changed
+- `components/pages/ReportCards.tsx`, `ReportCardClass.tsx`, `Profile.tsx`, `Grades.tsx`, `Attendance.tsx`, `NotFound.tsx`, `LostPage.tsx`, `QuestionBank.tsx`
+- `components/grades/`, `components/settings/`, `components/dash/`, `components/landing/entry.css`, `components/layout/DashboardLayout.tsx`, `hooks/useRoleContext.tsx`
+- `app/dashboard/report-cards/`, `app/error.tsx`, `app/dashboard/error.tsx`, `app/api/grades/weights/route.ts`
+- `lib/notification-service.ts`, `lib/demo-sandbox.ts`, `lib/handlers/grades.ts`, `lib/constants.ts`, `prisma/seed.ts`
+- `tests/unit/report-cards.unit.test.ts`
+
+### Git Instructions
+
+**Suggested commit message:**
+```
+feat(rapor): tambah bobot nilai, rapor, dan pilihan notifikasi
+```
+
+### Verification
+- 669 tes lolos, ESLint 0 error, `next build` berhasil.
+- 129 tampilan (43 halaman, tiga lebar layar, empat peran) dibuka: tidak ada yang melebar keluar layar.
+- Dicoba di browser sebagai admin, guru, siswa, dan orang tua.
+
+### Follow-ups
+- Produksi: jalankan `prisma migrate deploy` sebelum cabang ini masuk ke `main`.
+
+---
+
+## 2026-12-26 15:45 WIB - Layar penilaian untuk guru
+
+**Agent:** Claude Code (Opus 5.6)
+**Goal:** Guru bisa membaca jawaban siswa, memberi nilai, dan menulis catatan. Siswa melihat hasilnya.
+
+### Changes Made
+- Halaman baru `/dashboard/assignments/[assignmentId]`: daftar siswa di kiri, satu jawaban dan form nilai di kanan. Di HP tampil satu per satu.
+- Setelah disimpan, halaman pindah ke jawaban berikutnya yang belum dinilai. Siswa yang belum mengumpulkan disebut namanya.
+- Panel samping lama di halaman Tugas dihapus. Daftar tugas menyebut jumlah yang belum dinilai, dan judul tugas di beranda guru bisa diklik.
+- Siswa dan orang tua melihat catatan guru di Tugas dan Nilai. Notifikasi nilai menyebut judul tugas dan nilainya, bukan id.
+- API: nilai harus angka bulat 0 sampai 100, status dinilai wajib punya nilai, dan guru tidak bisa mengubah jawaban siswa.
+- API: `gradingPolicy` HIGHEST hanya berlaku antarpercobaan, jadi salah ketik bisa diturunkan.
+- API: status dan waktu pengumpulan ditentukan server, tidak lagi dari body request.
+
+### Files Changed
+- `components/pages/AssignmentMarking.tsx`, `app/dashboard/assignments/[assignmentId]/page.tsx` — halaman baru
+- `components/pages/Assignments.tsx`, `AssignmentWork.tsx`, `Grades.tsx`, `components/dash/TeacherHome.tsx`, `Bell.tsx`, `dash.css`
+- `app/api/submissions/[id]/route.ts`, `app/api/assignments/[id]/submissions/route.ts`, `app/api/grades/route.ts`
+- `lib/handlers/assignments.ts`, `lib/schemas.ts`, `tests/unit/marking.unit.test.ts`
+
+### Follow-ups
+- Soal dari bank soal belum tampil di halaman pengerjaan siswa maupun di layar penilaian.
+
+---
+
+## 2026-12-26 15:20 WIB - Berkas tugas tersimpan, lampiran bisa diunduh
+
+**Agent:** Claude Code (Opus 5.6)
+**Goal:** Isi berkas tugas siswa benar-benar terkirim dan tersimpan, dan lampiran materi bisa diunduh.
+
+### Changes Made
+- Isi berkas disimpan di tabel baru `StoredFile`. Sebelumnya ditulis ke disk server, yang tidak bertahan di Vercel.
+- Tugas berupa berkas dikirim lewat multipart. Berkas dan jawabannya disimpan dalam satu transaksi. Tanpa isi berkas, pengumpulan ditolak.
+- Siswa hanya bisa mengumpulkan tugas kelasnya sendiri.
+- Unduhan baru untuk lampiran materi dan berkas tugas, dengan aturan akses yang sama seperti halamannya. Orang tua tidak bisa membuka berkas tugas.
+- Kunci berkas selalu diambil dari data server, tidak pernah dari body request.
+- Batas ukuran jadi 4 MB, dan `MAX_UPLOAD_SIZE_BYTES` tidak lagi dibaca dari env. Vercel menolak request di atas 4,5 MB.
+- Menghapus materi yang punya lampiran sekarang ikut membersihkan lampiran dan berkasnya. Sebelumnya tertahan relasi database.
+- Data demo mendapat PDF contoh lewat `prisma/sample-files.ts`, dipanggil juga oleh seed.
+
+### Files Changed
+- `prisma/schema.prisma`, `prisma/migrations/20261226160000_add_stored_files/`, `prisma/seed.ts`, `prisma/sample-files.ts`
+- `lib/`: `object-storage.ts`, `upload-rules.ts`, `upload-intent.ts`, `submission-file.ts`, `file-response.ts`, `authz.ts`, `rate-limit.ts`, `api-client.ts`, `schemas.ts`, `handlers/assignments.ts`, `handlers/materials.ts`
+- `app/api/`: `assignments/[id]/submissions`, `submissions/[id]` (dan `/file`), `materials` (dan `/[id]`, `/attachments/[attachmentId]`, `/file`), `uploads/intents`, `grades`
+- `components/pages/`: `AssignmentWork.tsx`, `Assignments.tsx`, `Materials.tsx`
+- `tests/unit/stored-files.unit.test.ts`, dua tes integrasi disesuaikan
+
+### Validation
+- `npx vitest run` (dengan `DATABASE_URL` tiruan), `npx tsc --noEmit`, dan ESLint.
+- Dicoba di browser pada salinan proyek dengan database sementara: siswa mengirim PDF, guru dan admin mengunduhnya, isinya sama persis (SHA-256). Guru menambah lampiran dan mengunduhnya.
+
+### Follow-ups
+- Produksi: jalankan `prisma migrate deploy` SEBELUM kode ini tayang, karena kolom `fileKey` dibaca di daftar nilai. Lalu `npx tsx prisma/sample-files.ts` untuk sekolah demo.
+- Belum ada pemindai virus. Berkas dikirim sebagai unduhan, tidak pernah dibuka di dalam halaman.
+- Kalau berkas makin banyak, pindahkan `lib/object-storage.ts` ke penyimpanan khusus seperti Vercel Blob.
+
+---
+
+## 2026-12-26 15:15 WIB - Data demo satu tahun dan dashboard yang lebih tenang
+
+**Agent:** Claude Opus 5.6 (Claude Code)
+**Goal:** Mengisi database lokal seperti sekolah yang sudah berjalan setahun, dan mengganti tampilan dashboard yang terasa generik dengan susunan yang tenang (acuan: dashboard Olympio).
+
+### Changes Made
+- Seed baru: 96 siswa (24 di antaranya sudah lulus), 12 guru, dua tahun ajaran, 765 tugas, sekitar 8.400 pengumpulan, 46.000 catatan hadir.
+- Penyalinan sekolah demo per pengunjung kini berkelompok, supaya sanggup menyalin data sebanyak itu.
+- Semua halaman dashboard memakai `PageHead` (judul, satu kalimat fakta, tombol) dan `List`/`Row` (baris dalam satu kartu putih). Panel hero, kartu angka, lencana, bayangan, dan garis tepi berwarna dihapus.
+- Jadwal kini tabel sepekan; Absensi memakai tombol Hadir/Alpa/Sakit/Izin; kalender kehadiran dipakai bersama (`AttendanceMonth`); Laporan satu halaman tanpa grafik lingkaran.
+- Panel detail kelas, forum, materi, dan tugas ditulis ulang.
+
+### Bug yang Ikut Diperbaiki
+- Forum dan Catatan gagal dimuat untuk siswa (403).
+- Guru melihat jumlah jawaban menunggu dinilai milik seluruh sekolah.
+- Detail kelas menulis jenis kelamin semua siswa "Tidak diketahui".
+- Jumlah siswa per jenis kelamin di Laporan ikut menghitung alumni; jumlah kelas per mapel ikut menghitung tahun lalu.
+- Pencarian tugas guru tidak berfungsi.
+- Kontrol tanpa fungsi dihapus: Import/Export pengguna, Export Rekap, pensil tugas, jempol forum, Unduh lampiran.
+
+### Verification
+- `npx vitest run` (dengan `DATABASE_URL` tiruan): 46 berkas, 571 tes lolos.
+- `npx tsc --noEmit`: bersih di luar error lama di `tests/`. ESLint bersih untuk berkas yang diubah.
+- Dicek di browser: admin, guru, dan siswa di desktop; orang tua, guru, dan siswa di 390px; Jadwal di 820px. Belum dicek: admin di HP, orang tua di desktop (selain beranda), dan sebagian besar formulir.
+
+### Follow-ups
+- Lampiran materi tersimpan tetapi belum ada route untuk mengunduhnya.
+- Pengumpulan tugas berupa berkas hanya menyimpan nama, ukuran, dan tipe berkas; isinya tidak ikut terkirim.
+
+---
+
 ## 2026-12-25 02:28 WIB - Batasi semua API ke sekolah sendiri
 
 **Agent:** Claude Opus 5.6 (Claude Code)

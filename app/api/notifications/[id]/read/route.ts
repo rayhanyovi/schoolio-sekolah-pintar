@@ -21,10 +21,10 @@ export async function POST(request: Request, { params }: Params) {
     select: { id: true, recipientId: true, isRead: true },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "Notification not found", 404);
+    return jsonError("NOT_FOUND", "Pemberitahuan tidak ditemukan", 404);
   }
   if (existing.recipientId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Notification access out of scope", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak punya akses ke pemberitahuan ini", 403);
   }
 
   const row = existing.isRead

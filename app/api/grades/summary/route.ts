@@ -9,28 +9,9 @@ import {
 } from "@/lib/api";
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { ROLES } from "@/lib/constants";
-import { GradeComponent, Prisma, Semester } from "@prisma/client";
-
-const GRADE_COMPONENTS: GradeComponent[] = [
-  "HOMEWORK",
-  "QUIZ",
-  "EXAM",
-  "PRACTICAL",
-];
-
-type ComponentWeights = Record<GradeComponent, number>;
-type ComponentAverageMap = Record<GradeComponent, number | null>;
-type ComponentAccumulator = Record<
-  GradeComponent,
-  { total: number; count: number }
->;
-
-const DEFAULT_COMPONENT_WEIGHTS: ComponentWeights = {
-  HOMEWORK: 25,
-  QUIZ: 25,
-  EXAM: 25,
-  PRACTICAL: 25,
-};
+import { listRosterIds } from "@/lib/class-roster";
+import { gradeOf, Mark, toWeights } from "@/lib/grading";
+import { Prisma, Semester } from "@prisma/client";
 
 const toSemester = (value: string | null): Semester | null => {
   if (!value) return null;
@@ -40,13 +21,6 @@ const toSemester = (value: string | null): Semester | null => {
   }
   return null;
 };
-
-const buildEmptyComponentAccumulator = (): ComponentAccumulator => ({
-  HOMEWORK: { total: 0, count: 0 },
-  QUIZ: { total: 0, count: 0 },
-  EXAM: { total: 0, count: 0 },
-  PRACTICAL: { total: 0, count: 0 },
-});
 
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
@@ -84,6 +58,22 @@ export async function GET(request: NextRequest) {
   if (auth.role === ROLES.TEACHER) {
     assignmentWhere.teacherId = auth.userId;
   }
+  const classRow = classId
+    ? await prisma.class.findFirst({
+        where: { id: classId, schoolId },
+        select: {
+          id: true,
+          schoolId: true,
+          academicYearId: true,
+          academicYear: { select: { semester: true } },
+        },
+      })
+    : null;
+  if (classId) {
+    if (!classRow) return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
+    // Tugas bisa dibagikan ke beberapa kelas; siswa kelas lain tidak ikut.
+    where.studentId = { in: await listRosterIds(classRow) };
+  }
 
   const rows = await prisma.assignmentSubmission.findMany({
     where: where as Prisma.AssignmentSubmissionWhereInput,
@@ -100,6 +90,7 @@ export async function GET(request: NextRequest) {
 
   const effectiveSemester =
     requestedSemester ??
+    classRow?.academicYear?.semester ??
     (
       await prisma.academicYear.findFirst({
         where: { isActive: true, schoolId },
@@ -108,7 +99,7 @@ export async function GET(request: NextRequest) {
     )?.semester ??
     null;
 
-  const weightPolicy =
+  const weights = toWeights(
     classId && subjectId && effectiveSemester
       ? await prisma.gradeWeight.findUnique({
           where: {
@@ -118,94 +109,34 @@ export async function GET(request: NextRequest) {
               semester: effectiveSemester,
             },
           },
-          select: {
-            homeworkWeight: true,
-            quizWeight: true,
-            examWeight: true,
-            practicalWeight: true,
-          },
         })
-      : null;
+      : null
+  );
 
-  const componentWeights: ComponentWeights = weightPolicy
-    ? {
-        HOMEWORK: weightPolicy.homeworkWeight,
-        QUIZ: weightPolicy.quizWeight,
-        EXAM: weightPolicy.examWeight,
-        PRACTICAL: weightPolicy.practicalWeight,
-      }
-    : DEFAULT_COMPONENT_WEIGHTS;
-
-  const aggregates = new Map<
-    string,
-    {
-      studentId: string;
-      studentName: string;
-      assignments: number;
-      componentTotals: ComponentAccumulator;
-    }
-  >();
-
+  const students = new Map<string, { name: string; marks: Mark[] }>();
   for (const row of rows) {
-    if (row.grade === null || row.grade === undefined) continue;
-    const existing = aggregates.get(row.studentId);
-    const component = row.assignment.gradeComponent ?? "HOMEWORK";
-
-    if (existing) {
-      existing.assignments += 1;
-      existing.componentTotals[component].total += row.grade;
-      existing.componentTotals[component].count += 1;
-    } else {
-      aggregates.set(row.studentId, {
-        studentId: row.studentId,
-        studentName: row.student.name,
-        assignments: 1,
-        componentTotals: {
-          ...buildEmptyComponentAccumulator(),
-          [component]: { total: row.grade, count: 1 },
-        },
-      });
-    }
+    if (row.grade === null) continue;
+    const student = students.get(row.studentId) ?? {
+      name: row.student.name,
+      marks: [],
+    };
+    student.marks.push({
+      component: row.assignment.gradeComponent,
+      grade: row.grade,
+    });
+    students.set(row.studentId, student);
   }
 
-  const data = Array.from(aggregates.values())
-    .map((entry) => {
-      const componentAverages = GRADE_COMPONENTS.reduce<ComponentAverageMap>(
-        (acc, component) => {
-          const stat = entry.componentTotals[component];
-          acc[component] = stat.count ? stat.total / stat.count : null;
-          return acc;
-        },
-        {
-          HOMEWORK: null,
-          QUIZ: null,
-          EXAM: null,
-          PRACTICAL: null,
-        }
-      );
-      const usedComponents = GRADE_COMPONENTS.filter(
-        (component) => componentAverages[component] !== null
-      );
-      const weightDenominator = usedComponents.reduce(
-        (sum, component) => sum + componentWeights[component],
-        0
-      );
-      const weightedTotal = usedComponents.reduce(
-        (sum, component) =>
-          sum +
-          (componentAverages[component] ?? 0) * componentWeights[component],
-        0
-      );
-      const average =
-        weightDenominator > 0 ? weightedTotal / weightDenominator : 0;
-
+  const data = [...students]
+    .map(([studentId, { name, marks }]) => {
+      const { averages, final } = gradeOf(marks, weights);
       return {
-        studentId: entry.studentId,
-        studentName: entry.studentName,
-        average,
-        assignments: entry.assignments,
-        componentAverages,
-        weights: componentWeights,
+        studentId,
+        studentName: name,
+        average: final ?? 0,
+        assignments: marks.length,
+        componentAverages: averages,
+        weights,
         semester: effectiveSemester,
       };
     })

@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LogOut, Menu, UserRound } from "lucide-react";
 import {
   Sheet,
   SheetContent,
@@ -12,6 +11,7 @@ import {
   SheetTrigger,
 } from "@/components/ui/sheet";
 import type { Role } from "@/lib/constants";
+import { LeaveIcon, MenuIcon, PersonIcon } from "./icons";
 import { barItems, isOn, MENU } from "./menu";
 import { useSignOut } from "./useSignOut";
 
@@ -31,13 +31,13 @@ export function TabBar({ role }: { role: Role }) {
           href={item.href}
           aria-current={isOn(pathname, item.href) ? "page" : undefined}
         >
-          <item.icon aria-hidden="true" />
+          <item.icon />
           {item.label}
         </Link>
       ))}
       <Sheet open={isOpen} onOpenChange={setIsOpen}>
         <SheetTrigger className={isElsewhere ? "on" : undefined}>
-          <Menu aria-hidden="true" />
+          <MenuIcon />
           Menu
         </SheetTrigger>
         <SheetContent side="bottom" className="lp allmenu">
@@ -53,16 +53,16 @@ export function TabBar({ role }: { role: Role }) {
                 aria-current={isOn(pathname, item.href) ? "page" : undefined}
                 onClick={() => setIsOpen(false)}
               >
-                <item.icon aria-hidden="true" />
+                <item.icon />
                 {item.label}
               </Link>
             ))}
             <Link href="/dashboard/profile" onClick={() => setIsOpen(false)}>
-              <UserRound aria-hidden="true" />
+              <PersonIcon />
               Profil
             </Link>
             <button type="button" onClick={signOut} disabled={isSigningOut}>
-              <LogOut aria-hidden="true" />
+              <LeaveIcon />
               {isSigningOut ? "Sebentar..." : "Keluar"}
             </button>
           </div>

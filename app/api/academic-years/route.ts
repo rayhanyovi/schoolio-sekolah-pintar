@@ -2,7 +2,6 @@ import { NextRequest } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
-  jsonError,
   jsonOk,
   parseJsonBody,
   requireAuth,
@@ -11,6 +10,7 @@ import {
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockAcademicYears } from "@/lib/mockData";
+import { rejectAcademicYear } from "@/lib/academic-year";
 import { z } from "zod";
 
 const createAcademicYearSchema = z.object({
@@ -59,9 +59,13 @@ export async function POST(request: NextRequest) {
 
   const startDate = new Date(body.startDate);
   const endDate = new Date(body.endDate);
-  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
-    return jsonError("VALIDATION_ERROR", "startDate/endDate tidak valid", 400);
-  }
+  const refused = await rejectAcademicYear(schoolId, {
+    year: body.year,
+    semester: body.semester,
+    startDate,
+    endDate,
+  });
+  if (refused) return refused;
 
   const row = await prisma.$transaction(async (tx) => {
     if (body.isActive) {

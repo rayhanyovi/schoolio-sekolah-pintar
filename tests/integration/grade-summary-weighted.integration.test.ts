@@ -14,6 +14,15 @@ vi.mock("@/lib/prisma", () => ({
     academicYear: {
       findFirst: vi.fn(),
     },
+    class: {
+      findFirst: vi.fn(),
+    },
+    studentProfile: {
+      findMany: vi.fn(),
+    },
+    studentClassEnrollment: {
+      findMany: vi.fn(),
+    },
   },
 }));
 
@@ -47,6 +56,16 @@ describe("GET /api/grades/summary - weighted average", () => {
     mockedFindActiveYear
       .mockResolvedValueOnce({ id: "year-active" } as never)
       .mockResolvedValueOnce({ semester: "ODD" } as never);
+    vi.mocked(prisma.class.findFirst).mockResolvedValue({
+      id: "class-1",
+      schoolId: "school-1",
+      academicYearId: "year-active",
+      academicYear: { semester: "ODD" },
+    } as never);
+    vi.mocked(prisma.studentProfile.findMany).mockResolvedValue([
+      { userId: "student-1" },
+    ] as never);
+    vi.mocked(prisma.studentClassEnrollment.findMany).mockResolvedValue([]);
     mockedFindWeight.mockResolvedValue({
       homeworkWeight: 30,
       quizWeight: 0,

@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import { countStudents } from "@/lib/class-counts";
+import { findClassTwin } from "@/lib/class-twin";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
@@ -15,6 +17,7 @@ import {
 } from "@/lib/authz";
 import { ROLES } from "@/lib/constants";
 import { mockClasses } from "@/lib/mockData";
+import { removeClass } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -37,7 +40,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   }
   if (isMockEnabled()) {
     const item = mockClasses.find((row) => row.id === id);
-    if (!item) return jsonError("NOT_FOUND", "Class not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
     return jsonOk({ ...item, major: item.major ?? "" });
   }
 
@@ -45,19 +48,19 @@ export async function GET(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
     include: { homeroomTeacher: true, academicYear: true },
   });
-  if (!row) return jsonError("NOT_FOUND", "Class not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
 
   if (auth.role === ROLES.STUDENT) {
     const ownClassId = await getStudentClassId(auth.userId);
     if (!ownClassId || ownClassId !== id) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke kelas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke kelas ini", 403);
     }
   }
 
   if (auth.role === ROLES.PARENT) {
     const linkedClassIds = await listLinkedClassIdsForParent(auth.userId);
     if (!linkedClassIds.includes(id)) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke kelas ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke kelas ini", 403);
     }
   }
 
@@ -70,9 +73,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     homeroomTeacher: row.homeroomTeacher?.name ?? "",
     homeroomTeacherId: row.homeroomTeacherId ?? "",
     academicYear: row.academicYear?.year ?? "",
-    studentCount: row.studentCount,
-    maleCount: row.maleCount,
-    femaleCount: row.femaleCount,
+    ...(await countStudents([row.id]))(row.id),
   };
 
   return jsonOk(data);
@@ -93,29 +94,41 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  let academicYearId: string | null = body.academicYearId ?? null;
-  if (!academicYearId && body.academicYear) {
-    const year = await prisma.academicYear.findFirst({
-      where: { year: body.academicYear, schoolId },
-      select: { id: true },
-    });
-    academicYearId = year?.id ?? null;
-  }
   const existingClass = await prisma.class.findFirst({
     where: { id, schoolId },
-    select: { id: true },
+    select: { id: true, academicYearId: true },
   });
   if (!existingClass) {
-    return jsonError("NOT_FOUND", "Class not found", 404);
+    return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
   }
-  if (academicYearId) {
+  const name = typeof body.name === "string" ? body.name.trim() : undefined;
+  if (name === "") {
+    return jsonError("VALIDATION_ERROR", "Nama kelas wajib diisi", 400);
+  }
+  if (body.grade !== undefined && !Number.isInteger(body.grade)) {
+    return jsonError("VALIDATION_ERROR", "Tingkat kelas tidak valid", 400);
+  }
+  // Yang tidak dikirim tidak diubah.
+  let academicYearId = existingClass.academicYearId;
+  if (body.academicYearId || body.academicYear) {
     const year = await prisma.academicYear.findFirst({
-      where: { id: academicYearId, schoolId },
+      where: {
+        schoolId,
+        ...(body.academicYearId
+          ? { id: body.academicYearId }
+          : { year: body.academicYear }),
+      },
+      orderBy: [{ isActive: "desc" }, { startDate: "desc" }],
       select: { id: true },
     });
     if (!year) {
       return jsonError("FORBIDDEN", "Tahun ajaran tidak valid", 403);
     }
+    academicYearId = year.id;
+  }
+  if (name && academicYearId) {
+    const twin = await findClassTwin(schoolId, academicYearId, name, id);
+    if (twin) return twin;
   }
   if (body.homeroomTeacherId) {
     const teacher = await prisma.user.findFirst({
@@ -130,15 +143,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const row = await prisma.class.update({
     where: { id },
     data: {
-      name: body.name,
+      name,
       grade: body.grade,
-      major: body.major ?? null,
+      major: body.major === "" ? null : body.major,
       section: body.section,
       academicYearId,
       homeroomTeacherId: body.homeroomTeacherId,
-      studentCount: body.studentCount,
-      maleCount: body.maleCount,
-      femaleCount: body.femaleCount,
     },
     include: { homeroomTeacher: true, academicYear: true },
   });
@@ -152,9 +162,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     homeroomTeacher: row.homeroomTeacher?.name ?? "",
     homeroomTeacherId: row.homeroomTeacherId ?? "",
     academicYear: row.academicYear?.year ?? "",
-    studentCount: row.studentCount,
-    maleCount: row.maleCount,
-    femaleCount: row.femaleCount,
+    ...(await countStudents([row.id]))(row.id),
   };
 
   return jsonOk(data);
@@ -177,8 +185,9 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     select: { id: true },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "Class not found", 404);
+    return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
   }
-  await prisma.class.delete({ where: { id } });
+  const refused = await removeClass(id);
+  if (refused) return refused;
   return jsonOk({ id });
 }

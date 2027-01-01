@@ -59,7 +59,7 @@ export function StatCard({
       icon={Icon}
       iconColor={styles.icon}
       iconBackground={styles.background}
-      className="transition-all duration-300 hover:-translate-y-1 hover:shadow-xl"
+      className="transition-all hover:-translate-y-1 hover:shadow-xl"
     />
   );
 }

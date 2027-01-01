@@ -10,7 +10,9 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { orConflict } from "@/lib/unique";
 import { mockSubjects } from "@/lib/mockData";
+import { removeSubject } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -44,7 +46,7 @@ export async function GET(request: NextRequest, { params }: Params) {
 
   if (isMockEnabled()) {
     const item = mockSubjects.find((row) => row.id === routeParams.id);
-    if (!item) return jsonError("NOT_FOUND", "Subject not found", 404);
+    if (!item) return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
     return jsonOk(item);
   }
 
@@ -56,7 +58,7 @@ export async function GET(request: NextRequest, { params }: Params) {
       majors: { include: { major: { select: { id: true, code: true } } } },
     },
   });
-  if (!row) return jsonError("NOT_FOUND", "Subject not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
 
   const data = {
     id: row.id,
@@ -96,7 +98,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     select: { id: true, appliesToAllMajors: true },
   });
   if (!existingSubject) {
-    return jsonError("NOT_FOUND", "Subject not found", 404);
+    return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
   }
   if (Array.isArray(body.teacherIds) && body.teacherIds.length) {
     const teacherCount = await prisma.user.count({
@@ -146,18 +148,19 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       "Pilih minimal satu jurusan atau aktifkan semua jurusan"
     );
   }
-  const row = await prisma.subject.update({
+  const row = await orConflict(() => prisma.subject.update({
     where: { id: routeParams.id },
     data: {
       name: body.name,
       code: body.code,
       category: body.category,
       description: body.description,
-      color: body.color ?? "bg-primary",
+      color: body.color,
       hoursPerWeek: body.hoursPerWeek,
       appliesToAllMajors,
     },
-  });
+  }), `Kode ${body.code} sudah dipakai mata pelajaran lain.`);
+  if (row instanceof Response) return row;
 
   if (Array.isArray(body.teacherIds)) {
     await prisma.subjectTeacher.deleteMany({ where: { subjectId: row.id } });
@@ -206,7 +209,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       majors: { include: { major: { select: { id: true, code: true } } } },
     },
   });
-  if (!finalSubject) return jsonError("NOT_FOUND", "Subject not found", 404);
+  if (!finalSubject) return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
 
   const data = {
     id: finalSubject.id,
@@ -247,8 +250,9 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     select: { id: true },
   });
   if (!existingSubject) {
-    return jsonError("NOT_FOUND", "Subject not found", 404);
+    return jsonError("NOT_FOUND", "Mata pelajaran tidak ditemukan", 404);
   }
-  await prisma.subject.delete({ where: { id: routeParams.id } });
+  const refused = await removeSubject(routeParams.id);
+  if (refused) return refused;
   return jsonOk({ id: routeParams.id });
 }

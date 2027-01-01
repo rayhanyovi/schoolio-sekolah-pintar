@@ -1,20 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import {
-  format,
-  startOfMonth,
-  endOfMonth,
+  addDays,
   eachDayOfInterval,
-  isSameMonth,
-  isSameDay,
-  startOfWeek,
-  endOfWeek,
-  addMonths,
-  subMonths,
+  format,
   isAfter,
+  isSameDay,
+  isSameMonth,
+  isSameWeek,
+  isSunday,
+  startOfWeek,
 } from "date-fns";
 import { id } from "date-fns/locale";
+import { RowMenu } from "@/components/dash/List";
+import {
+  ChildPicker,
+  NO_CHILDREN,
+  useViewedStudent,
+} from "@/components/dash/ChildPicker";
+import { ClassMark, SubjectMark } from "@/components/dash/marks";
+import { PageHead } from "@/components/dash/PageHead";
+import { WeekStrip, WeekTable } from "@/components/schedules/Week";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import {
@@ -40,25 +48,20 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { getErrorMessage } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { cn } from "@/lib/utils";
 import { DAYS_OF_WEEK, DayOfWeek, ROLES } from "@/lib/constants";
 import {
   ChevronLeft,
   ChevronRight,
   Clock,
-  User,
-  BookOpen,
-  MapPin,
-  FileText,
-  AlertCircle,
   Plus,
 } from "lucide-react";
+import { useFrozen } from "@/hooks/use-frozen";
 import { useToast } from "@/hooks/use-toast";
 import { useRoleContext } from "@/hooks/useRoleContext";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
+import { holidayOn, outsideSemester } from "@/lib/day-off";
+import { listAcademicYears } from "@/lib/handlers/academic-years";
+import { listEvents } from "@/lib/handlers/calendar";
 import { listAssignments } from "@/lib/handlers/assignments";
 import { listClasses } from "@/lib/handlers/classes";
 import {
@@ -67,13 +70,15 @@ import {
   listTeacherAttendance,
   updateAttendanceSession,
 } from "@/lib/handlers/attendance";
-import { createSchedule, listSchedules } from "@/lib/handlers/schedules";
+import {
+  createSchedule,
+  deleteSchedule,
+  listSchedules,
+  updateSchedule,
+} from "@/lib/handlers/schedules";
 import { getScheduleTemplates } from "@/lib/handlers/settings";
 import { listSubjects } from "@/lib/handlers/subjects";
 import {
-  getUser,
-  listParents,
-  listStudents,
   listTeachers,
 } from "@/lib/handlers/users";
 import {
@@ -107,30 +112,24 @@ const getSchedulesForDate = (
 ): ScheduleSummary[] => {
   const dayOfWeek = getDayOfWeek(date);
   if (!dayOfWeek) return [];
-  return schedules.filter((s) => s.dayOfWeek === dayOfWeek);
+  return schedules
+    .filter((s) => s.dayOfWeek === dayOfWeek)
+    .sort((a, b) => a.startTime.localeCompare(b.startTime));
 };
 
-// Get active assignments for a specific subject on/around a date
-const getActiveAssignmentsForSubject = (
-  subjectName: string,
+/** Tugas pelajaran ini yang belum lewat batasnya di hari itu. */
+const tasksFor = (
+  lesson: ScheduleSummary,
   date: Date,
   assignments: AssignmentSummary[],
-): AssignmentSummary[] => {
-  return assignments.filter((assignment) => {
-    const subjectMatch =
-      assignment.subjectName
-        .toLowerCase()
-        .includes(subjectName.toLowerCase()) ||
-      subjectName.toLowerCase().includes(assignment.subjectName.toLowerCase());
-
-    const isActive =
-      assignment.status === "ACTIVE" &&
-      (isAfter(assignment.dueDate, date) ||
-        isSameDay(assignment.dueDate, date));
-
-    return subjectMatch && isActive;
-  });
-};
+) =>
+  assignments.filter(
+    (task) =>
+      task.status === "ACTIVE" &&
+      task.subjectId === lesson.subjectId &&
+      task.classIds.includes(lesson.classId) &&
+      (isAfter(task.dueDate, date) || isSameDay(task.dueDate, date)),
+  );
 
 const toMinutes = (value: string) => {
   if (!value) return null;
@@ -153,6 +152,12 @@ const hasTimeOverlap = (
     return false;
   }
   return aStart < bEnd && bStart < aEnd;
+};
+
+/** Di hari Minggu, pekan yang dicari orang adalah pekan besok. */
+const currentWeek = () => {
+  const now = new Date();
+  return isSunday(now) ? addDays(now, 1) : now;
 };
 
 type ScheduleFormState = {
@@ -180,10 +185,14 @@ const createEmptyScheduleForm = (classId?: string): ScheduleFormState => ({
 });
 
 export default function Schedules() {
-  const { role, userId } = useRoleContext();
+  const { role } = useRoleContext();
   const { toast } = useToast();
   const isAdmin = role === ROLES.ADMIN;
-  const [currentMonth, setCurrentMonth] = useState(new Date());
+  // Orang tua melihat jadwal satu anak, seperti di halaman lain.
+  const viewed = useViewedStudent();
+  const [weekOf, setWeekOf] = useState(currentWeek);
+  /** Hari yang dibuka di layar sempit: 0 Senin, 5 Sabtu. */
+  const [dayIndex, setDayIndex] = useState(() => currentWeek().getDay() - 1);
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [isSheetOpen, setIsSheetOpen] = useState(false);
   const [schedules, setSchedules] = useState<ScheduleSummary[]>([]);
@@ -198,8 +207,14 @@ export default function Schedules() {
   const [scheduleTemplates, setScheduleTemplates] = useState<
     ScheduleTemplateSummary[]
   >([]);
-  const [selectedClassId, setSelectedClassId] = useState("all");
+  // Null sampai daftar kelasnya ada, supaya jadwal semua kelas tidak sempat tampil.
+  const [pickedClassId, setSelectedClassId] = useState<string | null>(null);
+  const selectedClassId = pickedClassId ?? "all";
+  const isWaitingForClasses = isAdmin && pickedClassId === null;
+  const latestLoad = useRef(0);
   const [isCreateOpen, setIsCreateOpen] = useState(false);
+  /** The lesson being changed; null while adding a new one. */
+  const [editing, setEditing] = useState<ScheduleSummary | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [isLookupLoading, setIsLookupLoading] = useState(false);
   const [todaySessions, setTodaySessions] = useState<
@@ -213,58 +228,42 @@ export default function Schedules() {
   const [formData, setFormData] = useState<ScheduleFormState>(() =>
     createEmptyScheduleForm(),
   );
+  const shownEditing = useFrozen(isCreateOpen, editing);
   const lessonTemplates = scheduleTemplates.filter((slot) => !slot.isBreak);
   const todayStr = useMemo(() => format(new Date(), "yyyy-MM-dd"), []);
 
   const loadSchedules = useCallback(async () => {
+    if (isWaitingForClasses) return;
+    // Hanya jawaban permintaan terakhir yang dipakai.
+    const load = ++latestLoad.current;
+    setIsLoading(true);
     try {
-      setIsLoading(true);
-      let scheduleData: ScheduleSummary[] = [];
-      if (isAdmin) {
-        scheduleData = await listSchedules(
-          selectedClassId !== "all" ? { classId: selectedClassId } : undefined,
-        );
-      } else if (role === ROLES.TEACHER && userId) {
-        scheduleData = await listSchedules({ teacherId: userId });
-      } else if (role === ROLES.STUDENT && userId) {
-        const student = await getUser(userId);
-        const classId = student.studentProfile?.classId ?? null;
-        scheduleData = classId ? await listSchedules({ classId }) : [];
-      } else if (role === ROLES.PARENT && userId) {
-        const parents = await listParents();
-        const parent = parents.find((item) => item.id === userId);
-        const childIds =
-          parent?.parentLinks?.map((link) => link.studentId) ?? [];
-        if (childIds.length) {
-          const students = await listStudents();
-          const classIds = Array.from(
-            new Set(
-              students
-                .filter((student) => childIds.includes(student.id))
-                .map((student) => student.studentProfile?.classId)
-                .filter(Boolean) as string[],
-            ),
-          );
-          if (classIds.length) {
-            const allSchedules = await listSchedules();
-            scheduleData = allSchedules.filter((schedule) =>
-              classIds.includes(schedule.classId),
-            );
-          }
-        }
-      } else {
-        scheduleData = await listSchedules();
-      }
-      setSchedules(scheduleData);
+      // Server sudah membatasi: guru jadwalnya sendiri, siswa kelasnya, orang
+      // tua kelas anak-anaknya.
+      const rows = await listSchedules(
+        isAdmin && selectedClassId !== "all"
+          ? { classId: selectedClassId }
+          : undefined,
+      );
+      if (load !== latestLoad.current) return;
+      setSchedules(rows);
     } catch (error) {
+      if (load !== latestLoad.current) return;
+      setSchedules([]);
       toast({
-        title: "Gagal memuat jadwal",
+        title: "Jadwal belum bisa dimuat",
         description: getErrorMessage(error),
+        variant: "destructive",
       });
     } finally {
-      setIsLoading(false);
+      if (load === latestLoad.current) setIsLoading(false);
     }
-  }, [isAdmin, role, selectedClassId, toast, userId]);
+  }, [isAdmin, isWaitingForClasses, selectedClassId, toast]);
+
+  // Jadwal kelas sebelumnya tidak ikut tampil di kelas yang baru dipilih.
+  useEffect(() => {
+    setSchedules([]);
+  }, [selectedClassId]);
 
   useEffect(() => {
     loadSchedules();
@@ -330,13 +329,16 @@ export default function Schedules() {
           ]);
         if (!isActive) return;
         setClasses(classData);
+        // one class reads as a timetable; "Semua kelas" is still in the list
+        setSelectedClassId((now) => now ?? classData[0]?.id ?? "all");
         setSubjects(subjectData);
         setTeachers(teacherData);
         setScheduleTemplates(templateData);
       } catch (error) {
         if (!isActive) return;
+        setSelectedClassId((now) => now ?? "all");
         toast({
-          title: "Gagal memuat data referensi",
+          title: "Kelas dan guru belum bisa dimuat",
           description:
             error instanceof Error ? error.message : "Terjadi kesalahan",
         });
@@ -352,12 +354,29 @@ export default function Schedules() {
 
   useEffect(() => {
     if (!isCreateOpen) return;
+    if (editing) {
+      const lessons = scheduleTemplates.filter((slot) => !slot.isBreak);
+      const start = lessons.find((slot) => slot.startTime === editing.startTime);
+      const end = lessons.find((slot) => slot.endTime === editing.endTime);
+      setFormData({
+        classId: editing.classId,
+        subjectId: editing.subjectId,
+        teacherId: editing.teacherId ?? "none",
+        dayOfWeek: editing.dayOfWeek as DayOfWeek,
+        startTemplateId: start?.id ?? "",
+        endTemplateId: end && end.id !== start?.id ? end.id : "",
+        startTime: editing.startTime,
+        endTime: editing.endTime,
+        room: editing.room,
+      });
+      return;
+    }
     setFormData(
       createEmptyScheduleForm(
         selectedClassId !== "all" ? selectedClassId : undefined,
       ),
     );
-  }, [isCreateOpen, selectedClassId]);
+  }, [isCreateOpen, editing, scheduleTemplates, selectedClassId]);
 
   useEffect(() => {
     if (!isCreateOpen || !formData.classId) {
@@ -396,6 +415,7 @@ export default function Schedules() {
     }
     return validationSchedules.filter(
       (schedule) =>
+        schedule.id !== editing?.id &&
         schedule.classId === formData.classId &&
         schedule.dayOfWeek === formData.dayOfWeek &&
         hasTimeOverlap(
@@ -411,6 +431,7 @@ export default function Schedules() {
     formData.startTime,
     formData.endTime,
     validationSchedules,
+    editing,
   ]);
 
   const sessionsNeedingSubstitute = useMemo(() => {
@@ -436,12 +457,54 @@ export default function Schedules() {
 
     return todaySessions.filter((session) => {
       if (!session.teacherId) return false;
-      if (session.takenByTeacherId) return false;
+      // Guru yang izin membuka pelajarannya sendiri, itu belum berarti ada pengganti.
+      if (
+        session.takenByTeacherId &&
+        session.takenByTeacherId !== session.teacherId
+      ) {
+        return false;
+      }
       const absence = absenceByTeacher.get(session.teacherId);
       if (!absence) return false;
       return absence.allDay || absence.sessionIds.has(session.id);
     });
   }, [todaySessions, todayTeacherAttendance]);
+
+  const today = getDayOfWeek(new Date());
+  const { data: lessonsToday = [] } = useQuery({
+    queryKey: ["schedules-of-day", today],
+    queryFn: () => (today ? listSchedules({ dayOfWeek: today }) : []),
+    enabled: isAdmin && sessionsNeedingSubstitute.length > 0,
+  });
+  /** Kenapa guru ini tidak bisa menggantikan, atau kosong kalau bisa. */
+  const whyNotFree = (teacherId: string, session: AttendanceSessionSummary) => {
+    const away = todayTeacherAttendance.some(
+      (item) =>
+        item.teacherId === teacherId &&
+        item.isAllDay &&
+        (item.status === "SICK" || item.status === "PERMIT"),
+    );
+    if (away) return "tidak masuk";
+    const overlaps = (item: { startTime: string; endTime: string }) =>
+      Boolean(item.startTime && session.startTime) &&
+      hasTimeOverlap(
+        item.startTime,
+        item.endTime,
+        session.startTime,
+        session.endTime,
+      );
+    const busy =
+      lessonsToday.find(
+        (lesson) => lesson.teacherId === teacherId && overlaps(lesson),
+      ) ??
+      todaySessions.find(
+        (item) =>
+          item.id !== session.id &&
+          item.takenByTeacherId === teacherId &&
+          overlaps(item),
+      );
+    return busy ? `mengajar ${busy.className}` : "";
+  };
 
   const handleAssignSubstitute = async (sessionId: string) => {
     const teacherId = assignMap[sessionId];
@@ -477,6 +540,13 @@ export default function Schedules() {
         delete next[sessionId];
         return next;
       });
+      toast({ title: "Guru pengganti ditetapkan" });
+    } catch (error) {
+      toast({
+        title: "Guru pengganti belum tersimpan",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
     } finally {
       setIsAssigningSubstitute(false);
     }
@@ -494,7 +564,7 @@ export default function Schedules() {
       });
       return;
     }
-    if (!formData.startTemplateId || !formData.startTime || !formData.endTime) {
+    if (!formData.startTime || !formData.endTime) {
       toast({
         title: "Lengkapi jam pelajaran",
         description: "Pilih jam pelajaran dari pengaturan terlebih dahulu.",
@@ -531,16 +601,19 @@ export default function Schedules() {
 
     try {
       setIsSaving(true);
-      await createSchedule(payload);
-      toast({
-        title: "Berhasil",
-        description: "Jadwal pelajaran berhasil ditambahkan.",
-      });
+      if (editing) await updateSchedule(editing.id, payload);
+      else await createSchedule(payload);
+      toast({ title: editing ? "Jadwal diperbarui" : "Jadwal ditambahkan" });
       setIsCreateOpen(false);
-      await loadSchedules();
+      // Pelajaran kelas lain tetap kelihatan setelah disimpan.
+      if (selectedClassId !== "all" && payload.classId !== selectedClassId) {
+        setSelectedClassId(payload.classId);
+      } else {
+        await loadSchedules();
+      }
     } catch (error) {
       toast({
-        title: "Gagal menambahkan jadwal",
+        title: "Jadwal belum tersimpan",
         description:
           error instanceof Error ? error.message : "Terjadi kesalahan",
         variant: "destructive",
@@ -550,12 +623,53 @@ export default function Schedules() {
     }
   };
 
-  const monthStart = startOfMonth(currentMonth);
-  const monthEnd = endOfMonth(currentMonth);
-  const calendarStart = startOfWeek(monthStart, { weekStartsOn: 1 });
-  const calendarEnd = endOfWeek(monthEnd, { weekStartsOn: 1 });
+  const openLessonForm = (lesson: ScheduleSummary | null) => {
+    setEditing(lesson);
+    setIsSheetOpen(false);
+    setIsCreateOpen(true);
+  };
 
-  const days = eachDayOfInterval({ start: calendarStart, end: calendarEnd });
+  const handleDeleteLesson = async (lesson: ScheduleSummary) => {
+    try {
+      await deleteSchedule(lesson.id);
+      toast({ title: "Jadwal dihapus" });
+      await loadSchedules();
+    } catch (error) {
+      toast({
+        title: "Jadwal belum terhapus",
+        description: getErrorMessage(error),
+        variant: "destructive",
+      });
+    }
+  };
+
+  const monday = startOfWeek(weekOf, { weekStartsOn: 1 });
+  const days = eachDayOfInterval({ start: monday, end: addDays(monday, 5) });
+  const isThisWeek = isSameWeek(weekOf, currentWeek(), { weekStartsOn: 1 });
+
+  const { data: events = [] } = useQuery({
+    queryKey: ["schedule-events", format(monday, "yyyy-MM-dd")],
+    queryFn: () =>
+      listEvents({
+        dateFrom: format(addDays(monday, -1), "yyyy-MM-dd"),
+        dateTo: format(addDays(monday, 6), "yyyy-MM-dd"),
+      }),
+  });
+  const { data: years = [] } = useQuery({
+    queryKey: ["academic-years"],
+    queryFn: listAcademicYears,
+  });
+  const semesterNote =
+    outsideSemester(monday, years) && outsideSemester(addDays(monday, 5), years);
+  const visible =
+    viewed.classId === undefined
+      ? schedules
+      : schedules.filter((lesson) => lesson.classId === viewed.classId);
+  /** Di hari libur jadwalnya hanya tampil untuk admin, yang menyusunnya. */
+  const lessonsOn = (day: Date) =>
+    !isAdmin && holidayOn(day, events)
+      ? []
+      : getSchedulesForDate(day, visible);
 
   const handleDateClick = (date: Date) => {
     setSelectedDate(date);
@@ -563,47 +677,93 @@ export default function Schedules() {
   };
 
   const selectedSchedules = selectedDate
-    ? getSchedulesForDate(selectedDate, schedules)
+    ? lessonsOn(selectedDate)
     : [];
-  const dayLabels = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"];
-  const selectedDateLabel = selectedDate
-    ? format(selectedDate, "d MMMM yyyy", { locale: id })
-    : "Belum memilih tanggal";
+  const oneClass = new Set(visible.map((item) => item.classId)).size <= 1;
+
+  const teachesSubject = (teacherId: string, subjectId: string) =>
+    Boolean(
+      subjects
+        .find((subject) => subject.id === subjectId)
+        ?.teachers.some((teacher) => teacher.id === teacherId),
+    );
+
+  const week = {
+    days,
+    lessonsOn,
+    holidayOn: (day: Date) => holidayOn(day, events)?.title,
+    byClass: role === ROLES.TEACHER,
+    isLoading,
+  };
+
+  const nextTask = (lesson: ScheduleSummary, day: Date) => {
+    const [task] = tasksFor(lesson, day, assignments).sort(
+      (a, b) => a.dueDate.getTime() - b.dueDate.getTime(),
+    );
+    return (
+      task &&
+      `Tugas ${format(task.dueDate, "d MMMM", { locale: id })}: ${task.title}`
+    );
+  };
+
+  const lessonMenu = (lesson: ScheduleSummary) => (
+    <RowMenu
+      about={`${lesson.subjectName} ${lesson.className}`}
+      actions={[
+        { label: "Ubah", onSelect: () => openLessonForm(lesson) },
+        {
+          label: "Hapus",
+          danger: true,
+          warning:
+            "Pelajaran ini hilang dari semua pekan. Absensi yang sudah tercatat tetap ada.",
+          onSelect: () => handleDeleteLesson(lesson),
+        },
+      ]}
+    />
+  );
 
   return (
-    <div className="space-y-6 animate-fade-in">
-      <section>
-        <div className="flex justify-end">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <InfoStatCard
-              title="Total Jadwal"
-              value={schedules.length}
-              caption="Sesi terdaftar"
-              icon={BookOpen}
-            />
-            <InfoStatCard
-              title="Butuh Pengganti"
-              value={sessionsNeedingSubstitute.length}
-              caption="Sesi yang perlu guru"
-              icon={AlertCircle}
-              iconColor="text-warning"
-              iconBackground="bg-warning/10"
-            />
-            <InfoStatCard
-              title="Tanggal Aktif"
-              value={selectedDateLabel}
-              caption="Fokus kalender"
-              icon={Clock}
-              iconColor="text-success"
-              iconBackground="bg-success/10"
-            />
-          </div>
+    <div className="space-y-6">
+      <PageHead
+        title="Jadwal"
+        facts={viewed.hasNoChildren ? [NO_CHILDREN] : [
+          `${format(monday, isSameMonth(monday, addDays(monday, 5)) ? "d" : "d MMMM", { locale: id })} sampai ${format(addDays(monday, 5), "d MMMM yyyy", { locale: id })}`,
+          `${days.reduce((sum, day) => sum + lessonsOn(day).length, 0)} pelajaran`,
+        ]}
+        isLoading={isLoading}
+      >
+        <div className="steps">
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setWeekOf(addDays(weekOf, -7))}
+            aria-label="Pekan sebelumnya"
+          >
+            <ChevronLeft className="h-5 w-5" />
+          </Button>
+          {!isThisWeek && (
+            <Button
+              variant="outline"
+              onClick={() => {
+                setWeekOf(currentWeek());
+                setDayIndex(currentWeek().getDay() - 1);
+              }}
+            >
+              Pekan ini
+            </Button>
+          )}
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={() => setWeekOf(addDays(weekOf, 7))}
+            aria-label="Pekan berikutnya"
+          >
+            <ChevronRight className="h-5 w-5" />
+          </Button>
         </div>
-      </section>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+        <ChildPicker {...viewed} />
         {isAdmin && (
-          <div className="flex flex-col sm:flex-row gap-2 sm:items-center">
+          <>
             <Select value={selectedClassId} onValueChange={setSelectedClassId}>
               <SelectTrigger
                 className="w-full sm:w-[220px]"
@@ -612,7 +772,7 @@ export default function Schedules() {
                 <SelectValue placeholder="Filter kelas…" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Semua Kelas</SelectItem>
+                <SelectItem value="all">Semua kelas</SelectItem>
                 {classes.map((item) => (
                   <SelectItem key={item.id} value={item.id}>
                     {item.name}
@@ -626,7 +786,7 @@ export default function Schedules() {
               </SelectContent>
             </Select>
             <Button
-              onClick={() => setIsCreateOpen(true)}
+              onClick={() => openLessonForm(null)}
               disabled={
                 isLookupLoading ||
                 classes.length === 0 ||
@@ -635,209 +795,117 @@ export default function Schedules() {
               }
             >
               <Plus className="h-4 w-4 mr-2" />
-              Tambah Jadwal Pelajaran
+              Tambah jadwal
             </Button>
-          </div>
+          </>
         )}
-      </div>
+      </PageHead>
 
-      {isAdmin && (
+      {isAdmin && sessionsNeedingSubstitute.length > 0 && (
         <Card>
           <CardHeader className="pb-3">
             <CardTitle className="text-lg">
-              Sesi Membutuhkan Pengganti (Hari Ini)
+              Butuh guru pengganti hari ini
             </CardTitle>
           </CardHeader>
           <CardContent>
-            {sessionsNeedingSubstitute.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                Tidak ada sesi yang membutuhkan pengganti.
-              </p>
-            ) : (
-              <div className="space-y-3">
-                {sessionsNeedingSubstitute.map((session) => (
-                  <div
-                    key={session.id}
-                    className="flex flex-col md:flex-row md:items-center gap-3 p-3 rounded-lg border"
-                  >
-                    <div className="flex-1">
-                      <div className="font-medium">
-                        {session.className} • {session.subjectName}
-                      </div>
-                      <div className="text-xs text-muted-foreground">
-                        Guru asli: {session.teacherName || "-"} •{" "}
-                        {session.startTime && session.endTime
-                          ? `${session.startTime} - ${session.endTime}`
-                          : "Waktu belum diisi"}
-                      </div>
+            <div className="space-y-3">
+              {sessionsNeedingSubstitute.map((session) => (
+                <div
+                  key={session.id}
+                  className="flex flex-col md:flex-row md:items-center gap-3 p-3 rounded-lg border"
+                >
+                  <div className="flex-1">
+                    <div className="font-medium">
+                      {session.className}, {session.subjectName}
                     </div>
-                    <div className="flex flex-col md:flex-row gap-2">
-                      <Select
-                        value={assignMap[session.id] ?? ""}
-                        onValueChange={(value) =>
-                          setAssignMap((prev) => ({
-                            ...prev,
-                            [session.id]: value,
-                          }))
-                        }
-                      >
-                        <SelectTrigger
-                          className="w-full md:w-[220px]"
-                          aria-label={`Pilih guru pengganti untuk ${session.className} ${session.subjectName}`}
-                        >
-                          <SelectValue placeholder="Pilih guru pengganti…" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          {teachers.map((teacher) => (
-                            <SelectItem key={teacher.id} value={teacher.id}>
-                              {teacher.name}
-                            </SelectItem>
-                          ))}
-                          {teachers.length === 0 && (
-                            <SelectItem value="none" disabled>
-                              Belum ada guru
-                            </SelectItem>
-                          )}
-                        </SelectContent>
-                      </Select>
-                      <Button
-                        onClick={() => handleAssignSubstitute(session.id)}
-                        disabled={
-                          isAssigningSubstitute || !assignMap[session.id]
-                        }
-                      >
-                        Tetapkan
-                      </Button>
+                    <div className="text-xs text-muted-foreground">
+                      Seharusnya {session.teacherName || "belum ada guru"},{" "}
+                      {session.startTime && session.endTime
+                        ? `${session.startTime} - ${session.endTime}`
+                        : "Waktu belum diisi"}
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
+                  <div className="flex flex-col md:flex-row gap-2">
+                    <Select
+                      value={assignMap[session.id] ?? ""}
+                      onValueChange={(value) =>
+                        setAssignMap((prev) => ({
+                          ...prev,
+                          [session.id]: value,
+                        }))
+                      }
+                    >
+                      <SelectTrigger
+                        className="w-full md:w-[220px]"
+                        aria-label={`Pilih guru pengganti untuk ${session.className} ${session.subjectName}`}
+                      >
+                        <SelectValue placeholder="Pilih guru pengganti…" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {teachers
+                          .filter((teacher) => teacher.id !== session.teacherId)
+                          .map((teacher) => ({
+                            ...teacher,
+                            reason: whyNotFree(teacher.id, session),
+                          }))
+                          .sort((a, b) => Number(Boolean(a.reason)) - Number(Boolean(b.reason)))
+                          .map((teacher) => (
+                            <SelectItem
+                              key={teacher.id}
+                              value={teacher.id}
+                              disabled={Boolean(teacher.reason)}
+                            >
+                              {teacher.name}
+                              {teacher.reason && `, ${teacher.reason}`}
+                            </SelectItem>
+                          ))}
+                        {teachers.length === 0 && (
+                          <SelectItem value="none" disabled>
+                            Belum ada guru
+                          </SelectItem>
+                        )}
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      onClick={() => handleAssignSubstitute(session.id)}
+                      disabled={isAssigningSubstitute || !assignMap[session.id]}
+                    >
+                      Tetapkan
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
           </CardContent>
         </Card>
       )}
 
-      {/* Calendar Card */}
-      <Card variant="elevated">
-        <CardHeader className="flex flex-row items-center justify-between pb-4">
-          <CardTitle className="text-xl font-semibold">
-            {format(currentMonth, "MMMM yyyy", { locale: id })}
-          </CardTitle>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setCurrentMonth(subMonths(currentMonth, 1))}
-              aria-label="Bulan sebelumnya"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setCurrentMonth(new Date())}
-            >
-              Hari Ini
-            </Button>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setCurrentMonth(addMonths(currentMonth, 1))}
-              aria-label="Bulan berikutnya"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {/* Day Headers */}
-          <div className="grid grid-cols-7 mb-2">
-            {dayLabels.map((day) => (
-              <div
-                key={day}
-                className="py-2 text-center text-sm font-semibold text-muted-foreground"
-              >
-                {day}
-              </div>
-            ))}
-          </div>
+      {semesterNote && <p>{semesterNote}</p>}
 
-          {/* Calendar Grid */}
-          <div className="grid grid-cols-7 gap-1">
-            {days.map((day) => {
-              const daySchedules = getSchedulesForDate(day, schedules);
-              const isCurrentMonth = isSameMonth(day, currentMonth);
-              const isToday = isSameDay(day, new Date());
-              const isSelected = selectedDate && isSameDay(day, selectedDate);
-              const isSunday = day.getDay() === 0;
-
-              return (
-                <button
-                  key={day.toISOString()}
-                  onClick={() => !isSunday && handleDateClick(day)}
-                  disabled={isSunday}
-                  className={cn(
-                    "min-h-[100px] p-2 rounded-lg border text-left transition-all duration-200 flex flex-col",
-                    isCurrentMonth
-                      ? "bg-card hover:bg-muted/40"
-                      : "bg-muted/30 text-muted-foreground",
-                    isToday && "ring-2 ring-primary ring-offset-2",
-                    isSelected && "bg-primary/10 border-primary",
-                    isSunday && "opacity-50 cursor-not-allowed bg-muted/50",
-                  )}
-                  aria-label={`Lihat jadwal ${format(day, "d MMMM yyyy", { locale: id })}`}
-                >
-                  <span
-                    className={cn(
-                      "text-sm font-medium mb-1",
-                      isToday && "text-primary font-bold",
-                      isSunday && "text-muted-foreground",
-                    )}
-                  >
-                    {format(day, "d")}
-                  </span>
-
-                  {/* Schedule entries */}
-                  <div className="flex-1 space-y-1 overflow-hidden">
-                    {daySchedules.slice(0, 3).map((schedule) => (
-                      <div
-                        key={schedule.id}
-                        className={cn(
-                          "text-xs px-1.5 py-0.5 rounded ",
-                          schedule.color || "bg-primary",
-                        )}
-                      >
-                        <span className="flex items-center justify-between gap-2 w-full">
-                          <span className="truncate min-w-0">
-                            {schedule.subjectCode || schedule.subjectName}
-                          </span>
-                          {selectedClassId === "all" && schedule.className && (
-                            <span className="shrink-0 text-[10px] opacity-90">
-                              {schedule.className}
-                            </span>
-                          )}
-                        </span>
-                      </div>
-                    ))}
-                    {daySchedules.length > 3 && (
-                      <div className="text-xs text-muted-foreground pl-1">
-                        +{daySchedules.length - 3} lainnya
-                      </div>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        </CardContent>
-      </Card>
+      <WeekTable
+        {...week}
+        withClass={!oneClass}
+        onOpen={handleDateClick}
+      />
+      <WeekStrip
+        {...week}
+        chosen={dayIndex}
+        onChoose={setDayIndex}
+        note={isAdmin ? undefined : nextTask}
+        menu={isAdmin ? lessonMenu : undefined}
+      />
 
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="sm:max-w-lg">
           <DialogHeader>
-            <DialogTitle>Tambah Jadwal Pelajaran</DialogTitle>
+            <DialogTitle>
+              {shownEditing ? "Ubah jadwal" : "Tambah jadwal"}
+            </DialogTitle>
             <DialogDescription>
-              Isi informasi jadwal pelajaran untuk kelas tertentu.
+              {shownEditing
+                ? "Berlaku untuk pelajaran berikutnya. Absensi yang sudah tercatat tidak berubah."
+                : "Pelajaran ini berulang setiap pekan."}
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateSchedule} className="space-y-4">
@@ -868,11 +936,18 @@ export default function Schedules() {
                 </Select>
               </div>
               <div className="space-y-2">
-                <Label htmlFor="schedule-subject">Mata Pelajaran</Label>
+                <Label htmlFor="schedule-subject">Mata pelajaran</Label>
                 <Select
                   value={formData.subjectId}
                   onValueChange={(value) =>
-                    setFormData((prev) => ({ ...prev, subjectId: value }))
+                    setFormData((prev) => ({
+                      ...prev,
+                      subjectId: value,
+                      // Guru dari mapel sebelumnya tidak ikut terbawa.
+                      teacherId: teachesSubject(prev.teacherId, value)
+                        ? prev.teacherId
+                        : "none",
+                    }))
                   }
                 >
                   <SelectTrigger
@@ -901,7 +976,7 @@ export default function Schedules() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label htmlFor="schedule-teacher">Guru (Opsional)</Label>
+                <Label htmlFor="schedule-teacher">Guru (boleh kosong)</Label>
                 <Select
                   value={formData.teacherId}
                   onValueChange={(value) =>
@@ -913,7 +988,14 @@ export default function Schedules() {
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value="none">Belum ditentukan</SelectItem>
-                    {teachers.map((teacher) => (
+                    {/* Pengampu mapelnya paling atas. */}
+                    {[...teachers]
+                      .sort(
+                        (a, b) =>
+                          Number(teachesSubject(b.id, formData.subjectId)) -
+                          Number(teachesSubject(a.id, formData.subjectId)),
+                      )
+                      .map((teacher) => (
                       <SelectItem key={teacher.id} value={teacher.id}>
                         {teacher.name}
                       </SelectItem>
@@ -952,7 +1034,7 @@ export default function Schedules() {
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="schedule-template">Jam Mulai</Label>
+              <Label htmlFor="schedule-template">Jam pelajaran</Label>
               <Select
                 value={formData.startTemplateId}
                 onValueChange={(value) => {
@@ -987,7 +1069,13 @@ export default function Schedules() {
                   id="schedule-template"
                   aria-label="Pilih jam mulai"
                 >
-                  <SelectValue placeholder="Pilih jam pelajaran…" />
+                  <SelectValue
+                    placeholder={
+                      formData.startTime
+                        ? `${formData.startTime} sampai ${formData.endTime}`
+                        : "Pilih jam pelajaran…"
+                    }
+                  />
                 </SelectTrigger>
                 <SelectContent>
                   {lessonTemplates.map((slot) => (
@@ -1009,16 +1097,11 @@ export default function Schedules() {
                   )}
                 </SelectContent>
               </Select>
-              {formData.startTime && formData.endTime && (
-                <p className="text-xs text-muted-foreground">
-                  Jam: {formData.startTime} - {formData.endTime}
-                </p>
-              )}
             </div>
 
             <div className="space-y-2">
               <Label htmlFor="schedule-template-secondary">
-                Jam Selesai (Opsional)
+                Sampai jam (boleh kosong)
               </Label>
               <Select
                 value={formData.endTemplateId}
@@ -1038,33 +1121,11 @@ export default function Schedules() {
                   const selected = lessonTemplates.find(
                     (slot) => slot.id === value,
                   );
-                  setFormData((prev) => {
-                    const startIndex = lessonTemplates.findIndex(
-                      (slot) => slot.id === prev.startTemplateId,
-                    );
-                    const endIndex = lessonTemplates.findIndex(
-                      (slot) => slot.id === value,
-                    );
-                    if (
-                      prev.startTemplateId &&
-                      startIndex !== -1 &&
-                      endIndex !== -1 &&
-                      endIndex < startIndex
-                    ) {
-                      toast({
-                        title: "Jam pelajaran tidak valid",
-                        description:
-                          "Jam selesai tidak boleh lebih awal dari jam mulai.",
-                        variant: "destructive",
-                      });
-                      return prev;
-                    }
-                    return {
-                      ...prev,
-                      endTemplateId: value,
-                      endTime: selected?.endTime ?? prev.endTime,
-                    };
-                  });
+                  setFormData((prev) => ({
+                    ...prev,
+                    endTemplateId: value,
+                    endTime: selected?.endTime ?? prev.endTime,
+                  }));
                 }}
               >
                 <SelectTrigger
@@ -1074,8 +1135,10 @@ export default function Schedules() {
                   <SelectValue placeholder="Pilih jam selesai (opsional)…" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="none">Tidak ada</SelectItem>
-                  {lessonTemplates.map((slot) => (
+                  <SelectItem value="none">Satu jam pelajaran saja</SelectItem>
+                  {lessonTemplates
+                    .filter((slot) => slot.startTime > formData.startTime)
+                    .map((slot) => (
                     <SelectItem key={slot.id} value={slot.id}>
                       <div className="flex items-center justify-between gap-2">
                         <span>{slot.name}</span>
@@ -1094,17 +1157,10 @@ export default function Schedules() {
                   )}
                 </SelectContent>
               </Select>
-              {formData.startTime &&
-                formData.endTime &&
-                formData.endTemplateId && (
-                  <p className="text-xs text-muted-foreground">
-                    Rentang jam: {formData.startTime} - {formData.endTime}
-                  </p>
-                )}
             </div>
 
             <div className="space-y-2">
-              <Label htmlFor="schedule-room">Ruangan (Opsional)</Label>
+              <Label htmlFor="schedule-room">Ruangan (boleh kosong)</Label>
               <Input
                 id="schedule-room"
                 name="room"
@@ -1121,36 +1177,10 @@ export default function Schedules() {
             </div>
 
             {hasConflict && (
-              <Alert variant="destructive">
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>Jadwal Bentrok</AlertTitle>
-                <AlertDescription>
-                  <p>
-                    Pilihan jam ini sudah dipakai di kelas yang sama. Ganti jam
-                    pelajaran atau hari terlebih dahulu.
-                  </p>
-                  <div className="mt-2 space-y-1 text-xs">
-                    {conflicts.slice(0, 3).map((item) => (
-                      <div
-                        key={item.id}
-                        className="flex items-center justify-between gap-2"
-                      >
-                        <span className="truncate min-w-0">
-                          {item.subjectCode || item.subjectName}
-                        </span>
-                        <span className="shrink-0">
-                          {item.startTime} - {item.endTime}
-                        </span>
-                      </div>
-                    ))}
-                    {conflicts.length > 3 && (
-                      <div className="text-xs opacity-80">
-                        +{conflicts.length - 3} jadwal lain bentrok
-                      </div>
-                    )}
-                  </div>
-                </AlertDescription>
-              </Alert>
+              <p role="alert" className="text-destructive">
+                Kelas ini sudah ada pelajaran {conflicts[0].subjectName},{" "}
+                {conflicts[0].startTime} sampai {conflicts[0].endTime}.
+              </p>
             )}
 
             <div className="flex justify-end gap-2 pt-2">
@@ -1162,7 +1192,7 @@ export default function Schedules() {
                 Batal
               </Button>
               <Button type="submit" disabled={isSaving || hasConflict}>
-                {isSaving ? "Menyimpan..." : "Simpan Jadwal"}
+                Simpan
               </Button>
             </div>
           </form>
@@ -1187,174 +1217,47 @@ export default function Schedules() {
             </SheetTitle>
           </SheetHeader>
 
-          <ScrollArea className="h-[calc(100vh-120px)] mt-4 pr-4">
-            {selectedSchedules.length > 0 ? (
-              <div className="space-y-4">
-                {selectedSchedules.map((schedule, index) => (
-                  <div
-                    key={schedule.id}
-                    className="animate-slide-up"
-                    style={{ animationDelay: `${index * 50}ms` }}
-                  >
-                    <Card
-                      className="overflow-hidden border-l-4"
-                      style={{
-                        borderLeftColor: schedule.color
-                          .replace("bg-", "")
-                          .includes("-")
-                          ? ""
-                          : undefined,
-                      }}
-                    >
-                      <div
-                        className={cn("h-1.5", schedule.color || "bg-primary")}
-                      />
-                      <CardContent className="p-4">
-                        <div className="flex items-start justify-between mb-3">
-                          <div>
-                            <h3 className="font-semibold text-lg">
-                              {schedule.subjectName}
-                            </h3>
-                            <Badge variant="outline" className="mt-1">
-                              <Clock className="h-3 w-3 mr-1" />
-                              {schedule.startTime && schedule.endTime
-                                ? `${schedule.startTime} - ${schedule.endTime}`
-                                : "Waktu belum diisi"}
-                            </Badge>
-                          </div>
-                        </div>
-
-                        <div className="space-y-2 text-sm text-muted-foreground">
-                          <div className="flex items-center gap-2">
-                            <User className="h-4 w-4 text-primary" />
-                            <span>
-                              {schedule.teacherName || "Belum ditentukan"}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-2">
-                            <MapPin className="h-4 w-4 text-primary" />
-                            <span>{schedule.room || "Belum ditentukan"}</span>
-                          </div>
-                        </div>
-
-                        {/* Active Assignments Section */}
-                        {selectedDate &&
-                          (() => {
-                            const activeAssignments =
-                              getActiveAssignmentsForSubject(
-                                schedule.subjectName,
-                                selectedDate,
-                                assignments,
-                              );
-                            if (activeAssignments.length === 0) return null;
-
-                            return (
-                              <div className="mt-4 pt-4 border-t border-border">
-                                <div className="flex items-center gap-2 mb-3">
-                                  <FileText className="h-4 w-4 text-amber-500" />
-                                  <span className="text-sm font-medium text-foreground">
-                                    Tugas Aktif ({activeAssignments.length})
-                                  </span>
-                                </div>
-                                <div className="space-y-2">
-                                  {activeAssignments.map((assignment) => {
-                                    const daysUntilDue = Math.ceil(
-                                      (assignment.dueDate.getTime() -
-                                        selectedDate.getTime()) /
-                                        (1000 * 60 * 60 * 24),
-                                    );
-                                    const isUrgent = daysUntilDue <= 3;
-                                    const assignmentKind =
-                                      assignment.kind ?? assignment.type ?? "";
-                                    const kindLabel =
-                                      assignmentKind === "HOMEWORK"
-                                        ? "PR"
-                                        : assignmentKind === "PROJECT"
-                                          ? "Proyek"
-                                          : assignmentKind === "QUIZ"
-                                            ? "Kuis"
-                                            : assignmentKind === "EXAM"
-                                              ? "Ujian"
-                                              : assignmentKind || "Tugas";
-
-                                    return (
-                                      <div
-                                        key={assignment.id}
-                                        className={cn(
-                                          "p-3 rounded-lg border",
-                                          isUrgent
-                                            ? "bg-destructive/10 border-destructive/30"
-                                            : "bg-muted/50 border-border",
-                                        )}
-                                      >
-                                        <div className="flex items-start justify-between gap-2">
-                                          <div className="flex-1 min-w-0">
-                                            <p className="font-medium text-sm text-foreground truncate">
-                                              {assignment.title}
-                                            </p>
-                                            <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2">
-                                              {assignment.description}
-                                            </p>
-                                          </div>
-                                          <Badge
-                                            variant={
-                                              isUrgent
-                                                ? "destructive"
-                                                : "secondary"
-                                            }
-                                            className="shrink-0 text-xs"
-                                          >
-                                            {kindLabel}
-                                          </Badge>
-                                        </div>
-                                        <div className="flex items-center gap-1.5 mt-2">
-                                          {isUrgent && (
-                                            <AlertCircle className="h-3 w-3 text-destructive" />
-                                          )}
-                                          <span
-                                            className={cn(
-                                              "text-xs",
-                                              isUrgent
-                                                ? "text-destructive font-medium"
-                                                : "text-muted-foreground",
-                                            )}
-                                          >
-                                            Deadline:{" "}
-                                            {format(
-                                              assignment.dueDate,
-                                              "d MMM yyyy",
-                                              { locale: id },
-                                            )}
-                                            {daysUntilDue === 0 &&
-                                              " (Hari ini!)"}
-                                            {daysUntilDue === 1 && " (Besok)"}
-                                            {daysUntilDue > 1 &&
-                                              daysUntilDue <= 3 &&
-                                              ` (${daysUntilDue} hari lagi)`}
-                                          </span>
-                                        </div>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              </div>
-                            );
-                          })()}
-                      </CardContent>
-                    </Card>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center justify-center h-64 text-center">
-                <BookOpen className="h-12 w-12 text-muted-foreground/50 mb-4" />
-                <p className="text-muted-foreground font-medium">
-                  Tidak ada jadwal
+          <ScrollArea className="h-[calc(100vh-120px)] pr-4">
+            {selectedSchedules.map((lesson) => (
+              <article key={lesson.id} className="border-b py-4 last:border-0">
+                <div className="flex items-center gap-3">
+                  {role === ROLES.TEACHER ? (
+                    <ClassMark name={lesson.className} />
+                  ) : (
+                    <SubjectMark name={lesson.subjectName} />
+                  )}
+                  <h3 className="flex-1 text-lg font-semibold">
+                    {lesson.subjectName}
+                  </h3>
+                  {isAdmin && lessonMenu(lesson)}
+                </div>
+                <p className="mt-2 text-muted-foreground">
+                  {[
+                    `${lesson.startTime.replace(":", ".")} sampai ${lesson.endTime.replace(":", ".")}`,
+                    lesson.className,
+                    lesson.room,
+                    lesson.teacherName,
+                  ]
+                    .filter(Boolean)
+                    .join(", ")}
                 </p>
-                <p className="text-sm text-muted-foreground/70">
-                  Tidak ada pelajaran pada hari ini
-                </p>
-              </div>
+                {selectedDate &&
+                  tasksFor(lesson, selectedDate, assignments).map((task) => (
+                    <p key={task.id} className="mt-2">
+                      <b className="font-semibold">{task.title}</b>
+                      <br />
+                      <span className="text-muted-foreground">
+                        Dikumpulkan paling lambat{" "}
+                        {format(task.dueDate, "d MMMM", { locale: id })}
+                      </span>
+                    </p>
+                  ))}
+              </article>
+            ))}
+            {selectedSchedules.length === 0 && (
+              <p className="py-10 text-center text-muted-foreground">
+                Tidak ada pelajaran di hari ini.
+              </p>
             )}
           </ScrollArea>
         </SheetContent>

@@ -1,7 +1,9 @@
+import { findBadField, findBadFilter } from "@/lib/body-shape";
 import { NextResponse } from "next/server";
 import { requireAuth as resolveAuthSession } from "@/lib/server-auth";
 import { Role } from "@/lib/constants";
 import { ActorContext, hasAnyRole, toActorContext } from "@/lib/authz";
+import { isSessionCurrent } from "@/lib/session-validity";
 import { monitorApiError } from "@/lib/error-monitoring";
 import { ZodType, z } from "zod";
 
@@ -44,8 +46,8 @@ export const requireAuth = async (
   request: Request,
 ): Promise<ActorContext | NextResponse> => {
   const session = await resolveAuthSession(request);
-  if (!session) {
-    return jsonError("UNAUTHORIZED", "Authentication required", 401);
+  if (!session || !(await isSessionCurrent(session))) {
+    return jsonError("UNAUTHORIZED", "Kamu perlu masuk dulu", 401);
   }
   return toActorContext(session);
 };
@@ -57,7 +59,7 @@ export const requireRole = (
   if (hasAnyRole(actor, roles)) return null;
   return jsonError(
     "FORBIDDEN",
-    "You are not allowed to perform this action",
+    "Kamu tidak punya akses untuk melakukan ini",
     403,
   );
 };
@@ -112,12 +114,27 @@ export const parseJsonBody = async <T>(
   return parsed.data;
 };
 
-export const parseJsonRecordBody = (
+export const parseJsonRecordBody = async (
   request: Request,
-): Promise<LooseJsonRecord | NextResponse> =>
-  parseJsonBody(request, z.record(z.unknown())) as Promise<
-    LooseJsonRecord | NextResponse
-  >;
+): Promise<LooseJsonRecord | NextResponse> => {
+  const body = await parseJsonBody(request, z.record(z.unknown()));
+  if (body instanceof NextResponse) return body;
+  const field = findBadField(body);
+  return field
+    ? jsonError("VALIDATION_ERROR", `Isian ${field} tidak valid`, 400)
+    : (body as LooseJsonRecord);
+};
+
+/** Menolak saringan yang nilainya tidak dikenal, mis. ?type=NGACO. */
+export const rejectBadFilter = (
+  request: Request,
+  rules: Parameters<typeof findBadFilter>[1],
+) => {
+  const field = findBadFilter(new URL(request.url).searchParams, rules);
+  return field
+    ? jsonError("VALIDATION_ERROR", `Saringan ${field} tidak valid`, 400)
+    : null;
+};
 
 export const parseJsonRecordBodyAllowEmpty = async (
   request: Request,

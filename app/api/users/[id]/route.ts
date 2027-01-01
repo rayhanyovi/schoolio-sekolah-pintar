@@ -10,7 +10,11 @@ import {
 } from "@/lib/api";
 import { canAccessOwnUser } from "@/lib/authz";
 import { recordAudit } from "@/lib/audit";
+import { isEmail } from "@/lib/email";
+import { followEmail } from "@/lib/auth-credential";
 import { ROLES } from "@/lib/constants";
+import { removeUser } from "@/lib/removal";
+import { orConflict } from "@/lib/unique";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -25,7 +29,7 @@ export async function GET(request: NextRequest, { params }: Params) {
     return jsonOk(null);
   }
   if (!canAccessOwnUser(auth, id)) {
-    return jsonError("FORBIDDEN", "You are not allowed to access this user", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak punya akses ke pengguna ini", 403);
   }
 
   const row = await prisma.user.findFirst({
@@ -54,15 +58,36 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "User not found", 404);
+    return jsonError("NOT_FOUND", "Pengguna tidak ditemukan", 404);
   }
 
-  const row = await prisma.$transaction(async (tx) => {
+  const email =
+    typeof body.email === "string" ? body.email.trim() || null : body.email;
+
+  if (body.name !== undefined && !String(body.name ?? "").trim()) {
+    return jsonError("VALIDATION_ERROR", "Nama wajib diisi", 400);
+  }
+  // Email lama yang janggal tidak menghalangi perubahan lain.
+  if (
+    body.email !== undefined &&
+    (email ?? null) !== existing.email &&
+    !isEmail(String(email ?? ""))
+  ) {
+    return jsonError("VALIDATION_ERROR", "Alamat emailnya belum benar", 400);
+  }
+  if (body.role !== undefined && !(body.role in ROLES)) {
+    return jsonError("VALIDATION_ERROR", "Peran tidak valid", 400);
+  }
+  if (body.role && body.role !== existing.role && id === auth.userId) {
+    return jsonError("CONFLICT", "Kamu tidak bisa mengganti peran sendiri.", 409);
+  }
+
+  const row = await orConflict(() => prisma.$transaction(async (tx) => {
     const updated = await tx.user.update({
       where: { id },
       data: {
         name: body.name,
-        email: body.email,
+        email,
         role: body.role,
         phone: body.phone,
         address: body.address,
@@ -71,6 +96,9 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         birthDate: body.birthDate ? new Date(body.birthDate) : undefined,
       },
     });
+    if (updated.email !== existing.email) {
+      await followEmail(tx, id, updated.email);
+    }
     const action = existing.role !== updated.role ? "USER_ROLE_CHANGED" : "USER_UPDATED";
     await recordAudit(
       auth,
@@ -98,7 +126,8 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       tx
     );
     return updated;
-  });
+  }), "Email itu sudah dipakai akun lain.");
+  if (row instanceof Response) return row;
   return jsonOk(row);
 }
 
@@ -118,12 +147,15 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     where: { id, schoolId },
   });
   if (!existing) {
-    return jsonError("NOT_FOUND", "User not found", 404);
+    return jsonError("NOT_FOUND", "Pengguna tidak ditemukan", 404);
   }
 
-  await prisma.$transaction(async (tx) => {
-    await tx.user.delete({ where: { id } });
-    await recordAudit(
+  if (id === auth.userId) {
+    return jsonError("CONFLICT", "Kamu tidak bisa menghapus akun sendiri.", 409);
+  }
+
+  const refused = await removeUser(id, (tx) =>
+    recordAudit(
       auth,
       {
         action: "USER_DELETED",
@@ -137,7 +169,8 @@ export async function DELETE(request: NextRequest, { params }: Params) {
         afterData: null,
       },
       tx
-    );
-  });
+    )
+  );
+  if (refused) return refused;
   return jsonOk({ id });
 }

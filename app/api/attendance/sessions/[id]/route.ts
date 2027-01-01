@@ -15,9 +15,11 @@ import {
   needsAdminAttendanceOverride,
 } from "@/lib/attendance-policy";
 import { buildAttendanceSessionKey } from "@/lib/attendance-session-key";
+import { notifySubstitute } from "@/lib/attendance-notices";
 import { ROLES } from "@/lib/constants";
 import { rejectForeignReferences } from "@/lib/school-scope";
 import { AttendanceSessionStatus, Prisma } from "@prisma/client";
+import { removeAttendanceSession } from "@/lib/removal";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -61,11 +63,11 @@ export async function GET(request: NextRequest, { params }: Params) {
       records: true,
     },
   });
-  if (!row) return jsonError("NOT_FOUND", "Attendance session not found", 404);
+  if (!row) return jsonError("NOT_FOUND", "Sesi absensi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSession(auth.userId, schoolId, row);
     if (!allowed) {
-      return jsonError("FORBIDDEN", "Anda tidak memiliki akses ke sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak memiliki akses ke sesi ini", 403);
     }
   }
   return jsonOk(row);
@@ -104,7 +106,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       endTime: true,
     },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Attendance session not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Sesi absensi tidak ditemukan", 404);
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
@@ -113,7 +115,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     requestedStatus !== undefined &&
     !["OPEN", "LOCKED", "FINALIZED"].includes(requestedStatus)
   ) {
-    return jsonError("VALIDATION_ERROR", "status is invalid", 400);
+    return jsonError("VALIDATION_ERROR", "Status tidak valid", 400);
   }
 
   if (auth.role === ROLES.TEACHER) {
@@ -123,7 +125,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       existing
     );
     if (!canManageCurrent) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa mengubah sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah sesi ini", 403);
     }
     if (
       requestedStatus !== undefined &&
@@ -194,7 +196,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   const nextDate =
     body.date !== undefined ? new Date(body.date) : existing.date;
   if (Number.isNaN(nextDate.getTime())) {
-    return jsonError("VALIDATION_ERROR", "date is invalid");
+    return jsonError("VALIDATION_ERROR", "Tanggal tidak valid");
   }
   const nextClassId =
     typeof body.classId === "string" ? body.classId : existing.classId;
@@ -285,6 +287,15 @@ export async function PATCH(request: NextRequest, { params }: Params) {
         },
       });
 
+      if (
+        updated.takenByTeacherId &&
+        updated.takenByTeacherId !== updated.teacherId &&
+        updated.takenByTeacherId !== existing.takenByTeacherId &&
+        updated.takenByTeacherId !== auth.userId
+      ) {
+        await notifySubstitute(tx, updated.id, updated.takenByTeacherId, auth.userId);
+      }
+
       if (mustUseAdminOverride) {
         await recordAudit(
           auth,
@@ -324,7 +335,7 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     ) {
       return jsonError(
         "CONFLICT",
-        "Attendance session dengan business key yang sama sudah ada",
+        "Pelajaran ini sudah punya sesi absensi",
         409
       );
     }
@@ -355,11 +366,11 @@ export async function DELETE(request: NextRequest, { params }: Params) {
       date: true,
     },
   });
-  if (!existing) return jsonError("NOT_FOUND", "Attendance session not found", 404);
+  if (!existing) return jsonError("NOT_FOUND", "Sesi absensi tidak ditemukan", 404);
   if (auth.role === ROLES.TEACHER) {
     const allowed = await canTeacherManageSession(auth.userId, schoolId, existing);
     if (!allowed) {
-      return jsonError("FORBIDDEN", "Anda tidak bisa menghapus sesi ini", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak bisa menghapus sesi ini", 403);
     }
     const canWriteCurrentSession = canTeacherWriteAttendance(
       existing.status,
@@ -374,6 +385,7 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     }
   }
 
-  await prisma.attendanceSession.delete({ where: { id } });
+  const refused = await removeAttendanceSession(id);
+  if (refused) return refused;
   return jsonOk({ id });
 }

@@ -7,6 +7,7 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { deleteObjects } from "@/lib/object-storage";
 
 type Params = { params: Promise<{ id: string; attachmentId: string }> };
 
@@ -28,21 +29,25 @@ export async function DELETE(request: Request, { params }: Params) {
       material: {
         select: { teacherId: true },
       },
+      uploadIntent: { select: { storageKey: true } },
     },
   });
   if (!attachment) {
-    return jsonError("NOT_FOUND", "Attachment not found", 404);
+    return jsonError("NOT_FOUND", "Lampiran tidak ditemukan", 404);
   }
   if (attachment.materialId !== routeParams.id) {
-    return jsonError("NOT_FOUND", "Attachment not found", 404);
+    return jsonError("NOT_FOUND", "Lampiran tidak ditemukan", 404);
   }
   if (
     auth.role === ROLES.TEACHER &&
     attachment.material.teacherId !== auth.userId
   ) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa mengubah materi ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa mengubah materi ini", 403);
   }
 
-  await prisma.materialAttachment.delete({ where: { id: routeParams.attachmentId } });
+  await prisma.$transaction(async (tx) => {
+    await tx.materialAttachment.delete({ where: { id: routeParams.attachmentId } });
+    await deleteObjects([attachment.uploadIntent?.storageKey], schoolId, tx);
+  });
   return jsonOk({ id: routeParams.attachmentId, materialId: routeParams.id });
 }

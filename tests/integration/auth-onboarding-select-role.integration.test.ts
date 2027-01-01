@@ -158,6 +158,27 @@ describe("auth onboarding select-role route", () => {
     expect(payload.error.code).toBe("VALIDATION_ERROR");
   });
 
+  it("menolak akun buatan admin yang mencoba memilih peran sendiri", async () => {
+    vi.mocked(prisma.user.findUnique).mockResolvedValue({
+      id: "user-1",
+      name: "Siswa",
+      schoolId: "school-1",
+      roleSelectedAt: null,
+      onboardingCompletedAt: null,
+    } as never);
+
+    const request = new Request("http://localhost/api/auth/onboarding/select-role", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ role: ROLES.ADMIN }),
+    });
+
+    const response = await selectRole(request as never);
+
+    expect(response.status).toBe(409);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
   it("memilih role admin dan membuat tenant sekolah baru", async () => {
     const tx = buildTransactionMock();
     tx.schoolProfile.create.mockResolvedValue({ id: "school-2" });

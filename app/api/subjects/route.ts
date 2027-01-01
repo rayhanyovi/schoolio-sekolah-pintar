@@ -9,6 +9,7 @@ import {
   requireSchoolContext,
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
+import { orConflict } from "@/lib/unique";
 import { Prisma } from "@prisma/client";
 
 const toStringIdList = (value: unknown): string[] => {
@@ -55,7 +56,8 @@ export async function GET(request: NextRequest) {
     where: where as Prisma.SubjectWhereInput,
     include: {
       teachers: { include: { teacher: true } },
-      classes: true,
+      // only the classes of the running semester, not last year's
+      classes: { where: { class: { academicYear: { isActive: true } } } },
       majors: { include: { major: { select: { id: true, code: true } } } },
     },
     orderBy: { name: "asc" },
@@ -94,7 +96,7 @@ export async function POST(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.name || !body?.code || !body?.category) {
-    return jsonError("VALIDATION_ERROR", "name, code, and category are required");
+    return jsonError("VALIDATION_ERROR", "Nama, kode, dan kategori wajib diisi");
   }
 
   const teacherIds: string[] = body.teacherIds ?? [];
@@ -149,7 +151,7 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  const row = await prisma.$transaction(async (tx) => {
+  const row = await orConflict(() => prisma.$transaction(async (tx) => {
     const created = await tx.subject.create({
       data: {
         schoolId,
@@ -194,7 +196,8 @@ export async function POST(request: NextRequest) {
     }
 
     return created;
-  });
+  }), `Kode ${body.code} sudah dipakai mata pelajaran lain.`);
+  if (row instanceof Response) return row;
 
   const data = {
     id: row.id,

@@ -2,6 +2,7 @@
 
 import { useState, useTransition, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import { HelpMenu } from "@/components/help/HelpMenu";
 import "@/components/landing/base.css";
 import "@/components/landing/entry.css";
 import { POSES } from "@/components/landing/art";
@@ -61,6 +62,7 @@ export default function ForceChangePassword() {
         scene={SCENES[error ? "error" : isLeaving ? "done" : "idle"]}
         first="teacher"
       />
+      <HelpMenu />
 
       <main className="desk">
         <div className="sheet-in">

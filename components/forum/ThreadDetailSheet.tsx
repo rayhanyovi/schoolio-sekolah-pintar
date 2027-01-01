@@ -1,259 +1,388 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
-import { Separator } from "@/components/ui/separator";
-import { 
-  ThumbsUp, 
-  Pin, 
-  Lock, 
-  CheckCircle, 
-  Send,
-  MessageSquare
-} from "lucide-react";
-import { createReply, listReplies } from "@/lib/handlers/forum";
-import { ForumReplySummary, ForumThreadSummary } from "@/lib/schemas";
-import { THREAD_STATUS, THREAD_STATUS_COLORS, ThreadStatus } from "@/lib/constants";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { formatDistanceToNow } from "date-fns";
-import { id } from "date-fns/locale";
+import { id as indonesian } from "date-fns/locale";
+import { CheckCircle, ThumbsUp } from "lucide-react";
+import { PersonMark } from "@/components/dash/marks";
+import { RowMenu } from "@/components/dash/List";
+import { Button } from "@/components/ui/button";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Textarea } from "@/components/ui/textarea";
+import { useFrozen } from "@/hooks/use-frozen";
 import { useToast } from "@/hooks/use-toast";
+import { THREAD_STATUS, type ThreadStatus } from "@/lib/constants";
+import {
+  createReply,
+  deleteReply,
+  deleteThread,
+  listReplies,
+  toggleThreadLock,
+  toggleThreadPin,
+  updateReply,
+  upvoteReply,
+  upvoteThread,
+} from "@/lib/handlers/forum";
+import type { ForumReplySummary, ForumThreadSummary } from "@/lib/schemas";
 
-interface ThreadDetailSheetProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  thread: ForumThreadSummary | null;
-  canModerate: boolean;
-  onTogglePin: (id: string) => void;
-  onToggleLock: (id: string) => void;
-  currentUserId?: string;
-  currentUserRole?: string;
+type Post = Pick<
+  ForumThreadSummary,
+  "authorName" | "authorRole" | "createdAt" | "upvotes" | "upvoted"
+>;
+
+function Byline({ post }: { post: Post }) {
+  return (
+    <div className="flex items-center gap-3">
+      <PersonMark name={post.authorName} />
+      <p>
+        <b className="block font-semibold">{post.authorName}</b>
+        <span className="text-sm text-muted-foreground">
+          {[
+            post.authorRole === "TEACHER" && "Guru",
+            post.authorRole === "ADMIN" && "Admin",
+            formatDistanceToNow(post.createdAt, {
+              addSuffix: true,
+              locale: indonesian,
+            }),
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </span>
+      </p>
+    </div>
+  );
 }
 
-export function ThreadDetailSheet({ 
-  open, 
-  onOpenChange, 
-  thread, 
+function Like({ post, onToggle }: { post: Post; onToggle: () => void }) {
+  return (
+    <Button
+      variant="ghost"
+      size="sm"
+      aria-pressed={post.upvoted}
+      className={
+        post.upvoted ? "-ml-3 font-semibold" : "-ml-3 text-muted-foreground"
+      }
+      onClick={onToggle}
+    >
+      <ThumbsUp
+        aria-hidden
+        className="mr-2 h-4 w-4"
+        fill={post.upvoted ? "currentColor" : "none"}
+      />
+      {post.upvoted ? "Disukai" : "Suka"}
+      {post.upvotes > 0 && ` (${post.upvotes})`}
+    </Button>
+  );
+}
+
+export function ThreadDetailSheet({
+  thread: current,
   canModerate,
-  onTogglePin,
-  onToggleLock,
-  currentUserId,
-  currentUserRole,
-}: ThreadDetailSheetProps) {
+  userId,
+  onEdit,
+  onChanged,
+  onClose,
+}: {
+  /** Null keeps the sheet closed. */
+  thread: ForumThreadSummary | null;
+  canModerate: boolean;
+  userId?: string;
+  onEdit: () => void;
+  /** Something changed that the list also shows. */
+  onChanged: () => Promise<unknown>;
+  onClose: () => void;
+}) {
+  const isOpen = current !== null;
+  const thread = useFrozen(isOpen, current);
+  return (
+    <Sheet open={isOpen} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+        {thread && (
+          <Thread
+            key={thread.id}
+            thread={thread}
+            canModerate={canModerate}
+            userId={userId}
+            onEdit={onEdit}
+            onChanged={onChanged}
+            onClose={onClose}
+          />
+        )}
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function Thread({
+  thread,
+  canModerate,
+  userId,
+  onEdit,
+  onChanged,
+  onClose,
+}: {
+  thread: ForumThreadSummary;
+  canModerate: boolean;
+  userId?: string;
+  onEdit: () => void;
+  onChanged: () => Promise<unknown>;
+  onClose: () => void;
+}) {
   const { toast } = useToast();
-  const [replies, setReplies] = useState<ForumReplySummary[]>([]);
-  const [isLoadingReplies, setIsLoadingReplies] = useState(false);
-  const [newReply, setNewReply] = useState("");
+  const {
+    data: replies,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["replies", thread.id],
+    queryFn: () => listReplies(thread.id),
+  });
+  const [draft, setDraft] = useState("");
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(
+    null,
+  );
+  const [isBusy, setIsBusy] = useState(false);
 
-  const loadReplies = useCallback(async () => {
-    if (!thread?.id) return;
+  const isLocked = thread.status === "LOCKED";
+  const isAsker = thread.authorId === userId;
+  const canWrite = !isLocked || canModerate;
+
+  /** Runs one change, then shows it here and in the list behind. */
+  const change = async (work: () => Promise<unknown>, done?: string) => {
+    if (isBusy) return false;
+    setIsBusy(true);
     try {
-      setIsLoadingReplies(true);
-      const data = await listReplies(thread.id);
-      setReplies(data);
+      await work();
+      await Promise.all([refetch(), onChanged()]);
+      if (done) toast({ title: done });
+      return true;
     } catch (error) {
       toast({
-        title: "Gagal memuat balasan",
-        description: error instanceof Error ? error.message : "Terjadi kesalahan",
+        title: "Belum berhasil",
+        description:
+          error instanceof Error ? error.message : "Coba lagi sebentar lagi.",
+        variant: "destructive",
       });
+      return false;
     } finally {
-      setIsLoadingReplies(false);
-    }
-  }, [thread?.id, toast]);
-
-  useEffect(() => {
-    if (open && thread?.id) {
-      loadReplies();
-    }
-  }, [loadReplies, open, thread?.id]);
-
-  const handleSubmitReply = async () => {
-    if (!newReply.trim()) return;
-    if (!thread?.id) return;
-    if (!currentUserId) {
-      toast({
-        title: "Tidak ada pengguna",
-        description: "Tambahkan pengguna terlebih dahulu sebelum membalas.",
-      });
-      return;
-    }
-
-    try {
-      await createReply(thread.id, {
-        content: newReply,
-        authorId: currentUserId,
-        authorRole: currentUserRole ?? "STUDENT",
-      });
-      setNewReply("");
-      await loadReplies();
-      toast({ title: "Berhasil", description: "Balasan berhasil dikirim" });
-    } catch (error) {
-      toast({
-        title: "Gagal mengirim balasan",
-        description: error instanceof Error ? error.message : "Terjadi kesalahan",
-      });
+      setIsBusy(false);
     }
   };
 
-  if (!thread) return null;
-
-  const threadReplies = replies.filter((r) => r.threadId === thread.id);
-  const statusColor = THREAD_STATUS_COLORS[thread.status as ThreadStatus];
-  const isLocked = thread.status === "LOCKED";
+  const replyActions = (reply: ForumReplySummary) => [
+    canWrite &&
+      (isAsker || canModerate) && {
+        label: reply.isAcceptedAnswer
+          ? "Batalkan jawaban terbaik"
+          : "Pilih jadi jawaban terbaik",
+        onSelect: () =>
+          void change(() =>
+            updateReply(reply.id, {
+              isAcceptedAnswer: !reply.isAcceptedAnswer,
+            }),
+          ),
+      },
+    canWrite &&
+      reply.authorId === userId && {
+        label: "Ubah",
+        onSelect: () => setEditing({ id: reply.id, text: reply.content }),
+      },
+    canWrite &&
+      (reply.authorId === userId || canModerate) && {
+        label: "Hapus",
+        danger: true,
+        onSelect: () =>
+          void change(() => deleteReply(reply.id), "Balasan dihapus"),
+      },
+  ];
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full sm:max-w-xl">
-        <SheetHeader>
-          <div className="flex items-start justify-between gap-4">
-            <div className="space-y-2">
-              <div className="flex items-center gap-2">
-                {thread.isPinned && <Pin className="h-4 w-4 text-primary" />}
-                <SheetTitle className="text-left">{thread.title}</SheetTitle>
-              </div>
-              <div className="flex items-center gap-2">
-                <Badge variant="outline">{thread.subjectName}</Badge>
-                <Badge className={statusColor}>
-                  {thread.status === "LOCKED" && <Lock className="h-3 w-3 mr-1" />}
-                  {THREAD_STATUS[thread.status as ThreadStatus]}
-                </Badge>
-              </div>
-            </div>
-          </div>
-        </SheetHeader>
+    <>
+      <SheetHeader className="pr-10 text-left">
+        <SheetTitle>{thread.title}</SheetTitle>
+        <SheetDescription className="text-base">
+          {[
+            thread.subjectName,
+            thread.className && `khusus ${thread.className}`,
+            THREAD_STATUS[thread.status as ThreadStatus].toLowerCase(),
+            thread.isPinned && "disematkan",
+          ]
+            .filter(Boolean)
+            .join(", ")}
+        </SheetDescription>
+      </SheetHeader>
 
-        <div className="mt-6 space-y-6">
-          {/* Original Post */}
-          <div className="p-4 rounded-lg bg-muted/50">
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2">
-                <span className={`font-medium ${thread.authorRole === "TEACHER" ? "text-primary" : ""}`}>
-                  {thread.authorName}
-                </span>
-                {thread.authorRole === "TEACHER" && (
-                  <Badge variant="secondary" className="text-xs">Guru</Badge>
-                )}
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {formatDistanceToNow(thread.createdAt, { addSuffix: true, locale: id })}
-              </span>
-            </div>
-            <p className="text-sm whitespace-pre-wrap">{thread.content}</p>
-            <div className="flex items-center gap-4 mt-4">
-              <Button variant="ghost" size="sm" className="h-8">
-                <ThumbsUp className="h-4 w-4 mr-1" />
-                {thread.upvotes}
-              </Button>
-            </div>
-          </div>
-
-          {/* Moderation Actions */}
-          {canModerate && (
-            <div className="flex gap-2">
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => onTogglePin(thread.id)}
-              >
-                <Pin className="h-4 w-4 mr-1" />
-                {thread.isPinned ? "Unpin" : "Pin"}
-              </Button>
-              <Button 
-                variant="outline" 
-                size="sm"
-                onClick={() => onToggleLock(thread.id)}
-              >
-                <Lock className="h-4 w-4 mr-1" />
-                {isLocked ? "Unlock" : "Lock"}
-              </Button>
-            </div>
-          )}
-
-          <Separator />
-
-          {/* Replies */}
-          <div className="space-y-3">
-            <h4 className="font-semibold flex items-center gap-2">
-              <MessageSquare className="h-4 w-4" />
-              Balasan ({threadReplies.length})
-            </h4>
-            <ScrollArea className="h-[250px]">
-              {isLoadingReplies ? (
-                <div className="text-center py-8 text-muted-foreground" aria-live="polite">
-                  Memuat balasan…
-                </div>
-              ) : threadReplies.length > 0 ? (
-                <div className="space-y-3 pr-4">
-                  {threadReplies.map((reply) => (
-                    <div 
-                      key={reply.id} 
-                      className={`p-3 rounded-lg ${reply.isAcceptedAnswer ? "border-2 border-success bg-success/5" : "bg-muted/30"}`}
-                    >
-                      <div className="flex items-center justify-between mb-2">
-                        <div className="flex items-center gap-2">
-                          <span className={`font-medium text-sm ${reply.authorRole === "TEACHER" ? "text-primary" : ""}`}>
-                            {reply.authorName}
-                          </span>
-                          {reply.authorRole === "TEACHER" && (
-                            <Badge variant="secondary" className="text-xs">Guru</Badge>
-                          )}
-                          {reply.isAcceptedAnswer && (
-                            <Badge className="bg-success text-success-foreground text-xs">
-                              <CheckCircle className="h-3 w-3 mr-1" />
-                              Jawaban Terbaik
-                            </Badge>
-                          )}
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {formatDistanceToNow(reply.createdAt, { addSuffix: true, locale: id })}
-                        </span>
-                      </div>
-                      <p className="text-sm">{reply.content}</p>
-                      <div className="flex items-center gap-2 mt-2">
-                        <Button variant="ghost" size="sm" className="h-7 text-xs">
-                          <ThumbsUp className="h-3 w-3 mr-1" />
-                          {reply.upvotes}
-                        </Button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div className="text-center py-8 text-muted-foreground">
-                  Belum ada balasan
-                </div>
-              )}
-            </ScrollArea>
-          </div>
-
-          {/* Reply Form */}
-          {!isLocked && (
-            <div className="space-y-3">
-              <Textarea
-                name="reply"
-                value={newReply}
-                onChange={(e) => setNewReply(e.target.value)}
-                placeholder="Tulis balasan…"
-                rows={3}
-              />
-              <Button onClick={handleSubmitReply} disabled={!newReply.trim()}>
-                <Send className="h-4 w-4 mr-2" />
-                Kirim Balasan
-              </Button>
-            </div>
-          )}
-
-          {isLocked && (
-            <div className="text-center py-4 text-muted-foreground text-sm">
-              <Lock className="h-4 w-4 inline mr-2" />
-              Diskusi ini telah dikunci
-            </div>
-          )}
+      <article className="mt-6">
+        <div className="flex items-start justify-between gap-3">
+          <Byline post={thread} />
+          <RowMenu
+            about="diskusi ini"
+            actions={[
+              isAsker && canWrite && { label: "Ubah", onSelect: onEdit },
+              canModerate && {
+                label: thread.isPinned ? "Lepas sematan" : "Sematkan di atas",
+                onSelect: () => void change(() => toggleThreadPin(thread.id)),
+              },
+              canModerate && {
+                label: isLocked ? "Buka kunci" : "Kunci diskusi",
+                onSelect: () => void change(() => toggleThreadLock(thread.id)),
+              },
+              (isAsker || canModerate) && {
+                label: "Hapus",
+                danger: true,
+                warning: thread.replyCount
+                  ? "Semua balasannya ikut terhapus."
+                  : undefined,
+                onSelect: async () => {
+                  try {
+                    await deleteThread(thread.id);
+                    onClose();
+                    toast({ title: "Diskusi dihapus" });
+                    await onChanged();
+                  } catch (error) {
+                    toast({
+                      title: "Diskusi belum terhapus",
+                      description:
+                        error instanceof Error ? error.message : undefined,
+                      variant: "destructive",
+                    });
+                  }
+                },
+              },
+            ]}
+          />
         </div>
-      </SheetContent>
-    </Sheet>
+        <p className="mt-3 whitespace-pre-wrap break-words">{thread.content}</p>
+        <Like
+          post={thread}
+          onToggle={() => void change(() => upvoteThread(thread.id))}
+        />
+      </article>
+
+      <section className="mt-6 border-t pt-5">
+        <h3 className="font-display text-lg font-bold">
+          {replies?.length ? `${replies.length} balasan` : "Balasan"}
+        </h3>
+        {isError ? (
+          <div className="py-4">
+            <p className="mb-3">Balasan belum bisa dimuat.</p>
+            <Button variant="outline" onClick={() => refetch()}>
+              Coba lagi
+            </Button>
+          </div>
+        ) : !replies ? (
+          <p className="py-4 text-muted-foreground" aria-live="polite">
+            Memuat balasan...
+          </p>
+        ) : replies.length === 0 ? (
+          <p className="py-4 text-muted-foreground">Belum ada balasan.</p>
+        ) : (
+          replies.map((reply) => (
+            <article key={reply.id} className="border-b py-4 last:border-0">
+              <div className="flex items-start justify-between gap-3">
+                <Byline post={reply} />
+                <RowMenu
+                  about={`balasan ${reply.authorName}`}
+                  actions={replyActions(reply)}
+                />
+              </div>
+              {editing?.id === reply.id ? (
+                <form
+                  className="mt-2 space-y-3"
+                  onSubmit={async (event) => {
+                    event.preventDefault();
+                    const saved = await change(() =>
+                      updateReply(reply.id, { content: editing.text }),
+                    );
+                    if (saved) setEditing(null);
+                  }}
+                >
+                  <Textarea
+                    aria-label="Ubah balasan"
+                    autoFocus
+                    rows={3}
+                    maxLength={10000}
+                    value={editing.text}
+                    onChange={(event) =>
+                      setEditing({ id: reply.id, text: event.target.value })
+                    }
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      type="submit"
+                      size="sm"
+                      disabled={!editing.text.trim() || isBusy}
+                    >
+                      Simpan
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setEditing(null)}
+                    >
+                      Batal
+                    </Button>
+                  </div>
+                </form>
+              ) : (
+                <p className="mt-3 whitespace-pre-wrap break-words">
+                  {reply.content}
+                </p>
+              )}
+              {reply.isAcceptedAnswer && (
+                <p className="mt-1 flex items-center gap-1.5 text-sm font-semibold text-[#2f6b4c]">
+                  <CheckCircle className="h-4 w-4" aria-hidden />
+                  Jawaban terbaik
+                </p>
+              )}
+              <Like
+                post={reply}
+                onToggle={() => void change(() => upvoteReply(reply.id))}
+              />
+            </article>
+          ))
+        )}
+      </section>
+
+      {isLocked && (
+        <p className="mt-4 text-muted-foreground">
+          {canModerate
+            ? "Diskusi ini dikunci. Hanya guru yang masih bisa membalas."
+            : "Diskusi ini sudah dikunci."}
+        </p>
+      )}
+      {canWrite && (
+        <form
+          className="mt-4 space-y-3"
+          onSubmit={async (event) => {
+            event.preventDefault();
+            const sent = await change(() =>
+              createReply(thread.id, { content: draft }),
+            );
+            if (sent) setDraft("");
+          }}
+        >
+          <Textarea
+            aria-label="Balasan"
+            value={draft}
+            maxLength={10000}
+            onChange={(event) => setDraft(event.target.value)}
+            placeholder="Tulis balasan"
+            rows={3}
+          />
+          <Button type="submit" disabled={!draft.trim() || isBusy}>
+            Kirim balasan
+          </Button>
+        </form>
+      )}
+    </>
   );
 }

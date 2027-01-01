@@ -20,21 +20,21 @@ export const canSubmitAssignmentAt = (
   if (!policy.allowLateSubmission) {
     return {
       allowed: false,
-      reason: "Deadline tugas telah lewat dan late submission tidak diizinkan",
+      reason: "Batas waktu tugas ini sudah lewat",
     };
   }
 
   if (!policy.lateUntil) {
     return {
       allowed: false,
-      reason: "Konfigurasi late submission belum lengkap",
+      reason: "Batas waktu tugas ini sudah lewat",
     };
   }
 
   if (now.getTime() > policy.lateUntil.getTime()) {
     return {
       allowed: false,
-      reason: "Periode late submission telah berakhir",
+      reason: "Batas untuk yang terlambat juga sudah lewat",
     };
   }
 

@@ -33,12 +33,13 @@ export async function GET(request: Request, { params }: Params) {
     select: { id: true },
   });
   if (!classRow) {
-    return jsonError("NOT_FOUND", "Class not found", 404);
+    return jsonError("NOT_FOUND", "Kelas tidak ditemukan", 404);
   }
 
   const rows = await prisma.studentProfile.findMany({
     where: {
       classId: id,
+      status: "ACTIVE",
       user: { schoolId },
     },
     include: { user: true, class: true },

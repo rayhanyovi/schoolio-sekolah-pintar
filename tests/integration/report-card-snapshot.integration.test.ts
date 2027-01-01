@@ -5,9 +5,11 @@ import { requireAuth, requireRole } from "@/lib/api";
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    academicYear: {
-      findFirst: vi.fn(),
-    },
+    user: { findMany: vi.fn() },
+    studentProfile: { findMany: vi.fn() },
+    studentClassEnrollment: { findMany: vi.fn() },
+    attendanceRecord: { findMany: vi.fn() },
+    parentStudent: { findMany: vi.fn() },
     class: {
       findFirst: vi.fn(),
     },
@@ -17,11 +19,12 @@ vi.mock("@/lib/prisma", () => ({
     gradeWeight: {
       findMany: vi.fn(),
     },
-    reportCardSnapshot: {
-      create: vi.fn(),
-    },
     $transaction: vi.fn(),
   },
+}));
+
+vi.mock("@/lib/notification-service", () => ({
+  createInAppNotifications: vi.fn(),
 }));
 
 vi.mock("@/lib/api", async () => {
@@ -41,13 +44,13 @@ describe("POST /api/grades/report-cards", () => {
   it("membuat snapshot baru setiap publish (immutable history)", async () => {
     const mockedRequireAuth = vi.mocked(requireAuth);
     const mockedRequireRole = vi.mocked(requireRole);
-    const mockedFindAcademicYear = vi.mocked(prisma.academicYear.findFirst);
     const mockedFindClass = vi.mocked(prisma.class.findFirst);
     const mockedFindSubmissions = vi.mocked(prisma.assignmentSubmission.findMany);
     const mockedFindWeights = vi.mocked(prisma.gradeWeight.findMany);
     const mockedCreateSnapshot = vi.fn();
     const transactionClient = {
       reportCardSnapshot: {
+        count: vi.fn().mockResolvedValue(0),
         create: mockedCreateSnapshot,
       },
       auditLog: {
@@ -65,17 +68,29 @@ describe("POST /api/grades/report-cards", () => {
       schoolId: "school-1",
     } as never);
     mockedRequireRole.mockReturnValue(null);
-    mockedFindAcademicYear.mockResolvedValue({
-      id: "year-1",
-      year: "2025/2026",
-      semester: "ODD",
-      startDate: new Date("2025-07-01T00:00:00.000Z"),
-      endDate: new Date("2025-12-31T23:59:59.999Z"),
-    } as never);
+    vi.mocked(prisma.user.findMany).mockResolvedValue([
+      { id: "student-1", name: "Alya" },
+    ] as never);
+    vi.mocked(prisma.studentProfile.findMany).mockResolvedValue([
+      { userId: "student-1" },
+    ] as never);
+    vi.mocked(prisma.studentClassEnrollment.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.attendanceRecord.findMany).mockResolvedValue([]);
+    vi.mocked(prisma.parentStudent.findMany).mockResolvedValue([]);
     mockedFindClass.mockResolvedValue({
       id: "class-1",
-      name: "10",
-      section: "A",
+      name: "10 A",
+      schoolId: "school-1",
+      academicYearId: "year-1",
+      homeroomTeacherId: null,
+      homeroomTeacher: null,
+      academicYear: {
+        id: "year-1",
+        year: "2025/2026",
+        semester: "ODD",
+        startDate: new Date("2025-07-01T00:00:00.000Z"),
+        endDate: new Date("2025-12-31T23:59:59.999Z"),
+      },
     } as never);
     mockedFindSubmissions.mockResolvedValue([
       {

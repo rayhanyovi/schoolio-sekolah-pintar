@@ -1,47 +1,50 @@
 import { createHash } from "node:crypto";
-import { promises as fs } from "node:fs";
-import path from "node:path";
+import { Prisma } from "@prisma/client";
+import { prisma } from "@/lib/prisma";
 
-const DEFAULT_OBJECT_STORAGE_ROOT = ".tmp/object-storage";
+/**
+ * Isi berkas disimpan di database. Server aplikasi (Vercel) tidak punya disk
+ * yang bertahan, jadi berkas di sana hilang begitu request selesai.
+ */
+type Db = Pick<Prisma.TransactionClient, "storedFile">;
 
-const normalizeKey = (storageKey: string) =>
-  storageKey.replaceAll("\\", "/").replace(/^\/+/, "");
+/** Berkas contoh dipakai bersama oleh banyak data demo, jadi tidak pernah dihapus satu-satu. */
+export const SAMPLE_FILE_PREFIX = "samples/";
 
-const ensureSafePath = (absolutePath: string, root: string) => {
-  const normalizedRoot = path.resolve(root);
-  const normalizedPath = path.resolve(absolutePath);
-  if (!normalizedPath.startsWith(normalizedRoot)) {
-    throw new Error("storageKey berada di luar root object storage");
-  }
-};
-
-export const getObjectStorageRoot = () =>
-  path.resolve(
-    process.env.OBJECT_STORAGE_ROOT?.trim() || DEFAULT_OBJECT_STORAGE_ROOT
-  );
-
-export const getObjectStoragePath = (storageKey: string) => {
-  const safeKey = normalizeKey(storageKey);
-  const root = getObjectStorageRoot();
-  const absolutePath = path.join(root, safeKey);
-  ensureSafePath(absolutePath, root);
-  return absolutePath;
-};
-
-export const putObject = async (storageKey: string, payload: Buffer) => {
-  const absolutePath = getObjectStoragePath(storageKey);
-  await fs.mkdir(path.dirname(absolutePath), { recursive: true });
-  await fs.writeFile(absolutePath, payload);
+export const putObject = async (
+  storageKey: string,
+  payload: Buffer,
+  schoolId: string,
+  db: Db = prisma
+) => {
+  await db.storedFile.upsert({
+    where: { storageKey },
+    update: { data: payload },
+    create: { storageKey, schoolId, data: payload },
+  });
 };
 
 export const readObject = async (storageKey: string) => {
-  const absolutePath = getObjectStoragePath(storageKey);
-  return fs.readFile(absolutePath);
+  const row = await prisma.storedFile.findUnique({
+    where: { storageKey },
+    select: { data: true },
+  });
+  return row?.data ?? null;
 };
 
-export const statObject = async (storageKey: string) => {
-  const absolutePath = getObjectStoragePath(storageKey);
-  return fs.stat(absolutePath);
+/** Hanya menghapus berkas milik `schoolId`; berkas sekolah lain dibiarkan. */
+export const deleteObjects = async (
+  storageKeys: Array<string | null | undefined>,
+  schoolId: string,
+  db: Db = prisma
+) => {
+  const keys = storageKeys.filter(
+    (key): key is string => Boolean(key) && !key!.startsWith(SAMPLE_FILE_PREFIX)
+  );
+  if (!keys.length) return;
+  await db.storedFile.deleteMany({
+    where: { storageKey: { in: keys }, schoolId },
+  });
 };
 
 export const computeSha256 = (payload: Buffer) =>

@@ -24,13 +24,13 @@ import {
 
 const registerSchema = z.object({
   email: z.string().trim().email("email tidak valid"),
-  password: z.string().min(8, "password minimal 8 karakter"),
-  confirmPassword: z.string().min(8, "konfirmasi password minimal 8 karakter"),
+  password: z.string().min(8, "Kata sandi minimal 8 karakter"),
+  confirmPassword: z.string().min(8, "Konfirmasi kata sandi minimal 8 karakter"),
   parentInviteCode: z.string().trim().optional().nullable(),
 })
   .refine((value) => value.password === value.confirmPassword, {
     path: ["confirmPassword"],
-    message: "Konfirmasi password tidak cocok",
+    message: "Konfirmasi kata sandi tidak cocok",
   });
 
 export async function POST(request: NextRequest) {
@@ -78,7 +78,7 @@ export async function POST(request: NextRequest) {
         request,
         "register",
         "CONFLICT",
-        "Identifier sudah terdaftar",
+        "Email ini sudah terdaftar",
         409,
         "identifier_already_registered",
         { field: "email" }
@@ -248,7 +248,7 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     return jsonUnexpectedAuthError(request, "register", error, {
-      uniqueConflictMessage: "Identifier sudah terdaftar",
+      uniqueConflictMessage: "Email ini sudah terdaftar",
     });
   }
 }

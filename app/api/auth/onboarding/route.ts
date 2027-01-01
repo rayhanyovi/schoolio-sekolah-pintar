@@ -3,6 +3,7 @@ import { jsonError, jsonOk, requireAuth, requireRole } from "@/lib/api";
 import { jsonUnexpectedAuthError } from "@/lib/auth-error-response";
 import { ROLES } from "@/lib/constants";
 import { prisma } from "@/lib/prisma";
+import { canStillSelectRole } from "@/lib/role-selection";
 
 type OnboardingStep = {
   id: string;
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
       },
     });
     if (!user) {
-      return jsonError("UNAUTHORIZED", "Authentication required", 401);
+      return jsonError("UNAUTHORIZED", "Kamu perlu masuk dulu", 401);
     }
 
     const schoolProfile = user.schoolId
@@ -70,8 +71,7 @@ export async function GET(request: NextRequest) {
         })
       : null;
 
-    const roleSelectionRequired =
-      !user.roleSelectedAt && !user.onboardingCompletedAt;
+    const roleSelectionRequired = canStillSelectRole(user);
     const availableRoles = [
       ROLES.ADMIN,
       ROLES.TEACHER,
@@ -213,7 +213,7 @@ export async function GET(request: NextRequest) {
             id: "link-child",
             title: "Hubungkan akun anak",
             description:
-              "Minta ID akun siswa dari anak Anda lalu hubungkan agar data dapat dipantau.",
+              "Minta ID akun siswa dari anakmu, lalu hubungkan agar data dapat dipantau.",
             href: PROFILE_HREF,
           });
         }

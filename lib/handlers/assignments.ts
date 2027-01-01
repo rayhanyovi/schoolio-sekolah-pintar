@@ -1,6 +1,7 @@
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/api-client";
 import {
   assignmentListSchema,
+  assignmentQuestionListSchema,
   assignmentSchema,
   assignmentSubmissionListSchema,
 } from "@/lib/schemas";
@@ -45,6 +46,11 @@ export const deleteAssignment = (id: string) =>
 export const setAssignmentClasses = (id: string, classIds: string[]) =>
   apiPut<AssignmentPayload>(`/api/assignments/${id}/classes`, { classIds });
 
+export const listAssignmentQuestions = async (id: string) =>
+  assignmentQuestionListSchema.parse(
+    await apiGet(`/api/assignments/${id}/questions`)
+  );
+
 export const setAssignmentQuestions = (
   id: string,
   payload: { questionIds?: string[]; questionPackageId?: string | null }
@@ -60,5 +66,21 @@ export const createAssignmentSubmission = (
   payload: AssignmentPayload
 ) => apiPost<AssignmentPayload>(`/api/assignments/${id}/submissions`, payload);
 
-export const updateSubmission = (id: string, payload: AssignmentPayload) =>
-  apiPatch<AssignmentPayload>(`/api/submissions/${id}`, payload);
+export const submitAssignmentFile = (id: string, file: File) => {
+  const form = new FormData();
+  form.set("file", file);
+  return apiPost<AssignmentPayload>(`/api/assignments/${id}/submissions`, form);
+};
+
+export const submissionFileUrl = (submissionId: string) =>
+  `/api/submissions/${submissionId}/file`;
+
+/** Menyimpan nilai dan catatan guru. Siswa dan orang tuanya langsung dikabari. */
+export const gradeSubmission = (
+  id: string,
+  payload: { grade: number; feedback: string | null }
+) =>
+  apiPatch<AssignmentPayload>(`/api/submissions/${id}`, {
+    ...payload,
+    status: "GRADED",
+  });

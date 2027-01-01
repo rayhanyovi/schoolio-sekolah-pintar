@@ -1,4 +1,6 @@
 import { NextRequest } from "next/server";
+import { countStudents } from "@/lib/class-counts";
+import { findClassTwin } from "@/lib/class-twin";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
@@ -28,9 +30,6 @@ const createClassSchema = z.object({
   academicYearId: z.string().trim().optional().nullable(),
   academicYear: z.string().trim().optional(),
   homeroomTeacherId: z.string().trim().optional().nullable(),
-  studentCount: z.coerce.number().int().optional(),
-  maleCount: z.coerce.number().int().optional(),
-  femaleCount: z.coerce.number().int().optional(),
 });
 
 export async function GET(request: NextRequest) {
@@ -105,6 +104,7 @@ export async function GET(request: NextRequest) {
     orderBy: { name: "asc" },
   });
 
+  const countOf = await countStudents(rows.map((row) => row.id));
   const data = rows.map((row) => ({
     id: row.id,
     name: row.name,
@@ -114,9 +114,7 @@ export async function GET(request: NextRequest) {
     homeroomTeacher: row.homeroomTeacher?.name ?? "",
     homeroomTeacherId: row.homeroomTeacherId ?? "",
     academicYear: row.academicYear?.year ?? "",
-    studentCount: row.studentCount,
-    maleCount: row.maleCount,
-    femaleCount: row.femaleCount,
+    ...countOf(row.id),
   }));
 
   return jsonOk(data);
@@ -134,23 +132,32 @@ export async function POST(request: NextRequest) {
   if (parsedBody instanceof Response) return parsedBody;
   const body = parsedBody;
 
-  let academicYearId: string | null = body.academicYearId ?? null;
-  if (!academicYearId && body.academicYear) {
-    const year = await prisma.academicYear.findFirst({
-      where: { year: body.academicYear, schoolId },
-      select: { id: true },
-    });
-    academicYearId = year?.id ?? null;
+  // Tanpa pilihan, kelasnya masuk ke tahun ajaran yang aktif: kelas tanpa tahun
+  // ajaran tidak pernah tampil di daftar mana pun.
+  const academicYear = await prisma.academicYear.findFirst({
+    where: {
+      schoolId,
+      ...(body.academicYearId
+        ? { id: body.academicYearId }
+        : body.academicYear
+          ? { year: body.academicYear }
+          : { isActive: true }),
+    },
+    orderBy: [{ isActive: "desc" }, { startDate: "desc" }],
+    select: { id: true },
+  });
+  if (!academicYear) {
+    return body.academicYearId || body.academicYear
+      ? jsonError("FORBIDDEN", "Tahun ajaran tidak valid", 403)
+      : jsonError(
+          "CONFLICT",
+          "Belum ada tahun ajaran yang aktif. Atur dulu di Pengaturan.",
+          409
+        );
   }
-  if (academicYearId) {
-    const year = await prisma.academicYear.findFirst({
-      where: { id: academicYearId, schoolId },
-      select: { id: true },
-    });
-    if (!year) {
-      return jsonError("FORBIDDEN", "Tahun ajaran tidak valid", 403);
-    }
-  }
+  const academicYearId = academicYear.id;
+  const twin = await findClassTwin(schoolId, academicYearId, body.name);
+  if (twin) return twin;
   if (body.homeroomTeacherId) {
     const teacher = await prisma.user.findFirst({
       where: {
@@ -174,9 +181,6 @@ export async function POST(request: NextRequest) {
       section: body.section,
       academicYearId,
       homeroomTeacherId: body.homeroomTeacherId ?? null,
-      studentCount: body.studentCount ?? 0,
-      maleCount: body.maleCount ?? 0,
-      femaleCount: body.femaleCount ?? 0,
     },
     include: { homeroomTeacher: true, academicYear: true },
   });
@@ -190,9 +194,9 @@ export async function POST(request: NextRequest) {
     homeroomTeacher: row.homeroomTeacher?.name ?? "",
     homeroomTeacherId: row.homeroomTeacherId ?? "",
     academicYear: row.academicYear?.year ?? "",
-    studentCount: row.studentCount,
-    maleCount: row.maleCount,
-    femaleCount: row.femaleCount,
+    studentCount: 0,
+    maleCount: 0,
+    femaleCount: 0,
   };
 
   return jsonOk(data, { status: 201 });

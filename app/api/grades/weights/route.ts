@@ -7,6 +7,11 @@ import {
   requireRole,
   requireSchoolContext,
 } from "@/lib/api";
+import {
+  canTeacherManageSubjectClass,
+  getStudentClassId,
+  listLinkedClassIdsForParent,
+} from "@/lib/authz";
 import { resolveAcademicYearScope } from "@/lib/academic-year-scope";
 import { prisma } from "@/lib/prisma";
 import { ROLES } from "@/lib/constants";
@@ -31,7 +36,12 @@ const toWeight = (value: unknown): number | null => {
 export async function GET(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth instanceof Response) return auth;
-  const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
+  const roleError = requireRole(auth, [
+    ROLES.ADMIN,
+    ROLES.TEACHER,
+    ROLES.STUDENT,
+    ROLES.PARENT,
+  ]);
   if (roleError) return roleError;
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
@@ -57,12 +67,22 @@ export async function GET(request: NextRequest) {
   if (subjectId) where.subjectId = subjectId;
   if (classId) where.classId = classId;
   if (semester) where.semester = semester;
+  // Siswa dan orang tua melihat bobot kelasnya sendiri saja.
+  if (auth.role === ROLES.STUDENT || auth.role === ROLES.PARENT) {
+    const own =
+      auth.role === ROLES.STUDENT
+        ? [await getStudentClassId(auth.userId)]
+        : await listLinkedClassIdsForParent(auth.userId);
+    where.AND = [
+      { classId: { in: own.filter((id): id is string => Boolean(id)) } },
+    ];
+  }
 
   const rows = await prisma.gradeWeight.findMany({
     where,
     include: {
       subject: { select: { name: true } },
-      class: { select: { name: true, section: true } },
+      class: { select: { name: true } },
     },
     orderBy: [{ subjectId: "asc" }, { classId: "asc" }, { semester: "asc" }],
   });
@@ -72,7 +92,7 @@ export async function GET(request: NextRequest) {
     subjectId: row.subjectId,
     subjectName: row.subject.name,
     classId: row.classId,
-    className: `${row.class.name} ${row.class.section}`.trim(),
+    className: row.class.name,
     semester: row.semester,
     homeworkWeight: row.homeworkWeight,
     quizWeight: row.quizWeight,
@@ -88,7 +108,7 @@ export async function GET(request: NextRequest) {
 export async function PATCH(request: NextRequest) {
   const auth = await requireAuth(request);
   if (auth instanceof Response) return auth;
-  const roleError = requireRole(auth, [ROLES.ADMIN]);
+  const roleError = requireRole(auth, [ROLES.ADMIN, ROLES.TEACHER]);
   if (roleError) return roleError;
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
@@ -96,17 +116,30 @@ export async function PATCH(request: NextRequest) {
   const parsedRequestBody = await parseJsonRecordBody(request);
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
-  if (!body?.subjectId || !body?.classId || !body?.semester) {
+  if (!body?.subjectId || !body?.classId) {
     return jsonError(
       "VALIDATION_ERROR",
-      "subjectId, classId, semester are required",
+      "Mata pelajaran dan kelas wajib diisi",
       400
     );
   }
 
-  const semester = toSemester(body.semester);
+  // Kelas selalu milik satu semester, jadi semesternya boleh tidak disebut.
+  const semester = toSemester(
+    body.semester ??
+      (
+        await prisma.class.findFirst({
+          where: { id: body.classId, schoolId },
+          select: { academicYear: { select: { semester: true } } },
+        })
+      )?.academicYear?.semester
+  );
   if (!semester) {
-    return jsonError("VALIDATION_ERROR", "semester harus ODD atau EVEN", 400);
+    return jsonError(
+      "VALIDATION_ERROR",
+      "Kelas ini belum punya tahun ajaran, jadi bobotnya belum bisa disimpan.",
+      400
+    );
   }
 
   const homeworkWeight = toWeight(body.homeworkWeight);
@@ -121,7 +154,7 @@ export async function PATCH(request: NextRequest) {
   ) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Semua bobot harus bilangan bulat >= 0",
+      "Bobot harus angka bulat, paling kecil 0.",
       400
     );
   }
@@ -131,7 +164,7 @@ export async function PATCH(request: NextRequest) {
   if (totalWeight !== 100) {
     return jsonError(
       "VALIDATION_ERROR",
-      "Total bobot harus tepat 100",
+      "Jumlah bobot harus tepat 100%.",
       400
     );
   }
@@ -141,6 +174,22 @@ export async function PATCH(request: NextRequest) {
     classIds: [body.classId],
   });
   if (referenceError) return referenceError;
+
+  if (
+    auth.role === ROLES.TEACHER &&
+    !(await canTeacherManageSubjectClass(
+      auth.userId,
+      body.subjectId,
+      schoolId,
+      body.classId
+    ))
+  ) {
+    return jsonError(
+      "FORBIDDEN",
+      "Kamu tidak mengajar mata pelajaran ini di kelas itu.",
+      403
+    );
+  }
 
   const row = await prisma.gradeWeight.upsert({
     where: {
@@ -167,7 +216,7 @@ export async function PATCH(request: NextRequest) {
     },
     include: {
       subject: { select: { name: true } },
-      class: { select: { name: true, section: true } },
+      class: { select: { name: true } },
     },
   });
 
@@ -176,7 +225,7 @@ export async function PATCH(request: NextRequest) {
     subjectId: row.subjectId,
     subjectName: row.subject.name,
     classId: row.classId,
-    className: `${row.class.name} ${row.class.section}`.trim(),
+    className: row.class.name,
     semester: row.semester,
     homeworkWeight: row.homeworkWeight,
     quizWeight: row.quizWeight,

@@ -1,0 +1,14 @@
+.git
+.github
+.claude
+.playwright-mcp
+.next
+node_modules
+.env*
+docs
+prototypes
+tests
+coverage
+*.tsbuildinfo
+Dockerfile
+docker-compose*.yml

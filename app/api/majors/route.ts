@@ -11,6 +11,7 @@ import {
 } from "@/lib/api";
 import { ROLES } from "@/lib/constants";
 import { mockMajors } from "@/lib/mockData";
+import { orConflict } from "@/lib/unique";
 
 export async function GET(request: Request) {
   const auth = await requireAuth(request);
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
   const body = parsedRequestBody;
   const rawCode = typeof body?.code === "string" ? body.code.trim() : "";
   if (!rawCode) {
-    return jsonError("VALIDATION_ERROR", "code is required");
+    return jsonError("VALIDATION_ERROR", "Kode wajib diisi");
   }
 
   const code = rawCode.toUpperCase();
@@ -58,14 +59,11 @@ export async function POST(request: NextRequest) {
       ? body.description.trim()
       : null;
 
-  const row = await prisma.major.create({
-    data: {
-      schoolId,
-      code,
-      name,
-      description,
-    },
-  });
+  const row = await orConflict(
+    () => prisma.major.create({ data: { schoolId, code, name, description } }),
+    `Kode ${code} sudah dipakai jurusan lain.`
+  );
+  if (row instanceof Response) return row;
 
   return jsonOk(row, { status: 201 });
 }

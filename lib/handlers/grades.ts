@@ -1,11 +1,13 @@
+import { z } from "zod";
 import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
 import {
   gradeListSchema,
   gradeSummaryListSchema,
   gradeWeightListSchema,
   gradeWeightSchema,
-  reportCardSnapshotListSchema,
-  reportCardSnapshotSchema,
+  ownReportCardSchema,
+  reportCardClassSchema,
+  reportCardDetailSchema,
 } from "@/lib/schemas";
 
 export type GradePayload = Record<string, unknown>;
@@ -35,27 +37,26 @@ export const listGradeWeights = async (params?: {
 export const upsertGradeWeight = async (payload: {
   subjectId: string;
   classId: string;
-  semester: string;
   homeworkWeight: number;
   quizWeight: number;
   examWeight: number;
   practicalWeight: number;
 }) => gradeWeightSchema.parse(await apiPatch("/api/grades/weights", payload));
 
-export const listReportCardSnapshots = async (params?: {
-  classId?: string;
-  academicYearId?: string;
-  semester?: string;
-  includeSnapshot?: boolean;
-}) =>
-  reportCardSnapshotListSchema.parse(
-    await apiGet("/api/grades/report-cards", params)
+export const listReportCardClasses = async (academicYearId?: string) =>
+  z
+    .array(reportCardClassSchema)
+    .parse(await apiGet("/api/grades/report-cards", { academicYearId }));
+
+export const getClassReportCards = async (classId: string) =>
+  reportCardDetailSchema.parse(
+    await apiGet(`/api/grades/report-cards/${classId}`)
   );
 
-export const publishReportCardSnapshot = async (payload: {
-  classId: string;
-  academicYearId: string;
-}) =>
-  reportCardSnapshotSchema.parse(
-    await apiPost("/api/grades/report-cards", payload)
-  );
+export const listOwnReportCards = async (studentId?: string) =>
+  z
+    .array(ownReportCardSchema)
+    .parse(await apiGet("/api/grades/report-cards/mine", { studentId }));
+
+export const publishReportCards = async (classId: string) =>
+  apiPost("/api/grades/report-cards", { classId });

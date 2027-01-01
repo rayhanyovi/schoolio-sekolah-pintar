@@ -77,7 +77,7 @@ export async function POST(request: NextRequest) {
   if (!teacherId || !status || !dateValue) {
     return jsonError(
       "VALIDATION_ERROR",
-      "teacherId, status, and date are required"
+      "Guru, status, dan tanggal wajib diisi"
     );
   }
 

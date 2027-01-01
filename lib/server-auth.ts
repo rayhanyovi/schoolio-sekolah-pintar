@@ -1,5 +1,6 @@
 import { NextRequest } from "next/server";
 import { Role, ROLES } from "@/lib/constants";
+import { shouldUseSecureCsrfCookie } from "@/lib/csrf";
 
 export const SESSION_COOKIE_NAME = "schoolio_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 8;
@@ -240,7 +241,8 @@ export const requireAuth = async (request: Request | NextRequest) => {
 
 export const sessionCookieOptions = {
   httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
+  // Ikut CSRF_COOKIE_SECURE supaya login tetap jalan di self-host tanpa HTTPS.
+  secure: shouldUseSecureCsrfCookie(),
   sameSite: "lax" as const,
   path: "/",
   maxAge: SESSION_TTL_SECONDS,

@@ -45,7 +45,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     return jsonError("NOT_FOUND", "Upload intent tidak ditemukan", 404);
   }
   if (auth.role === ROLES.TEACHER && current.material.teacherId !== auth.userId) {
-    return jsonError("FORBIDDEN", "Anda tidak bisa konfirmasi upload ini", 403);
+    return jsonError("FORBIDDEN", "Kamu tidak bisa konfirmasi upload ini", 403);
   }
   if (current.status === "EXPIRED" || current.expiresAt.getTime() <= Date.now()) {
     return jsonError("CONFLICT", "Upload intent sudah kedaluwarsa", 409);

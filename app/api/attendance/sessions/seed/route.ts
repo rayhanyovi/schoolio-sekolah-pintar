@@ -37,6 +37,10 @@ const toDayOfWeek = (value: Date): DayOfWeek | null => DAY_MAP[value.getUTCDay()
 const toDayStart = (value: Date) =>
   new Date(Date.UTC(value.getUTCFullYear(), value.getUTCMonth(), value.getUTCDate()));
 
+const jakartaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" });
+const jakartaDay = (value: Date) =>
+  new Date(`${jakartaDate.format(value)}T00:00:00.000Z`);
+
 const addDays = (value: Date, offset: number) => {
   const copy = new Date(value);
   copy.setUTCDate(copy.getUTCDate() + offset);
@@ -60,8 +64,9 @@ const eventAppliesOnDate = (
   date: Date
 ) => {
   const current = toDayStart(date).getTime();
-  const start = toDayStart(eventDate).getTime();
-  const end = toDayStart(eventEndDate ?? eventDate).getTime();
+  // Acara lama tersimpan sebagai tengah malam waktu Jakarta, bukan UTC.
+  const start = jakartaDay(eventDate).getTime();
+  const end = jakartaDay(eventEndDate ?? eventDate).getTime();
   return current >= start && current <= end;
 };
 
@@ -164,9 +169,12 @@ export async function POST(request: NextRequest) {
   const eventsWhere: Prisma.CalendarEventWhereInput = {
     AND: [
       calendarEventInSchoolWhere(schoolId),
-      { date: { lte: to } },
+      { date: { lte: addDays(to, 1) } },
       {
-        OR: [{ endDate: { gte: from } }, { date: { gte: from } }],
+        OR: [
+          { endDate: { gte: addDays(from, -1) } },
+          { date: { gte: addDays(from, -1) } },
+        ],
       },
       {
         OR: [

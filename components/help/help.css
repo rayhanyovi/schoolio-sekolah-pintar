@@ -1,0 +1,431 @@
+/* Modal Bantuan: filmnya di satu sisi, langkah-langkahnya di sisi lain. */
+.lp.help {
+  --line: #e8e1dd;
+  --soft: #6f5f61;
+  --tint: color-mix(in srgb, var(--tone) 34%, #fff);
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 348px;
+  gap: 18px 28px;
+  width: min(1140px, calc(100vw - 48px));
+  max-width: none;
+  height: min(676px, calc(100dvh - 48px));
+  padding: 26px 28px 24px;
+  overflow: hidden;
+  border: 0;
+  border-radius: 22px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 16px;
+}
+.lp.help:focus {
+  outline: none;
+}
+.lp.help > header {
+  grid-column: 1 / -1;
+  padding-right: 44px;
+}
+.lp.help h2 {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+}
+.lp.help header p {
+  max-width: 78ch;
+  margin-top: 6px;
+  color: var(--soft);
+  font-size: 16px;
+  line-height: 1.5;
+}
+.lp.help > button {
+  width: 44px;
+  height: 44px;
+  opacity: 1;
+}
+.lp.help > button svg {
+  width: 22px;
+  height: 22px;
+}
+
+/* ---- filmnya ---- */
+.lp.help .tour {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+}
+.lp.help .stage {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--tint);
+  cursor: pointer;
+}
+.lp.help .stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.lp.help .stage canvas[hidden] {
+  display: none;
+}
+.lp.help .stage p {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  text-align: center;
+}
+.lp.help .controls {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.lp.help .controls > button {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.lp.help .controls > button:hover:not(:disabled) {
+  background: #35191d0f;
+}
+.lp.help .controls > button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.lp.help .controls svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}
+.lp.help .controls svg.lucide-rotate-ccw {
+  fill: none;
+}
+.lp.help .controls .main {
+  background: var(--ink);
+  color: #fff;
+  border-radius: 50%;
+}
+.lp.help .controls .main:hover:not(:disabled) {
+  background: #4d2c31;
+}
+.lp.help .controls .slow {
+  width: auto;
+  padding: 0 12px;
+  font-weight: 600;
+}
+.lp.help .controls .slow[aria-pressed="true"] {
+  background: var(--tint);
+}
+.lp.help .bars {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  margin: 0 8px 0 12px;
+}
+.lp.help .bars button {
+  position: relative;
+  flex: 1;
+  height: 32px;
+}
+.lp.help .bars button::before,
+.lp.help .bars i {
+  position: absolute;
+  inset: 13px 0;
+  border-radius: 3px;
+}
+.lp.help .bars button::before {
+  content: "";
+  background: #e8e1dd;
+}
+.lp.help .bars button:hover::before {
+  background: #d5cac5;
+}
+.lp.help .bars i {
+  background: var(--ink);
+  transform: scaleX(0);
+  transform-origin: left;
+}
+
+/* ---- tulisannya ---- */
+.lp.help .side {
+  display: grid;
+  align-content: start;
+  gap: 24px;
+  min-height: 0;
+  margin: 0 -28px -24px 0;
+  padding: 0 28px 24px 4px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.lp.help .find {
+  position: relative;
+  display: block;
+}
+.lp.help .find svg {
+  position: absolute;
+  left: 14px;
+  top: 13px;
+  width: 20px;
+  height: 20px;
+  color: var(--soft);
+}
+.lp.help .find input {
+  width: 100%;
+  height: 46px;
+  padding: 0 14px 0 44px;
+  border: 1px solid #a08c86;
+  border-radius: 12px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+}
+.lp.help .find input::placeholder {
+  color: var(--soft);
+  opacity: 1;
+}
+.lp.help .find input:focus-visible {
+  outline-offset: 1px;
+  border-radius: 12px;
+}
+.lp.help h3 {
+  margin-bottom: 8px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+}
+.lp.help .steps button {
+  display: grid;
+  grid-template-columns: 26px 1fr;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px 9px 8px;
+  border-radius: 12px;
+  color: var(--soft);
+  line-height: 1.45;
+  text-align: left;
+  transition:
+    background 0.3s,
+    color 0.3s;
+}
+.lp.help .steps span {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  margin-top: -1px;
+  border-radius: 50%;
+  background: #f5f1ee;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.lp.help .steps button:hover {
+  color: var(--ink);
+}
+.lp.help .steps [aria-current] {
+  background: var(--tint);
+  color: var(--ink);
+}
+.lp.help .steps [aria-current] span {
+  background: #fff;
+}
+.lp.help .guides li + li,
+.lp.help details + details {
+  border-top: 1px solid var(--line);
+}
+.lp.help .guides button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 0;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: left;
+}
+.lp.help .guides button:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.lp.help .guides svg {
+  flex: none;
+  width: 26px;
+  height: 26px;
+  padding: 7px 6px 7px 8px;
+  border-radius: 50%;
+  background: var(--tint);
+  fill: currentColor;
+}
+.lp.help summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 8px 0;
+  font-weight: 600;
+  line-height: 1.35;
+  cursor: pointer;
+  list-style: none;
+}
+.lp.help summary::-webkit-details-marker {
+  display: none;
+}
+.lp.help summary svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: var(--soft);
+  transition: transform 0.2s;
+}
+.lp.help [open] summary svg {
+  transform: rotate(180deg);
+}
+.lp.help details p {
+  padding-bottom: 14px;
+  color: var(--soft);
+  line-height: 1.55;
+}
+.lp.help section > ul + details {
+  border-top: 1px solid var(--line);
+}
+.lp.help .plain {
+  justify-self: start;
+  min-height: 44px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* ---- jendela sempit: film di atas, tulisannya di bawah ---- */
+@media (max-width: 979px) {
+  .lp.help {
+    grid-template: auto auto auto / minmax(0, 1fr);
+    align-content: start;
+    height: auto;
+    max-height: calc(100dvh - 32px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+  .lp.help .tour {
+    position: sticky;
+    top: -26px;
+    z-index: 1;
+    min-height: auto;
+    margin: 0 -28px;
+    padding: 10px 28px 6px;
+    background: #fff;
+  }
+  .lp.help .stage {
+    flex: none;
+    height: min(50dvh, 60vw);
+  }
+  .lp.help .side {
+    margin: 0;
+    padding: 0;
+    overflow: visible;
+  }
+  /* langkahnya tepat di bawah film, lalu kolom cari */
+  .lp.help .now {
+    order: -1;
+  }
+}
+@media (max-width: 559px), (min-width: 768px) and (max-width: 979px) {
+  .lp.help .tour[data-away] {
+    display: none;
+  }
+  /* tombol tutup tetap di pojok walau isinya digulung */
+  .lp.help > button {
+    position: sticky;
+    top: -10px;
+    right: auto;
+    z-index: 2;
+    display: grid;
+    grid-area: 1 / 1 / -1 / -1;
+    place-items: center;
+    align-self: start;
+    justify-self: end;
+    margin: -10px -12px 0 0;
+    border-radius: 50%;
+    background: #fff;
+  }
+}
+
+/* tampilan HP di jendela yang masih cukup lebar: film di kiri */
+@media (min-width: 560px) and (max-width: 767px) {
+  .lp.help {
+    grid-template: auto minmax(0, 1fr) / minmax(0, 11fr) minmax(0, 12fr);
+    gap: 16px 22px;
+    width: calc(100vw - 32px);
+    height: min(720px, calc(100dvh - 32px));
+    padding: 24px 22px 20px;
+    overflow: hidden;
+  }
+  .lp.help .tour {
+    position: static;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+  .lp.help .stage {
+    flex: 1;
+    height: auto;
+  }
+  .lp.help .side {
+    margin: 0 -22px -20px 0;
+    padding: 0 22px 20px 4px;
+    overflow-y: auto;
+  }
+  .lp.help .controls .slow {
+    display: none;
+  }
+}
+
+@media (max-width: 559px) {
+  .lp.help {
+    inset: 0;
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    padding: 20px 16px max(24px, env(safe-area-inset-bottom));
+    gap: 12px;
+    border-radius: 0;
+    transform: none;
+  }
+  .lp.help h2 {
+    font-size: 23px;
+  }
+  .lp.help .tour {
+    top: -20px;
+    margin: 0 -16px;
+    padding: 8px 16px 4px;
+  }
+  .lp.help .stage {
+    height: min(46dvh, 104vw);
+  }
+  .lp.help .controls .slow {
+    padding: 0 6px;
+  }
+  .lp.help .bars {
+    margin: 0 2px 0 10px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lp.help :is(.steps button, summary svg) {
+    transition: none;
+  }
+}

@@ -1,10 +1,11 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { List, Row, RowMenu } from "@/components/dash/List";
+import { SubjectMark } from "@/components/dash/marks";
+import { PageHead } from "@/components/dash/PageHead";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
-import { Card } from "@/components/ui/card";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Select,
@@ -13,41 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Search,
-  Plus,
-  Package,
-  Library,
-  CircleCheck,
-  FileText,
-  Upload,
-  MoreVertical,
-  Edit,
-  Copy,
-  Trash2,
-  Calendar,
-  BarChart3,
-  LayoutGrid,
-  List,
-} from "lucide-react";
-import { InfoStatCard } from "@/components/dashboard/InfoStatCard";
+import { Search, Plus, Package } from "lucide-react";
 import {
   ASSIGNMENT_TYPES,
   AssignmentType,
@@ -72,10 +39,11 @@ import {
 } from "@/lib/schemas";
 import { QuestionCard } from "@/components/questions/QuestionCard";
 import { QuestionFormDialog } from "@/components/questions/QuestionFormDialog";
+import { inPickedOrder } from "@/components/questions/QuestionPicker";
 import { PackageFormDialog } from "@/components/questions/PackageFormDialog";
-import { cn } from "@/lib/utils";
 import { format } from "date-fns";
 import { id } from "date-fns/locale";
+import { getErrorMessage } from "@/lib/utils";
 import { toast } from "sonner";
 
 export default function QuestionBank() {
@@ -92,26 +60,19 @@ export default function QuestionBank() {
   const [subjectFilter, setSubjectFilter] = useState<string>("all");
   const [typeFilter, setTypeFilter] = useState<string>("all");
   const [difficultyFilter, setDifficultyFilter] = useState<string>("all");
-  const [viewMode, setViewMode] = useState<"grid" | "list">("list");
 
   // Dialogs
   const [questionFormOpen, setQuestionFormOpen] = useState(false);
   const [packageFormOpen, setPackageFormOpen] = useState(false);
-  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
 
   // Selected items
   const [selectedQuestion, setSelectedQuestion] =
     useState<QuestionSummary | null>(null);
   const [selectedPackage, setSelectedPackage] =
     useState<QuestionPackageSummary | null>(null);
-  const [itemToDelete, setItemToDelete] = useState<{
-    type: "question" | "package";
-    id: string;
-  } | null>(null);
 
   const loadData = async () => {
     try {
-      setIsLoading(true);
       const [questionData, packageData, subjectData] = await Promise.all([
         listQuestions(),
         listQuestionPackages(),
@@ -120,8 +81,8 @@ export default function QuestionBank() {
       setQuestions(questionData);
       setPackages(packageData);
       setSubjects(subjectData);
-    } catch {
-      toast.error("Gagal memuat bank soal");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Bank Soal belum bisa dimuat"));
     } finally {
       setIsLoading(false);
     }
@@ -139,7 +100,7 @@ export default function QuestionBank() {
   }, [subjects, questions, packages]);
 
   const getPackageQuestions = (pkg: QuestionPackageSummary) =>
-    questions.filter((q) => pkg.questionIds.includes(q.id));
+    inPickedOrder(questions, pkg.questionIds);
 
   // Filtered data
   const filteredQuestions = questions.filter((q) => {
@@ -163,92 +124,67 @@ export default function QuestionBank() {
     return matchesSearch && matchesSubject;
   });
 
-  // Stats
-  const stats = {
-    totalQuestions: questions.length,
-    mcqCount: questions.filter((q) => q.type === "MCQ").length,
-    essayCount: questions.filter((q) => q.type === "ESSAY").length,
-    fileCount: questions.filter((q) => q.type === "FILE").length,
-    totalPackages: packages.length,
-  };
-
   // Handlers
   const handleSaveQuestion = async (questionData: Partial<QuestionSummary>) => {
-    try {
-      const subjectId = questionData.subject
-        ? subjects.find((subject) => subject.name === questionData.subject)?.id
-        : undefined;
-      const payload = {
-        type: questionData.type,
-        subjectId,
-        subject: subjectId ? undefined : questionData.subject,
-        topic: questionData.topic,
-        difficulty: questionData.difficulty,
-        text: questionData.text,
-        options: questionData.options ?? [],
-        correctAnswers: questionData.correctAnswers ?? [],
-        rubric: questionData.rubric ?? undefined,
-        allowedFormats: questionData.allowedFormats ?? [],
-        points: questionData.points ?? 0,
-      };
-      if (selectedQuestion) {
-        await updateQuestion(selectedQuestion.id, payload);
-        toast.success("Soal berhasil diperbarui");
-      } else {
-        await createQuestion(payload);
-        toast.success("Soal baru berhasil ditambahkan");
-      }
-      setSelectedQuestion(null);
-      await loadData();
-    } catch {
-      toast.error("Gagal menyimpan soal");
+    const subjectId = questionData.subject
+      ? subjects.find((subject) => subject.name === questionData.subject)?.id
+      : undefined;
+    const payload = {
+      type: questionData.type,
+      subjectId,
+      subject: subjectId ? undefined : questionData.subject,
+      topic: questionData.topic,
+      difficulty: questionData.difficulty,
+      text: questionData.text,
+      options: questionData.options ?? [],
+      correctAnswers: questionData.correctAnswers ?? [],
+      rubric: questionData.rubric ?? undefined,
+      allowedFormats: questionData.allowedFormats ?? [],
+      points: questionData.points ?? 0,
+    };
+    if (selectedQuestion) {
+      await updateQuestion(selectedQuestion.id, payload);
+      toast.success("Soal diperbarui");
+    } else {
+      await createQuestion(payload);
+      toast.success("Soal ditambahkan");
     }
+    await loadData();
   };
 
   const handleSavePackage = async (
     packageData: Partial<QuestionPackageSummary>,
   ) => {
-    try {
-      const subjectId = packageData.subject
-        ? subjects.find((subject) => subject.name === packageData.subject)?.id
-        : undefined;
-      const payload = {
-        name: packageData.name,
-        description: packageData.description,
-        subjectId,
-        subject: subjectId ? undefined : packageData.subject,
-        questionIds: packageData.questionIds ?? [],
-      };
-      if (selectedPackage) {
-        await updateQuestionPackage(selectedPackage.id, payload);
-        toast.success("Paket soal berhasil diperbarui");
-      } else {
-        await createQuestionPackage(payload);
-        toast.success("Paket soal baru berhasil dibuat");
-      }
-      setSelectedPackage(null);
-      await loadData();
-    } catch {
-      toast.error("Gagal menyimpan paket soal");
+    const subjectId = packageData.subject
+      ? subjects.find((subject) => subject.name === packageData.subject)?.id
+      : undefined;
+    const payload = {
+      name: packageData.name,
+      description: packageData.description,
+      subjectId,
+      subject: subjectId ? undefined : packageData.subject,
+      questionIds: packageData.questionIds ?? [],
+    };
+    if (selectedPackage) {
+      await updateQuestionPackage(selectedPackage.id, payload);
+      toast.success("Paket soal diperbarui");
+    } else {
+      await createQuestionPackage(payload);
+      toast.success("Paket soal dibuat");
     }
+    await loadData();
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!itemToDelete) return;
+  const handleDelete = async (type: "question" | "package", id: string) => {
     try {
-      if (itemToDelete.type === "question") {
-        await deleteQuestion(itemToDelete.id);
-        toast.success("Soal berhasil dihapus");
-      } else {
-        await deleteQuestionPackage(itemToDelete.id);
-        toast.success("Paket soal berhasil dihapus");
-      }
+      if (type === "question") await deleteQuestion(id);
+      else await deleteQuestionPackage(id);
+      toast.success(type === "question" ? "Soal dihapus" : "Paket soal dihapus");
       await loadData();
-    } catch {
-      toast.error("Gagal menghapus data");
-    } finally {
-      setItemToDelete(null);
-      setDeleteDialogOpen(false);
+    } catch (error) {
+      toast.error(
+        error instanceof Error ? error.message : "Belum bisa dihapus",
+      );
     }
   };
 
@@ -271,50 +207,19 @@ export default function QuestionBank() {
         points: question.points ?? 0,
       });
       await loadData();
-      toast.success("Soal berhasil diduplikasi");
-    } catch {
-      toast.error("Gagal menduplikasi soal");
+      toast.success("Soal diduplikat");
+    } catch (error) {
+      toast.error(getErrorMessage(error, "Soal belum terduplikat"));
     }
-  };
-
-  const typeIcons = {
-    MCQ: CircleCheck,
-    ESSAY: FileText,
-    FILE: Upload,
   };
 
   return (
     <div className="space-y-6">
-      <section>
-        <div className="flex justify-end">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <InfoStatCard
-              title="Total Soal"
-              value={stats.totalQuestions}
-              caption="Bank soal aktif"
-              icon={Library}
-            />
-            <InfoStatCard
-              title="Paket Soal"
-              value={stats.totalPackages}
-              caption="Paket tersimpan"
-              icon={Package}
-              iconColor="text-success"
-              iconBackground="bg-success/10"
-            />
-            <InfoStatCard
-              title="Mode Tampilan"
-              value={viewMode === "grid" ? "Grid" : "Daftar"}
-              caption="Layout aktif"
-              icon={viewMode === "grid" ? LayoutGrid : List}
-              iconColor="text-info"
-              iconBackground="bg-info/10"
-            />
-          </div>
-        </div>
-      </section>
-
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <PageHead
+        title="Bank soal"
+        facts={[`${questions.length} soal`, `${packages.length} paket`]}
+        isLoading={isLoading}
+      >
         <div className="flex gap-2">
           <Button
             variant="outline"
@@ -324,7 +229,7 @@ export default function QuestionBank() {
             }}
           >
             <Package className="h-4 w-4 mr-2" />
-            Buat Paket
+            Buat paket
           </Button>
           <Button
             onClick={() => {
@@ -333,107 +238,42 @@ export default function QuestionBank() {
             }}
           >
             <Plus className="h-4 w-4 mr-2" />
-            Buat Soal
+            Buat soal
           </Button>
         </div>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-              <Library className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.totalQuestions}</p>
-              <p className="text-xs text-muted-foreground">Total Soal</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-primary/10 flex items-center justify-center">
-              <CircleCheck className="h-5 w-5 text-primary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.mcqCount}</p>
-              <p className="text-xs text-muted-foreground">Pilihan Ganda</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-secondary/10 flex items-center justify-center">
-              <FileText className="h-5 w-5 text-secondary" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.essayCount}</p>
-              <p className="text-xs text-muted-foreground">Esai</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-accent/10 flex items-center justify-center">
-              <Upload className="h-5 w-5 text-accent" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.fileCount}</p>
-              <p className="text-xs text-muted-foreground">Upload File</p>
-            </div>
-          </div>
-        </Card>
-        <Card className="p-4">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-info/10 flex items-center justify-center">
-              <Package className="h-5 w-5 text-info" />
-            </div>
-            <div>
-              <p className="text-2xl font-bold">{stats.totalPackages}</p>
-              <p className="text-xs text-muted-foreground">Paket Soal</p>
-            </div>
-          </div>
-        </Card>
-      </div>
+      </PageHead>
 
       {/* Tabs */}
       <Tabs
         value={activeTab}
         onValueChange={(v) => setActiveTab(v as "questions" | "packages")}
       >
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <TabsList className="rounded-2xl border border-border/80 bg-card/70 p-1">
-            <TabsTrigger value="questions" className="gap-2">
-              <Library className="h-4 w-4" />
-              Semua Soal
-            </TabsTrigger>
-            <TabsTrigger value="packages" className="gap-2">
-              <Package className="h-4 w-4" />
-              Paket Soal
-            </TabsTrigger>
+        <div className="space-y-4">
+          <TabsList>
+            <TabsTrigger value="questions">Semua soal</TabsTrigger>
+            <TabsTrigger value="packages">Paket soal</TabsTrigger>
           </TabsList>
 
           {/* Filters */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-[minmax(0,1fr)_190px_170px_170px]">
+            <div className="relative col-span-full lg:col-span-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 aria-label="Cari soal atau paket soal"
-                placeholder="Cari…"
+                placeholder={activeTab === "questions" ? "Cari soal" : "Cari paket soal"}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pl-8"
+                className="pl-10"
               />
             </div>
             <Select value={subjectFilter} onValueChange={setSubjectFilter}>
               <SelectTrigger
-                className="w-[140px]"
                 aria-label="Filter mata pelajaran"
               >
                 <SelectValue placeholder="Mapel" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">Semua Mapel</SelectItem>
+                <SelectItem value="all">Semua mapel</SelectItem>
                 {subjectOptions.map((subject, index) => (
                   <SelectItem key={index} value={subject}>
                     {subject}
@@ -445,13 +285,12 @@ export default function QuestionBank() {
               <>
                 <Select value={typeFilter} onValueChange={setTypeFilter}>
                   <SelectTrigger
-                    className="w-[130px]"
                     aria-label="Filter tipe soal"
                   >
                     <SelectValue placeholder="Tipe" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Semua Tipe</SelectItem>
+                    <SelectItem value="all">Semua tipe</SelectItem>
                     {(Object.keys(ASSIGNMENT_TYPES) as AssignmentType[]).map(
                       (type) => (
                         <SelectItem key={type} value={type}>
@@ -466,13 +305,12 @@ export default function QuestionBank() {
                   onValueChange={setDifficultyFilter}
                 >
                   <SelectTrigger
-                    className="w-[120px]"
                     aria-label="Filter tingkat kesulitan"
                   >
                     <SelectValue placeholder="Level" />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">Semua</SelectItem>
+                    <SelectItem value="all">Semua tingkat</SelectItem>
                     {(Object.keys(DIFFICULTY_LEVELS) as DifficultyLevel[]).map(
                       (level) => (
                         <SelectItem key={level} value={level}>
@@ -484,26 +322,6 @@ export default function QuestionBank() {
                 </Select>
               </>
             )}
-            <div className="flex border rounded-md">
-              <Button
-                variant={viewMode === "list" ? "secondary" : "ghost"}
-                size="icon"
-                className="h-9 w-9 rounded-r-none"
-                onClick={() => setViewMode("list")}
-                aria-label="Tampilan daftar"
-              >
-                <List className="h-4 w-4" />
-              </Button>
-              <Button
-                variant={viewMode === "grid" ? "secondary" : "ghost"}
-                size="icon"
-                className="h-9 w-9 rounded-l-none"
-                onClick={() => setViewMode("grid")}
-                aria-label="Tampilan grid"
-              >
-                <LayoutGrid className="h-4 w-4" />
-              </Button>
-            </div>
           </div>
         </div>
 
@@ -517,13 +335,7 @@ export default function QuestionBank() {
               Memuat soal…
             </div>
           ) : (
-            <div
-              className={cn(
-                viewMode === "grid"
-                  ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-                  : "space-y-3",
-              )}
-            >
+            <List>
               {filteredQuestions.map((question) => (
                 <QuestionCard
                   key={question.id}
@@ -533,36 +345,18 @@ export default function QuestionBank() {
                     setQuestionFormOpen(true);
                   }}
                   onDuplicate={handleDuplicateQuestion}
-                  onDelete={(q) => {
-                    setItemToDelete({ type: "question", id: q.id });
-                    setDeleteDialogOpen(true);
-                  }}
+                  onDelete={(q) => void handleDelete("question", q.id)}
                 />
               ))}
-            </div>
+            </List>
           )}
 
           {!isLoading && filteredQuestions.length === 0 && (
-            <div className="text-center py-16">
-              <Library className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">
-                Tidak ada soal ditemukan
-              </h3>
-              <p className="text-muted-foreground mb-4">
-                {searchQuery
-                  ? "Coba ubah kata kunci pencarian atau filter"
-                  : "Mulai dengan membuat soal pertama Anda"}
-              </p>
-              <Button
-                onClick={() => {
-                  setSelectedQuestion(null);
-                  setQuestionFormOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Buat Soal Baru
-              </Button>
-            </div>
+            <p className="py-10 text-center text-muted-foreground">
+              {questions.length
+                ? "Tidak ada soal yang cocok."
+                : "Belum ada soal."}
+            </p>
           )}
         </TabsContent>
 
@@ -576,13 +370,7 @@ export default function QuestionBank() {
               Memuat paket soal…
             </div>
           ) : (
-            <div
-              className={cn(
-                viewMode === "grid"
-                  ? "grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4"
-                  : "space-y-3",
-              )}
-            >
+            <List>
               {filteredPackages.map((pkg) => {
                 const pkgQuestions = getPackageQuestions(pkg);
                 const totalPoints = pkgQuestions.reduce(
@@ -592,159 +380,79 @@ export default function QuestionBank() {
                 const types = new Set(pkgQuestions.map((q) => q.type));
 
                 return (
-                  <Card
+                  <Row
                     key={pkg.id}
-                    className="p-4 hover:shadow-md transition-all group"
+                    before={<SubjectMark name={pkg.subject} />}
+                    title={pkg.name}
+                    detail={[
+                      pkg.subject,
+                      Array.from(types)
+                        .map(
+                          (type) =>
+                            ASSIGNMENT_TYPES[type as AssignmentType] ?? type,
+                        )
+                        .join(" dan "),
+                      `dibuat ${format(pkg.createdAt, "d MMMM yyyy", { locale: id })}`,
+                    ]}
+                    text={pkg.description}
                   >
-                    <div className="flex items-start gap-3">
-                      <div className="shrink-0 w-12 h-12 rounded-xl bg-gradient-to-br from-primary/20 to-primary/5 flex items-center justify-center">
-                        <Package className="h-6 w-6 text-primary" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-start justify-between gap-2">
-                          <div>
-                            <h4 className="font-semibold text-foreground">
-                              {pkg.name}
-                            </h4>
-                            <p className="text-sm text-muted-foreground line-clamp-1">
-                              {pkg.description}
-                            </p>
-                          </div>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
-                                aria-label={`Aksi untuk paket ${pkg.name}`}
-                              >
-                                <MoreVertical className="h-4 w-4" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setSelectedPackage(pkg);
-                                  setPackageFormOpen(true);
-                                }}
-                              >
-                                <Edit className="h-4 w-4 mr-2" />
-                                Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={async () => {
-                                  try {
-                                    const subjectId = subjects.find(
-                                      (subject) => subject.name === pkg.subject,
-                                    )?.id;
-                                    await createQuestionPackage({
-                                      name: `${pkg.name} (Salinan)`,
-                                      description: pkg.description,
-                                      subjectId,
-                                      subject: subjectId
-                                        ? undefined
-                                        : pkg.subject,
-                                      questionIds: pkg.questionIds,
-                                    });
-                                    await loadData();
-                                    toast.success(
-                                      "Paket soal berhasil diduplikasi",
-                                    );
-                                  } catch {
-                                    toast.error("Gagal menduplikasi paket");
-                                  }
-                                }}
-                              >
-                                <Copy className="h-4 w-4 mr-2" />
-                                Duplikat
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                onClick={() => {
-                                  setItemToDelete({
-                                    type: "package",
-                                    id: pkg.id,
-                                  });
-                                  setDeleteDialogOpen(true);
-                                }}
-                                className="text-destructive focus:text-destructive"
-                              >
-                                <Trash2 className="h-4 w-4 mr-2" />
-                                Hapus
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
-
-                        <div className="flex flex-wrap items-center gap-2 mt-3">
-                          <Badge variant="outline">{pkg.subject}</Badge>
-                          <span className="text-xs text-muted-foreground">
-                            {pkgQuestions.length} soal
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            •
-                          </span>
-                          <span className="text-xs text-muted-foreground">
-                            {totalPoints} poin
-                          </span>
-                        </div>
-
-                        <div className="flex items-center gap-2 mt-2">
-                          {Array.from(types).map((type) => {
-                            const assignmentType = type as AssignmentType;
-                            const Icon = typeIcons[assignmentType] ?? FileText;
-                            return (
-                              <Badge
-                                key={type}
-                                variant="secondary"
-                                className="text-xs gap-1"
-                              >
-                                <Icon className="h-3 w-3" />
-                                {ASSIGNMENT_TYPES[assignmentType] ?? type}
-                              </Badge>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex items-center gap-4 mt-3 text-xs text-muted-foreground">
-                          <span className="flex items-center gap-1">
-                            <Calendar className="h-3 w-3" />
-                            {format(pkg.createdAt, "d MMM yyyy", {
-                              locale: id,
-                            })}
-                          </span>
-                          <span className="flex items-center gap-1">
-                            <BarChart3 className="h-3 w-3" />
-                            Digunakan {pkg.usageCount}x
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-                  </Card>
+                    <span className="count">
+                      <b>{pkgQuestions.length} soal</b>
+                      {totalPoints} poin
+                    </span>
+                    <RowMenu
+                      about={pkg.name}
+                      actions={[
+                        {
+                          label: "Ubah",
+                          onSelect: () => {
+                            setSelectedPackage(pkg);
+                            setPackageFormOpen(true);
+                          },
+                        },
+                        {
+                          label: "Duplikat",
+                          onSelect: async () => {
+                            try {
+                              const subjectId = subjects.find(
+                                (subject) => subject.name === pkg.subject,
+                              )?.id;
+                              await createQuestionPackage({
+                                name: `${pkg.name} (Salinan)`,
+                                description: pkg.description,
+                                subjectId,
+                                subject: subjectId ? undefined : pkg.subject,
+                                questionIds: pkg.questionIds,
+                              });
+                              await loadData();
+                              toast.success("Paket soal diduplikat");
+                            } catch (error) {
+                              toast.error(
+                                getErrorMessage(error, "Paket belum terduplikat"),
+                              );
+                            }
+                          },
+                        },
+                        {
+                          label: "Hapus",
+                          danger: true,
+                          warning: "Soal-soalnya tetap ada di Bank Soal.",
+                          onSelect: () => void handleDelete("package", pkg.id),
+                        },
+                      ]}
+                    />
+                  </Row>
                 );
               })}
-            </div>
+            </List>
           )}
 
           {!isLoading && filteredPackages.length === 0 && (
-            <div className="text-center py-16">
-              <Package className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
-              <h3 className="text-lg font-semibold mb-2">
-                Tidak ada paket soal
-              </h3>
-              <p className="text-muted-foreground mb-4">
-                Buat paket soal untuk mengelompokkan soal-soal Anda
-              </p>
-              <Button
-                onClick={() => {
-                  setSelectedPackage(null);
-                  setPackageFormOpen(true);
-                }}
-              >
-                <Plus className="h-4 w-4 mr-2" />
-                Buat Paket Baru
-              </Button>
-            </div>
+            <p className="py-10 text-center text-muted-foreground">
+              {packages.length
+                ? "Tidak ada paket soal yang cocok."
+                : "Belum ada paket soal."}
+            </p>
           )}
         </TabsContent>
       </Tabs>
@@ -766,28 +474,6 @@ export default function QuestionBank() {
         availableQuestions={questions}
         subjects={subjects}
       />
-
-      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Konfirmasi Hapus</AlertDialogTitle>
-            <AlertDialogDescription>
-              Apakah Anda yakin ingin menghapus{" "}
-              {itemToDelete?.type === "question" ? "soal" : "paket soal"} ini?
-              Tindakan ini tidak dapat dibatalkan.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Batal</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDeleteConfirm}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Hapus
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   );
 }

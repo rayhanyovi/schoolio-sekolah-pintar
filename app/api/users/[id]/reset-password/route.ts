@@ -43,7 +43,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   if (isSaasMode()) {
     return jsonError(
       "FORBIDDEN",
-      "Reset ke password default hanya tersedia di mode self-host",
+      "Reset ke kata sandi default hanya tersedia di mode self-host",
       403
     );
   }
@@ -104,6 +104,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
           passwordSalt: password.passwordSalt,
           mustChangePassword: true,
           isDefaultPassword: true,
+          passwordChangedAt: new Date(),
         },
         create: {
           userId: targetUser.id,
@@ -144,6 +145,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
   return jsonOk({
     success: true,
     message:
-      "Password user direset ke password default server. User wajib ganti password saat login.",
+      "Kata sandinya kembali ke bawaan server. Pengguna wajib menggantinya saat masuk.",
   });
 }

@@ -1,10 +1,12 @@
 import { NextRequest } from "next/server";
+import { findEventProblem, parseEventDate } from "@/lib/calendar-event";
 import { prisma } from "@/lib/prisma";
 import {
   isMockEnabled,
   jsonError,
   jsonOk,
   parseJsonRecordBody,
+  rejectBadFilter,
   requireAuth,
   requireRole,
   requireSchoolContext,
@@ -38,6 +40,8 @@ export async function GET(request: NextRequest) {
   const schoolId = requireSchoolContext(auth);
   if (schoolId instanceof Response) return schoolId;
 
+  const badFilter = rejectBadFilter(request, { enums: { type: EventType }, dates: ["dateFrom", "dateTo"] });
+  if (badFilter) return badFilter;
   const { searchParams } = new URL(request.url);
   const dateFrom = searchParams.get("dateFrom");
   const dateTo = searchParams.get("dateTo");
@@ -68,10 +72,17 @@ export async function GET(request: NextRequest) {
   };
   if (type) where.type = type as EventType;
   if (classId) where.classes = { some: { classId } };
-  if (dateFrom || dateTo) {
-    where.date = {};
-    if (dateFrom) where.date.gte = new Date(dateFrom);
-    if (dateTo) where.date.lte = new Date(dateTo);
+  // Acara beberapa hari ikut selama sebagian harinya ada di rentang ini.
+  const from = parseEventDate(dateFrom);
+  const to = parseEventDate(dateTo);
+  if (from === undefined || to === undefined) {
+    return jsonError("VALIDATION_ERROR", "Tanggal tidak valid", 400);
+  }
+  if (to) appendWhereAndCondition(where, { date: { lte: to } });
+  if (from) {
+    appendWhereAndCondition(where, {
+      OR: [{ date: { gte: from } }, { endDate: { gte: from } }],
+    });
   }
 
   if (auth.role === ROLES.STUDENT) {
@@ -80,7 +91,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && classId !== ownClassId) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     if (!classId) {
       where.AND = [
@@ -101,7 +112,7 @@ export async function GET(request: NextRequest) {
       return jsonOk([]);
     }
     if (classId && !linkedClassIds.includes(classId)) {
-      return jsonError("FORBIDDEN", "Class access out of scope", 403);
+      return jsonError("FORBIDDEN", "Kamu tidak punya akses ke kelas ini", 403);
     }
     if (!classId) {
       where.AND = [
@@ -165,8 +176,10 @@ export async function POST(request: NextRequest) {
   if (parsedRequestBody instanceof Response) return parsedRequestBody;
   const body = parsedRequestBody;
   if (!body?.title || !body?.date) {
-    return jsonError("VALIDATION_ERROR", "title and date are required");
+    return jsonError("VALIDATION_ERROR", "Judul dan tanggal wajib diisi");
   }
+  const problem = findEventProblem(body);
+  if (problem) return jsonError("VALIDATION_ERROR", problem, 400);
 
   const classIds: string[] = body.classIds ?? [];
   const referenceError = await rejectForeignReferences(schoolId, {

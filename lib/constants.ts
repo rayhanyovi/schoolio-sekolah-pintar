@@ -1,7 +1,6 @@
 export const APP_NAME =
   process.env.NODE_ENV === "production" ? "Schoolio" : "Schoolio-Development";
 export const APP_DESCRIPTION = "Sistem Manajemen Pembelajaran Sekolah";
-export const ICON = "/favicon.ico";
 
 export const ROLES = {
   ADMIN: "ADMIN",
@@ -39,7 +38,7 @@ export type DayOfWeek = keyof typeof DAYS_OF_WEEK;
 
 export const ATTENDANCE_STATUS = {
   PRESENT: "Hadir",
-  ABSENT: "Tidak Hadir",
+  ABSENT: "Tidak hadir",
   SICK: "Sakit",
   PERMIT: "Izin",
 } as const;
@@ -47,8 +46,8 @@ export const ATTENDANCE_STATUS = {
 export type AttendanceStatus = keyof typeof ATTENDANCE_STATUS;
 
 export const ASSIGNMENT_TYPES = {
-  MCQ: "Pilihan Ganda",
-  FILE: "Upload File",
+  MCQ: "Pilihan ganda",
+  FILE: "Unggah berkas",
   ESSAY: "Esai",
 } as const;
 
@@ -89,7 +88,7 @@ export const EVENT_TYPES = {
   ACADEMIC: "Akademik",
   HOLIDAY: "Libur",
   ACTIVITY: "Kegiatan",
-  DEADLINE: "Deadline",
+  DEADLINE: "Tenggat",
 } as const;
 
 export type EventType = keyof typeof EVENT_TYPES;

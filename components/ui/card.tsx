@@ -11,17 +11,16 @@ export interface CardProps extends React.HTMLAttributes<HTMLDivElement> {
 const Card = React.forwardRef<HTMLDivElement, CardProps>(
   ({ className, variant = "default", ...props }, ref) => {
     const variants = {
-      default: "dashboard-panel bg-card text-card-foreground shadow-sm",
-      elevated:
-        "dashboard-panel bg-card text-card-foreground shadow-lg hover:shadow-xl transition-shadow duration-300",
-      outlined: "bg-card text-card-foreground border-2",
-      gradient: "dashboard-panel gradient-card text-card-foreground shadow-md",
+      default: "bg-card text-card-foreground",
+      elevated: "bg-card text-card-foreground",
+      outlined: "bg-card text-card-foreground",
+      gradient: "bg-card text-card-foreground",
     };
 
     return (
       <div
         ref={ref}
-        className={cn("rounded-xl border", variants[variant], className)}
+        className={cn("rounded-[18px] border", variants[variant], className)}
         {...props}
       />
     );
@@ -35,7 +34,7 @@ const CardHeader = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex flex-col space-y-1.5 p-6", className)}
+    className={cn("flex flex-col space-y-1 p-5", className)}
     {...props}
   />
 ));
@@ -48,7 +47,7 @@ const CardTitle = React.forwardRef<
   <h3
     ref={ref}
     className={cn(
-      "text-xl font-semibold leading-none tracking-tight",
+      "font-display text-lg font-bold leading-tight",
       className,
     )}
     {...props}
@@ -72,7 +71,7 @@ const CardContent = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
 >(({ className, ...props }, ref) => (
-  <div ref={ref} className={cn("p-6 pt-0", className)} {...props} />
+  <div ref={ref} className={cn("p-5 pt-0", className)} {...props} />
 ));
 CardContent.displayName = "CardContent";
 
@@ -82,7 +81,7 @@ const CardFooter = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("flex items-center p-6 pt-0", className)}
+    className={cn("flex items-center p-5 pt-0", className)}
     {...props}
   />
 ));
